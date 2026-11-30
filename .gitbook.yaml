@@ -1,0 +1,5 @@
+# GitBook Git Sync: the docs space is built from docs/ (README.md = home page, SUMMARY.md = table of contents).
+root: ./docs/
+structure:
+  readme: README.md
+  summary: SUMMARY.md

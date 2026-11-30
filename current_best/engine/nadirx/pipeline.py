@@ -1,0 +1,321 @@
+"""One frame through the whole pipeline (runs inside the worker process).
+
+Order (decisions 2, 7, 10, fallback layer of 9 Nov):
+1. coarse -> Q1 (30 spots). Send the coarse decision at once: the last-answer rule (sweep z >= last_answer_z on Q1's rank 1, guard passed)
+   gives a coarse-only `match`, else `no_match` carrying Q1 rank 1 as the guess.
+2. fine: best-ship's chain on Q1's spots (top 5 with two-pass, gsd retry, ranks 6-30, centre on 1-20, verify). Each verified proposal is sent
+   as it appears; the chain's final word (including a revoke) decides; a fine answer beats the coarse rule.
+3. fallback (no accepted answer, time left): the 86-version search until the clock stops it. Until rescue passes (abstention, M10), its spot
+   is only the guess on the `no_match` line.
+Abstention layer (cfg abstain_model, default off): after fine, the layer keeps the engine's answer (or the last-answer rule's) unless its
+P(within 8 sigma) is below p_veto, and with cfg rescue it may answer an unanswered frame; after the fallback it decides again with the
+search's spot as one more candidate. Off = exactly the answers above.
+Every message is a full decision; the supervisor answers with the latest one ("last decision wins").
+"""
+import json
+import sys
+import math
+import os
+import time
+from pathlib import Path
+
+import torch
+
+from nadirx import config as C
+from nadirx import frame as FR
+
+
+def xy(spots):
+    """Spots as plain [[x, y]] floats, for the JSON log."""
+    return [[float(p[0]), float(p[1])] for p in (spots or [])]
+
+
+def decision(status, ll=None, conf=None, why=""):
+    return dict(status=status, lat=None if ll is None else float(ll[0]), lon=None if ll is None else float(ll[1]), conf=conf, why=why)
+
+
+class Pipeline:
+    def __init__(self, cfg, dev="cuda", log=print):
+        for k_, v_ in (cfg.get("env") or {}).items():     # audit 19 Nov: the config carries the engine switches (NADIR_COARSE_ONLY, NADIR_RANSAC_PX, ...), so serve reproduces the arm
+            os.environ[str(k_)] = str(v_)
+        from nadirx import coarse as CO
+        from nadirx import fine as FN
+        self.cfg, self.dev, self.log = cfg, dev, log
+        mdl = C.models(cfg)
+        import hashlib
+        if cfg.get("stock_matcher"):        # job A arm stock_fine: the repo's stock MINIMA weights, logged as MATCHER_CKPT by match_minima.py
+            mdl["s250"] = None
+        else:
+            h = hashlib.sha256(open(mdl["s250"], "rb").read()).hexdigest()
+            if os.environ.get("HIF_ALLOW_CKPT"):   # hif_fine_v1 benchmark copy only: another fine-tuned checkpoint on purpose
+                log(f"MATCHER s250 slot = {mdl["s250"]} sha256 {h[:16]}")
+            else:
+                assert h == C.S250_SHA256, f"{mdl['s250']}: sha256 {h[:16]} is not s250 (ea5c4b0541d8d364); several files on PARAM share its name"
+        pre = Path(cfg["preprocess"])
+        man = json.load(open(pre / "manifest.json")) if (pre / "manifest.json").exists() else {}
+        self.map = cfg.get("map") or man.get("source")
+        assert self.map, "no map: preprocess/manifest.json names it, or set cfg map"
+        self.coarse = CO.Coarse({**cfg, **mdl, "map": self.map}, dev, log)
+        self.ev, self.alog = None, None
+        if cfg.get("abstain_model"):
+            from abstain.model import EVModel
+            self.ev = EVModel.load(cfg["abstain_model"])
+        if cfg.get("abstain_log"):
+            self.alog = open(cfg["abstain_log"], "a")
+        hook = {"abstain_hook": True} if (self.ev is not None or self.alog is not None or cfg.get("final_rules")) else {}     # final_rules (MVP_Orin abstention-best, 16 Nov) needs each candidate position
+        if cfg.get("final_rules") and cfg.get("answer_z_min") is not None:
+            hook["log_answer_z"] = True
+        self.fine = FN.make(str(pre / "fine"), mdl["s250"], mdl["minima_repo"], over={**(cfg.get("fine_over") or {}), **hook},
+                            speed={k: v for k, v in cfg.items() if k.startswith("fine_") and k != "fine_over"}, log=log)
+        self.scratch = os.environ.get("TMPDIR", "/tmp") + "/nadirx_frames"
+
+    def warm(self):
+        """Run every GPU stage once on stand-in inputs at start-up (untimed), so the first photo does not pay for CUDA's lazy kernel loading,
+        cuDNN / cuBLAS set-up and the custom kernels' compile (the first PARAM traces: about 1.6 s of loading inside the first photo per level).
+        Results are thrown away and no state is kept; a failure here only logs."""
+        t = time.time()
+        if self.cfg.get("trt"):     # TensorRT engines (nadirx/trt.py): built into /tmp if missing, then swapped in; off by default
+            from nadirx import trt as TRT
+            self.trt_parts = TRT.install(self, self.cfg, self.log)
+        try:
+            self.coarse.warm()
+        except Exception as e:      # warm-up must never stop serving
+            self.log(f"warm-up skipped a step: {type(e).__name__}: {e}")
+        torch.cuda.synchronize() if self.dev == "cuda" else None
+        self.log(f"warm-up {time.time() - t:.1f} s")
+
+    def abstain(self, arec, engine, coarse_dec, q1):
+        """The layer's decision on this frame's record, anchored on what the engine and the last-answer rule actually answered.
+        -> a decision dict, or None to keep the current one (also when the engine's answer is not among the logged candidates)."""
+        from abstain.policy import decide_ship_ev
+        sc, ox, oy = self.coarse.scene, *(arec.get("_truth") or (0.0, 0.0))
+        cands = arec["fine"]["cands"]
+        if engine is not None:
+            x, y = sc.to_map([engine["lat"]], [engine["lon"]])
+            p = (float(x[0]) - ox, float(y[0]) - oy)
+            hit = [(i, c) for i, c in enumerate(cands) if c.get("ok") and c.get("pos") is not None and math.hypot(c["pos"][0] - p[0], c["pos"][1] - p[1]) <= 1.0]
+            if not hit:
+                return None
+            i, c = max(hit, key=lambda t: t[1]["inliers"])
+            s = dict(i=i, rule="engine", pos=c["pos"])
+        elif coarse_dec["status"] == "match" and q1:
+            s = dict(i=-2, rule="coarse_gate", pos=q1[0])
+        else:
+            s = dict(i=None, rule="none", pos=None)
+        g = (self.ev.meta or {}).get("gate") or {}
+        lam = (g.get("lam_rescue") if g.get("lam_rescue") is not None else self.ev.meta.get("lam_rescue")) if self.cfg.get("rescue") else 1e9
+        p_veto = g.get("p_veto", self.ev.meta.get("p_veto", 0.0))
+        d = decide_ship_ev(arec, self.ev, lam, p_veto, dict(coarse=True, vz="logged"), base=lambda r: s)
+        arec["decision"] = dict(policy="ship+EV", rule=d["rule"], i=d.get("i"), ev=d.get("ev"), p8=d.get("p8"))
+        if d["pos"] is None:
+            return decision("no_match", sc.to_ll(q1[0][0] + ox, q1[0][1] + oy) if q1 else None, None, f"abstain_{d['rule']}")
+        if d["rule"] == "engine":
+            return dict(engine, why="abstain_kept")
+        if d["rule"] == "coarse_gate":
+            return dict(coarse_dec, why="abstain_kept")
+        ll = sc.to_ll(d["pos"][0] + ox, d["pos"][1] + oy)
+        return decision("match", ll, max(0.0, min(1.0, (d.get("ev") or 0.0) / 10.0)), f"abstain_{d['rule']}")
+
+    def run(self, row, remaining, send, err=None, key=None, prior_xy=None, image=None, mask=None, truth_xy=None, negative=False):
+        """row: metadata dict (strings or floats). err: test-only metadata errors. prior_xy: test-only search centre in map coordinates
+        (default: lat_sc / lon_sc). truth_xy / negative: logging runs only (abstain_log): positions in the record become offsets from the
+        truth, and a negative frame (search centre moved out of reach) counts every answer as wrong. -> (final decision, debug)."""
+        t0 = time.time()
+        if self.dev == "cuda":
+            torch.cuda.reset_peak_memory_stats()
+        m = FR.parse(row)
+        img = image or os.path.join(self.cfg["images"], m["filename"])
+        key = key or m["filename"]
+        sc = self.coarse.scene
+        if prior_xy is None:
+            x, y = sc.to_map([m["lat_sc"]], [m["lon_sc"]])
+            px, py = float(x[0]), float(y[0])
+        else:
+            px, py = prior_xy
+        self._alt_take = None
+        if self.cfg.get("mag_declination"):     # audit 19 Nov (default off): the CSV yaw is magnetic (dev2 heading bias +1.5-1.9 deg = WMM declination there); true heading = yaw + declination
+            if not hasattr(self, "_wmm"):
+                import os as _os
+                from pygeomag import GeoMag
+                self._wmm = GeoMag(coefficients_file=_os.path.join("wmm", "WMM_2025.COF"))
+            la_d, lo_d = sc.to_ll(px, py)
+            dec = self._wmm.calculate(glat=la_d, glon=lo_d, alt=0.2, time=float(self.cfg.get("mag_epoch", 2025.0)), allow_date_outside_lifespan=True).d
+            m = dict(m, yaw=(float(m["yaw"]) + dec) % 360.0)
+        hrg = self.cfg.get("heading_roll_gain")
+        if hrg:     # audit 19 Nov (default off): in banked turns the logged heading lags the image (dev2 fixed-wing: needed turn = +0.28..0.33 deg per deg of roll, spatial-fold CV);
+            r_ = (float(m["roll"]) + 180.0) % 360.0 - 180.0     # roll > 0 = right wing down = turning right: the true heading is ahead of the logged one
+            m = dict(m, yaw=(float(m["yaw"]) + float(hrg) * r_) % 360.0)
+        to_ = row.get("alt_takeoff_pt_dem") if isinstance(row, dict) else None
+        has_take = to_ not in (None, "", "0", 0, 0.0) and float(to_ or 0.0) != 0.0     # the column is optional (PS_SPEC); without it, alt above take-off cannot be turned into height above ground
+        if self.cfg.get("dem_agl") and has_take:     # audit 19 Nov (default off): alt is above take-off; use the height above the ground at the search centre
+            if not hasattr(self, "_dem"):
+                from nadir.dem_height import GroundHeight
+                self._dem = GroundHeight(self.cfg["dem_agl"])
+            la_, lo_ = sc.to_ll(px, py)
+            g_ = self._dem.ground(la_, lo_)
+            dz_min = float(self.cfg.get("dem_min_dz") or 0.0)      # optional dead band (m): ignore a take-off/ground difference smaller than the DSM's own noise (default 0 = always apply)
+            if g_ is not None and abs(float(m["alt_takeoff_pt_dem"]) - g_) >= dz_min:
+                agl0 = self._dem.height_above_ground(la_, lo_, float(m["alt"]), float(m["alt_takeoff_pt_dem"]))
+                self._alt_take = float(m["alt"])
+                m = dict(m, alt=agl0)
+            print(f"dem_agl take-off {float(m['alt_takeoff_pt_dem']):.1f} m, ground at search centre {g_ if g_ is None else round(g_, 1)} m, alt {self._alt_take or m['alt']:.1f} -> {m['alt']:.1f}", file=sys.stderr)
+        f = FR.coarse_frame(m, img, self.map, key)
+        if mask:
+            tx, ty = sc.to_map([mask[0]], [mask[1]])
+            self.coarse.mask_xy = (float(tx[0]), float(ty[0]), float(mask[2]))
+        try:
+            if os.environ.get("NADIR_ORACLE_OFF_M") is not None:     # oracle test: no coarse search at all (the crop is set below)
+                c = dict(q1=[], t={}, z_sweep=None)
+            else:
+                c = self.coarse.locate(f, px, py, err)
+        finally:
+            self.coarse.mask_xy = None
+        if mask:        # tests only: truth-masked (impostor) frame, best-ship's hard_negative_gt: every spot within mask[2] m of the truth is dropped
+            tx, ty = sc.to_map([mask[0]], [mask[1]])
+            keep = lambda pts: [p for p in pts if math.hypot(p[0] - float(tx[0]), p[1] - float(ty[0])) > mask[2]]
+            n0 = len(c["q1"])
+            c["q1"] = keep(c["q1"])
+            c["shadow"] = {a: keep(v) for a, v in (c.get("shadow") or {}).items()}
+            c["masked_dropped"] = n0 - len(c["q1"])
+        if os.environ.get("NADIR_ORACLE_OFF_M") is not None:     # hif_fine_v1 benchmark copy, ORACLE test only: one crop at the truth moved by OFF m (0 = the true crop)
+            tx, ty = sc.to_map([m["lat_gtruth"]], [m["lon_gtruth"]]); off = float(os.environ["NADIR_ORACLE_OFF_M"]); th = 2 * math.pi * FR.u01(key, "oracle")
+            c["q1"] = [(float(tx[0]) + off * math.sin(th), float(ty[0]) + off * math.cos(th))]; c["z_sweep"] = None     # no coarse answer: only the fine stage can answer
+        q1_ll = [sc.to_ll(x, y) for x, y in c["q1"]]
+        guess = q1_ll[0] if q1_ll else None
+        tau = self.cfg.get("flat_tau")
+        guard_ok = tau is None or c.get("info_frac", 1.0) >= float(self.cfg.get("flat_min_frac", 0.0))
+        z = c.get("z_sweep")
+        if guess and guard_ok and z is not None and z >= float(self.cfg["last_answer_z"]):
+            coarse_dec = decision("match", guess, self.cfg["coarse_conf"], "last_answer")
+        else:
+            coarse_dec = decision("no_match", guess, None, "coarse_guess" if guard_ok else "flat_guard")
+        send(coarse_dec)
+        self.fine.cache_frame(f"{key}|{err}")
+        dbg = dict(masked=bool(mask), masked_dropped=c.get("masked_dropped"), coarse=dict(r1_ll=guess, z_sweep=z, z_reported=c.get("z_reported"), info_frac=c.get("info_frac"), level=c.get("level"),
+                               rep_levels=c.get("rep_levels"), side=c.get("side"), t=c["t"], q1=c["q1"], hyp=c.get("hyp"), tok_shape=c.get("tok_shape"),
+                               # C3: every ranker's own list and z (map x, y), for per-ranker recall
+                               sweep=xy(c.get("sweep")), reported=xy(c.get("reported")), lists={k: xy(v) for k, v in (c.get("lists") or {}).items()},
+                               z={k[2:]: float(v) for k, v in c.items() if k.startswith("z_") and v is not None}), t_coarse=time.time() - t0)
+        final = coarse_dec
+        out, arec, t_fine_end = None, None, None
+        if q1_ll and remaining() > 0.5 and not self.cfg.get("coarse_only"):     # coarse_only: diagnostic arm (C3), no fine matching
+            rec = FR.fine_record(m, img, self.scratch, key, err)
+            if self._alt_take is not None:      # dem_agl: height_agl_m = above ground at the search centre; height_takeoff_m = the metadata alt
+                rec["height_takeoff_m"] = self._alt_take * (rec["height_agl_m"] / float(m["alt"])) if m["alt"] else self._alt_take
+
+            def emit(v):
+                if isinstance(v, dict) and v.get("status") == "matched":
+                    send(decision("match", (v["latitude"], v["longitude"]), min(float(v.get("confidence") or 0) / 100.0, 1.0), "fine_proposal"))
+            t1 = time.time()
+            out = self.fine.run(rec, q1_ll, remaining, emit)
+            dbg["t_fine"] = time.time() - t1
+            fd = out.get("debug") or {}
+            dbg["fine"] = dict(status=out.get("status"), answer=fd.get("answer"), stage_reached=fd.get("stage_reached"), revoked=fd.get("revoked"),
+                               kept_proposal=out.get("kept_proposal", False), oom=fd.get("oom"),
+                               # C2: why each candidate failed (ok=False: geometry gate; ok but few inliers: threshold) and the later checks
+                               **{k: fd[k] for k in ("candidates", "candidates_matched", "ambiguous_far", "verify", "answer_z", "veto", "cons",
+                                                     "two_pass", "looks_tried", "accept_model", "vetoed_answer", "pose_verify", "fallback") if k in fd})
+            if out.get("status") == "matched":
+                final = decision("match", (out["latitude"], out["longitude"]), min(float(out.get("confidence") or 0) / 100.0, 1.0), "fine")
+            send(final)
+            t_fine_end = remaining()
+        if self.cfg.get("final_rules") and out is not None:     # abstention layer (MVP_Orin branch abstention-best, nadirx/final_rules.py; default off = unchanged)
+            try:
+                from nadirx import abstain_rec as AR
+                from nadirx import final_rules as FRU
+
+                def to_xy(la, lo):
+                    x, y = sc.to_map([la], [lo])
+                    return (float(x[0]), float(y[0]))
+                frec = AR.build(m, f, c, out, sc, self.cfg, timed_out=t_fine_end is not None and t_fine_end < 1.5, image=img)
+                nf, info = FRU.apply(self.cfg, final, frec, to_xy, sc.to_ll, q1_ll[0] if q1_ll else None)
+                dbg["final_rules"] = info
+                if nf is not final:
+                    final = nf
+                    send(final)
+            except Exception as exc:          # a rule failure never costs the frame: the decision so far stands
+                dbg["final_rules_err"] = f"{type(exc).__name__}: {exc}"[:200]
+        if self.ev is not None or self.alog is not None:
+            try:
+                from nadirx import abstain_rec as AR
+                arec = AR.build(m, f, c, out, sc, self.cfg, timed_out=t_fine_end is not None and t_fine_end < 1.5, truth=truth_xy, image=img)
+                arec.update(_truth=truth_xy, negative=bool(negative))
+                if self.ev is not None:
+                    engine = final if (out is not None and out.get("status") == "matched") else None
+                    arec["_engine"] = engine          # kept for the re-decision after the fallback: a vetoed answer stays vetoed
+                    d = self.abstain(arec, engine, coarse_dec, arec["fine"]["coarse_spots"])
+                    if d is not None:
+                        final = d
+                        send(final)
+            except Exception as exc:          # the layer never costs a row: the current decision stands
+                dbg["abstain_err"] = f"{type(exc).__name__}: {exc}"[:200]
+        logging = arec is not None and self.alog is not None
+        if (final["status"] != "match" or logging) and self.cfg.get("fallback", True) and remaining() > 0.5:
+            t2 = time.time()
+            if mask:
+                self.coarse.mask_xy = (float(tx[0]), float(ty[0]), float(mask[2]))
+            try:
+                s = self.coarse.search86(f, px, py, err, remaining)
+            finally:
+                self.coarse.mask_xy = None
+            dbg["t_fallback"] = time.time() - t2
+            if s:
+                dbg["fallback"] = dict(spot=s["spot"], z=s["z"], hyp=s["hyp"], stopped=s["stopped"], first_pass=s.get("first_pass"),
+                                       n_hyp=s.get("n_hyp"), seconds=s.get("seconds"))
+                if s["spot"] is not None and mask:
+                    tx, ty = sc.to_map([mask[0]], [mask[1]])
+                    if math.hypot(s["spot"][0] - float(tx[0]), s["spot"][1] - float(ty[0])) <= mask[2]:
+                        s["spot"] = None
+                if arec is not None:          # the layer's extra candidate (and logged on every frame for the refit, section 9 rule 6)
+                    ox, oy = truth_xy or (0.0, 0.0)
+                    arec.update(search86=[[s["spot"][0] - ox, s["spot"][1] - oy]] if s["spot"] is not None else [], z_search86=s["z"],
+                               hyp86=s["hyp"], t_search86=s.get("seconds"))
+                if final["status"] != "match" and s["spot"] is not None:
+                    final = decision("no_match", sc.to_ll(*s["spot"]), None, "fallback_guess")     # rescue off: a guess only
+                    if self.ev is not None and arec is not None:
+                        try:
+                            d = self.abstain(arec, arec.get("_engine"), coarse_dec, arec["fine"]["coarse_spots"])
+                            if d is not None and d["status"] == "match":
+                                final = d
+                        except Exception as exc:
+                            dbg["abstain_err"] = f"{type(exc).__name__}: {exc}"[:200]
+                    send(final)
+        dbg["t_total"] = time.time() - t0
+        if self.dev == "cuda":      # the frame's peak GPU memory (PyTorch's allocator; the Orin shares this with the CPU)
+            dbg["gpu_peak_gb"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)
+        if self.cfg.get("exhaustive") and out is not None:     # hif_fine_v1 Stage 1 research log (default off): after the clock (t_total), never changes `final`
+            try:
+                dbg["exh"] = self.fine.exhaustive(rec, q1_ll, coarse_dec, out.get("debug") or {})
+            except Exception as exc:
+                import traceback
+                dbg["exh"] = dict(error=f"{type(exc).__name__}: {exc}"[:200], where=traceback.format_exc().splitlines()[-6:])
+        if c.get("shadow"):         # job B: each shadow arm's whole fine chain, no clock, matches reused from the cache; logged only
+            dbg["shadow"] = {}
+            rec = FR.fine_record(m, img, self.scratch, key, err)
+            if self._alt_take is not None:      # dem_agl: height_agl_m = above ground at the search centre; height_takeoff_m = the metadata alt
+                rec["height_takeoff_m"] = self._alt_take * (rec["height_agl_m"] / float(m["alt"])) if m["alt"] else self._alt_take
+            for arm, q in c["shadow"].items():
+                ts, h0, m0 = time.time(), self.fine.mstats["hits"], self.fine.mstats["misses"]
+                ll = [sc.to_ll(x, y) for x, y in q]
+                if q == c["q1"]:
+                    d = dict(final) if final["why"] != "fallback_guess" else dict(coarse_dec)
+                    same = True
+                else:
+                    o = self.fine.run(rec, ll, lambda: 1e9, lambda v: None) if ll else {}
+                    if o.get("status") == "matched":
+                        d = decision("match", (o["latitude"], o["longitude"]), min(float(o.get("confidence") or 0) / 100.0, 1.0), "fine")
+                    elif ll and guard_ok and z is not None and z >= float(self.cfg["last_answer_z"]):
+                        d = decision("match", ll[0], self.cfg["coarse_conf"], "last_answer")
+                    else:
+                        d = decision("no_match", ll[0] if ll else None, None, "coarse_guess")
+                    same = False
+                dbg["shadow"][arm] = dict(d, same_q1=same, top5_same=q[:5] == c["q1"][:5], seconds=time.time() - ts,
+                                          new_matches=self.fine.mstats["misses"] - m0, cached=self.fine.mstats["hits"] - h0)
+        if arec is not None:
+            dbg["abstain"] = arec.get("decision")
+            if self.alog is not None:
+                arec.pop("_truth", None)
+                arec.pop("_engine", None)
+                self.alog.write(json.dumps(dict(arec, final=dict(final)), default=float) + "\n")
+                self.alog.flush()
+        return final, dbg

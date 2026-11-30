@@ -1,0 +1,83 @@
+"""Reads the satellite map in windows. Every ranker takes its map pixels from here, so all see the same stretch."""
+import hashlib
+import math
+import os
+import threading
+
+import numpy as np
+
+
+def with_overviews(path, folder):
+    """A virtual copy of the map in `folder`, with reduced-size copies (overviews) beside it, so coarse levels stop re-reading full-resolution pixels.
+    Kept away from the map on purpose: GDAL uses a .ovr beside a map on every read, which would change results with the option off."""
+    import rasterio
+    import rasterio.shutil
+    from rasterio.enums import Resampling
+    path = os.path.abspath(path)
+    vrt = os.path.join(folder, hashlib.sha256(path.encode()).hexdigest()[:16] + ".vrt")
+    if not os.path.exists(vrt + ".ovr"):      # shortcut: a build killed halfway leaves a broken .ovr, delete the folder and rerun
+        os.makedirs(folder, exist_ok=True)
+        rasterio.shutil.copy(path, vrt, driver="VRT")
+        with rasterio.open(vrt, "r+") as s:
+            s.build_overviews([2, 4, 8, 16, 32], Resampling.average)
+    return vrt
+
+
+class Pan:
+    """Scene read by windows as one simulated pan band (or RGB), with one 1-99 % stretch from an overview."""
+
+    def __init__(self, path, view="pan", rgb=(1, 2, 3), weights=None, overviews=None):
+        """overviews: a folder to keep map overviews in; None (default) reads the map as it is."""
+        from rasterio.enums import Resampling
+        if overviews:
+            path = with_overviews(path, overviews)
+        self.path, self.view, self.rgb, self._s = str(path), view, rgb, {}
+        s = self.src()
+        self.w = np.asarray(weights, np.float32)[:, None, None] if weights is not None else None
+        self.bands = list(rgb) if view == "rgb" else list(range(1, s.count + 1))
+        ov = s.read(self.bands, out_shape=(len(self.bands), max(1, s.height // 32), max(1, s.width // 32)), resampling=Resampling.average).astype(np.float32)
+        ok = ov.min(0) > 0
+        if view == "pan":
+            v = self.mix(ov)[0][ok]
+            self.lo, self.hi = np.percentile(v, (1, 99))
+        else:
+            self.lo, self.hi = np.percentile(ov[:, ok], 1, axis=1)[:, None, None], np.percentile(ov[:, ok], 99, axis=1)[:, None, None]
+        self.b, self.crs, self.res = s.bounds, s.crs, abs(s.res[0])
+
+    def mix(self, a):
+        return (a.mean(0, keepdims=True) if self.w is None else (a * self.w).sum(0, keepdims=True) / self.w.sum())
+
+    def src(self):
+        """This process's and this thread's handle: a rasterio dataset must not be shared between threads, and the fine stage reads crops in the background."""
+        import rasterio
+        k = (os.getpid(), threading.get_ident())
+        if k not in self._s:
+            self._s[k] = rasterio.open(self.path)
+        return self._s[k]
+
+    def __getstate__(self):
+        return {**self.__dict__, "_s": {}}
+
+    def to_map(self, lat, lon):
+        from rasterio.warp import transform
+        x, y = transform("EPSG:4326", self.crs, list(lon), list(lat))
+        return np.asarray(x), np.asarray(y)
+
+    def north_az(self, lat, lon):
+        x0, y0 = self.to_map([lat], [lon])
+        x1, y1 = self.to_map([lat + 100 / 111_320], [lon])
+        return math.degrees(math.atan2(x1[0] - x0[0], y1[0] - y0[0]))
+
+    def window(self, x_left, y_top, px, mpp):
+        import rasterio
+        from rasterio.enums import Resampling
+        s = self.src()
+        r, c = s.index(x_left, y_top, op=float)
+        n = px * mpp / self.res
+        a = s.read(self.bands, window=rasterio.windows.Window(c, r, n, n), out_shape=(len(self.bands), px, px), boundless=True, fill_value=0, resampling=Resampling.average).astype(np.float32)
+        valid = a.min(0) > 0
+        if self.view == "pan":
+            a = self.mix(a)
+        a = np.clip((a - self.lo) / np.maximum(self.hi - self.lo, 1e-6) * 255, 0, 255) * valid
+        return a.astype(np.uint8), valid
+

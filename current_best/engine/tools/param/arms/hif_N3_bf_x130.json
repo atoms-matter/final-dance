@@ -1,0 +1,1 @@
+{"_comment": "hif_N3_bf with every inlier setting x 1.30 (the bar scale that tuav_val, a dev set, prefers for s250bf: +0.032 +- 0.017)", "fine_over": {"loftr_thr": 0.0, "accept_thr": 170, "fallback_accept_thr": 222, "centre_accept_thr": 222, "early_exit": 381}, "s250": "/scratch/yashm.iitp/hif_fine_v1/stage5/runs/N3_stock_v2_bb3/minima_loftr_ft_s500.ckpt"}

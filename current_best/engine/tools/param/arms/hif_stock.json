@@ -1,0 +1,1 @@
+{"_comment": "hif: stock MINIMA-LoFTR, thresholds x 20/14 (its validation impostor ceiling vs s250)", "stock_matcher": true, "fine_over": {"accept_thr": 39, "fallback_accept_thr": 50, "centre_accept_thr": 50, "early_exit": 86}}

@@ -1,0 +1,1 @@
+{"_comment": "R11a s250+negN s500, layer-8 brute force; inlier settings x 78/14 (pair-level val T of bf homog)", "s250": "/scratch/yashm.iitp/hif_fine_v1/ft_run2/runs/R11a_s250_negN/minima_loftr_ft_s500.ckpt", "fine_over": {"loftr_thr": 0.0, "accept_thr": 150, "fallback_accept_thr": 195, "centre_accept_thr": 195, "early_exit": 334}}

@@ -1,0 +1,1 @@
+{"_comment": "audit 4c: hif_s250_bf_x130_fit_exh + primary_look qry:lcn8 (query only, every match)", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307, "match_canvas": "fit", "primary_look": "qry:lcn8"}, "exhaustive": true}

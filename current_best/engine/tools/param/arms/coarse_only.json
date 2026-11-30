@@ -1,0 +1,1 @@
+{"_comment": "C3 diagnostic: coarse only (no fine, no fallback search); every ranker list is logged", "coarse_only": true, "fallback": false}

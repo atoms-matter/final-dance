@@ -1,0 +1,1 @@
+{"_comment": "Stage 2 step B: MINIMA-RoMa (NADIR_FINE_METHOD=roma), exhaustive log", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307}, "exhaustive": true}

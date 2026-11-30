@@ -1,0 +1,26 @@
+{
+ "_comment": "Abstention v5 arm: v4 (e21 rescue + consensus) with position_rule ivw4 in place of the switch (configs/abstention_v5.json).",
+ "final_rules": true,
+ "corroborate_t": 0.98,
+ "corro_safe": true,
+ "corro_reach_z": "off",
+ "corro_require": [
+  "margin"
+ ],
+ "corro_checks": [
+  "margin",
+  "ratio",
+  "vz",
+  "geom",
+  "hull"
+ ],
+ "corro_need": 2,
+ "corro_margin": 2.0,
+ "corro_vz_family": 2.5,
+ "corro_n_min": 3,
+ "corro_inl_min": 20,
+ "corro_hull_min": 0.06,
+ "corro_consensus": true,
+ "switch_model": "configs/switch_v4.json",
+ "position_rule": "ivw4"
+}

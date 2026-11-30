@@ -1,0 +1,1 @@
+{"_comment": "job B: shadow arms logged per frame (finer level off; megaloc_twin photo side). Set mega_twin_ckpt to the twin weights.", "shadow_arms": ["finer_off", "mega_twin"], "mega_twin_ckpt": "/scratch/yashm.iitp/full_v/weights/megaloc_twin.pt"}

@@ -1,0 +1,4 @@
+#!/bin/sh
+# python -m nadir.run --reference DIR --input DIR --output PATH   (PYTHON = the pinned environment's interpreter, default <repo>/.venv/bin/python)
+D=$(cd "$(dirname "$0")" && pwd)
+PYTHONPATH="$D${PYTHONPATH:+:$PYTHONPATH}" exec "${PYTHON:-$D/.venv/bin/python}" -m nadir.run "$@"

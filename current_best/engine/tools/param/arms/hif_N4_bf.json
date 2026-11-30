@@ -1,0 +1,1 @@
+{"_comment": "stage 6: N4 (layer3 trained at full lr) s1000, layer-8 brute force; inlier settings = hif_s250_bf x 1.288 (T ratio) x 1.00", "fine_over": {"loftr_thr": 0.0, "accept_thr": 137, "fallback_accept_thr": 178, "centre_accept_thr": 178, "early_exit": 304}, "s250": "/scratch/yashm.iitp/hif_fine_v1/stage5/runs/N4_stock_v2_bb3full/minima_loftr_ft_s1000.ckpt"}

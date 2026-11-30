@@ -1,0 +1,18 @@
+{
+ "_comment": "Abstention v5 preset = v4 (rescue e21, then the coarse consensus) with the switch replaced by position_rule ivw4: an answer sent from a fine match (gate or rescue) is the inverse-variance mean of its place's members within 4 sigma, variance = (switch_v4 model's predicted error)^2. ivw4 was chosen on the fit pool only (tools/fit_position.py, leave-one-ground-out: exact +0.0162 vs switch +0.0102, wrong metadata +0.0154 vs +0.0131); held-out results in docs/ABSTENTION_V5.md.",
+ "final_rules": true,
+ "corroborate_t": 0.98,
+ "corro_safe": true,
+ "corro_reach_z": "off",
+ "corro_require": ["margin"],
+ "corro_checks": ["margin", "ratio", "vz", "geom", "hull"],
+ "corro_need": 2,
+ "corro_margin": 2.0,
+ "corro_vz_family": 2.5,
+ "corro_n_min": 3,
+ "corro_inl_min": 20,
+ "corro_hull_min": 0.06,
+ "corro_consensus": true,
+ "switch_model": "configs/switch_v4.json",
+ "position_rule": "ivw4"
+}

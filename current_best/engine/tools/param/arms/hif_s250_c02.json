@@ -1,0 +1,1 @@
+{"_comment": "hif: production s250, LoFTR cut-off 0.02, thresholds x 34/14 (val)", "fine_over": {"loftr_thr": 0.02, "accept_thr": 66, "fallback_accept_thr": 85, "centre_accept_thr": 85}}

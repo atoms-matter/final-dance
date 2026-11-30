@@ -1,0 +1,10 @@
+ROUND 11 CHECKPOINT RULE (written 14 Nov 2026 before any round-11 run). Used for every round-11 training run.
+Inference = layer-8 brute force (mutual nearest neighbours, RANSAC 8 px), scored by r11_report.py on cmp_pairs.pkl.
+For each run, candidates = its s500 and s1000 checkpoints; reference = its init (s250 or L) through the same code.
+ADMISSIBLE if, for the bf/sim fit:  near-shift impostors above T <= the init's + 0.01;  tuav_val correct >= init's - 0.01.
+Pick: the admissible candidate with the highest mean of points per true pair over hif_val and tuav_val. bench is reported, not used.
+No d1, tuav_test, YoloCA pipeline or oracle number may pick or change a checkpoint. Pipeline / oracle runs come after the pick and are reported.
+
+ROUND 12 addition (written 14 Nov 13:50, before the runs): feature-loss runs F1 (LoFTR loss + feature loss) and F2 (feature loss only), init s250, are scored with hif_r12.py.
+Same rule as round 11 on the a/sim fit (near-shift above T <= init + 0.01, tuav_val correct >= init - 0.01, pick the best mean of hif_val and tuav_val points); in addition, the cosine-floor
+variants a_cos*/sim are compared with a/sim of the same checkpoint: a floor is worth a pipeline run only if it lowers near-shift above T at equal or better hif_val points.

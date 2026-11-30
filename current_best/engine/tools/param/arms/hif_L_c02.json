@@ -1,0 +1,1 @@
+{"_comment": "hif: L s1000, cut-off 0.02, thresholds x 40/14 (val)", "s250": "/scratch/yashm.iitp/hif_fine_v1/ft_run2/runs/L_G1000_mined/minima_loftr_ft_s1000.ckpt", "fine_over": {"loftr_thr": 0.02, "accept_thr": 77, "fallback_accept_thr": 100, "centre_accept_thr": 100}}

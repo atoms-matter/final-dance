@@ -1,0 +1,1 @@
+{"_comment": "CURRENT BEST + boresight_deg fitted on the 18 Nov new dev set (camera fx 202.4), spatial 5-fold CV +0.072, all folds positive", "fine_over": {"loftr_thr": 0.0, "accept_thr": 145, "fallback_accept_thr": 188, "centre_accept_thr": 188, "early_exit": 322, "match_canvas": "fit", "boresight_deg": [-0.535, -0.651]}}

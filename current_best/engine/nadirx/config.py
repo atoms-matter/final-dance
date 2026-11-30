@@ -1,0 +1,72 @@
+"""Every setting of the final pipeline in one place. A JSON file (--config, or $NADIRX_CONFIG) overrides any key; paths default to the
+contest mounts (/data/models, /data/preprocess, /data/map). Values and their sources: docs/FINAL_PIPELINE_DECISIONS.md."""
+import json
+import os
+from pathlib import Path
+
+DEFAULTS = dict(
+    seed=42,
+    # mounts
+    models="/data/models", preprocess="/data/preprocess", map_dir="/data/map", images="/data/dataset/images",
+    # coarse (decisions 4, 5, 12, Q1; T8)
+    finer_level=True, finer_below_m=1000.0,       # closest + one finer level (floor L0) under 1000 m, closest only at and above (T12 may change it)
+    flat_tau=4.13, flat_min_frac=0.926,           # flat-photo guard: share check only, blocks coarse-only answers
+    # speed (orin_speed_ups; KERNELS.md). Same results: fp16-stored DINO weights (bit-identical under autocast on the GPU), batched correlation.
+    half_weights=True, corr_batch=8,             # half_weights also covers the trained BoQ / MegaLoc photo side (run under autocast only)
+    # Fused CFOG / structural kernels (cuda_ops; close to the torch code, not bit-identical): on. A/B on the A100 (r15b, 9 Nov): same answers
+    # as the torch path on 80 of 80 frames (d1 + P4_test300 x 40; Q1 lists 75 of 80), MPS 5% d1 CFOG 2.66 -> 1.79 s. False = bit-exact full_v.
+    # drop_blank (sparse DINO: leave blank canvas tokens out, keeping a ring of this many tokens; None = dense): on, ring 1. A/B on the A100
+    # (r15c, 9 Nov, 120 frames per set): P4_test300 7.47 vs 7.25 points/frame (wrong 1 vs 2), d1 7.51 vs 7.53 (answered 96 vs 97); every
+    # Q1 list changes. MPS 5%: tokens d1 1.63 -> 1.40 s, P4 0.82 -> 0.68 s. sweep_polarity (all | reported | yaw for the 18-version sweep,
+    # yaw = 12 versions): off; r15b: yaw 7.35 vs 7.50 points/frame on d1, no time gain.
+    fused_kernels=True, drop_blank=1, sweep_polarity="all",
+    merge_head_lora=False,                        # fold BoQ / MegaLoc's LoRA into their weights: fewer small matmuls, values move in the last bits
+    # TensorRT (nadirx/trt.py): off until tests/check_trt.py passes on the board. Plans are built at start-up from <models>/onnx
+    # (tools/export_onnx.py) into trt_cache. fp16 engines change values slightly, so they also need the accuracy A/B.
+    trt=False, trt_parts=["dino", "desc", "minima_backbone", "minima_coarse"], trt_onnx=None, trt_cache=None, trt_opt_level=3,
+    # answer rules (decision 10; the user, 9 Nov)
+    last_answer_z=6.0,                            # on the sweep's z (Q1 rank 1). 9 Nov, user's choice after the truth-masked sweep (looks=top): 6 over 7 = +0.014 d1raw, +0.022 HN120raw, +0.001 held out; 6 vs 3 false accepts in 620 masked frames
+    looks="top", looks_m=160.0,                   # 9 Nov looks test (results/LOOKS_REPORT.md): held out 0.599 -> 0.625 (p 0.005), wrong 7 -> 4, masked false accepts unchanged
+    coarse_conf=0.1,                              # fixed confidence of coarse-only answers (not scored)
+    # deadline (decision 7)
+    answer_s=27.0, kill_after_s=10.0, startup_s=600.0,
+    # fallback (decided 9 Nov): 86-version search after the main chain, no time gate; its spot is only the no_match guess until rescue passes
+    fallback=True, rescue=False,
+    # abstention layer (MVP_Orin abstain/, docs/handoff/abstention-integration.md): off until a model fitted on this pipeline's own logs
+    # passes the section 9 rules. abstain_model: path of its ev.json (None = off: answers exactly as without it). rescue (above) lets it
+    # answer frames the engine and the last-answer rule leave unanswered; without rescue it can only veto. abstain_log: a JSONL path that
+    # gets one training record per frame (works with the model off); turning either on also turns on fine's logging hook.
+    abstain_model=None, abstain_log=None,
+    # fine (best-ship 7337356 mvp.json, minus the dropped parts; ranks 6-30)
+    fine_over={},
+    # fine speed (nadirx/fine_speed.py): the query's CNN features once per canvas, and the RANSAC of window i while the GPU matches window i + 1.
+    # Same windows, fits and answers (the cache may move LoFTR values in the last bits: CNN batch 1 + 1 instead of 2). fine_fused_match: LoFTR
+    # coarse matching in the cuda_ops kernels (on, with fused_kernels). fine_verify_threads: the verify z calls (CPU) at once, same values (fine_bs
+    # ir_engine.py, its one speed edit; 1 = as best-ship).
+    fine_query_cache=True, fine_ransac_thread=False, fine_fused_match=True,  fine_verify_threads=3,     # RANSAC thread: no gain at Orin size, and it
+                                                                                                         # matches windows past an early exit (job 801821)
+    fine_cuda_graph=True,                         # CUDA graphs of MINIMA's CNN and coarse transformer (fixed 480 x 640 windows). bench/fine_bench.py
+                                                  # (r15a, 9 Nov): same fit on all rows; A100 1.26-1.55x, MPS 5% no loss (launch cost matters more on Orin's CPU)
+)
+
+MODEL_FILES = dict(
+    maplora="maplora_ckpt.pt",            # MVP_Orin token-search-final/ckpt.pt
+    heads_dir=".",                        # boq_head.pt, megaloc_head.pt (stock heads: the bank is built with them)
+    boq_ckpt="boq_main.pt", mega_ckpt="megaloc_main.pt",
+    s250="minima_loftr_ft_s250.ckpt", minima_repo="MINIMA", torch_home="torch",
+)
+S250_SHA256 = "ea5c4b0541d8d364eee6210c29701f5fea194dd509487efc222cf492344a4c12"
+
+
+def load(path=None):
+    c = dict(DEFAULTS)
+    path = path or os.environ.get("NADIRX_CONFIG")
+    if path:
+        c.update(json.load(open(path)))
+    return c
+
+
+def models(c):
+    """Absolute weight paths; a key given in the config (e.g. "boq_ckpt": "/x/y.pt") wins over models/<default name>."""
+    root = Path(c["models"])
+    return {k: str(c.get(k) or (root / v)) for k, v in MODEL_FILES.items()}

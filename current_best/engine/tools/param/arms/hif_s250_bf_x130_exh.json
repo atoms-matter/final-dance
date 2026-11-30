@@ -1,0 +1,1 @@
+{"_comment": "Stage 1: hif_s250_bf_x130 + the exhaustive log (after the clock; answers unchanged)", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307}, "exhaustive": true}

@@ -1,0 +1,1 @@
+{"_comment": "oracle: L brute", "s250": "/scratch/yashm.iitp/hif_fine_v1/ft_run2/runs/L_G1000_mined/minima_loftr_ft_s1000.ckpt", "fine_over": {"loftr_thr": 0.0, "accept_thr": 12, "fallback_accept_thr": 12, "centre_accept_thr": 12, "early_exit": 1000000, "log_shadow": true}}

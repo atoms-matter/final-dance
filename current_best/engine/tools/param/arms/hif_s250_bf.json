@@ -1,0 +1,1 @@
+{"_comment": "hif: s250, layer-8 brute force; inlier settings x 55/14", "fine_over": {"loftr_thr": 0.0, "accept_thr": 106, "fallback_accept_thr": 138, "centre_accept_thr": 138, "early_exit": 236}}

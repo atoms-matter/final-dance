@@ -1,0 +1,29 @@
+# data, outputs, weights
+data/
+runs/
+results/
+weights/
+smoke/
+benchmark_data/queries/
+benchmark_data/queries_ir/
+# environment and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+# model weights and large data files, wherever they land
+*.pth
+*.pt
+*.ckpt
+*.onnx
+*.safetensors
+*.npz
+*.npy
+*.tif
+*.tiff
+*.zip
+*.partial
+*.partial.*

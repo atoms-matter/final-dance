@@ -1,0 +1,1 @@
+{"_comment": "Stage 4 step D: hif_s250_bf_x130 + early_exit 0 + relational veto (stage1/accept_model_ne.json, tau out-of-fold)", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 0, "accept_model": "/scratch/yashm.iitp/hif_fine_v1/stage1/accept_model_ne.json"}}

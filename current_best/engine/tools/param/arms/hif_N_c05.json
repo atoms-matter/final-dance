@@ -1,0 +1,1 @@
+{"_comment": "hif: N s1000 (another fine-tuned run), cut-off 0.05, thresholds as L", "s250": "/scratch/yashm.iitp/hif_fine_v1/ft_run5/runs/N_stock_all_classic/minima_loftr_ft_s1000.ckpt", "fine_over": {"loftr_thr": 0.05, "accept_thr": 68, "fallback_accept_thr": 88, "centre_accept_thr": 88}}
