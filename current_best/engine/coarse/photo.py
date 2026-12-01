@@ -24,8 +24,11 @@ def load_frame(path, cam):
     return np.clip((und - lo) / max(hi - lo, 1) * 255, 0, 255).astype(np.uint8)
 
 
-def rectify(img, cam, h, mpp, north_az, cell, margin=1.1):
-    """Undistorted frame -> nadir, grid north up, canvas centre = the UAV's nadir point; canvas side a multiple of cell. -> (canvas uint8, mask)."""
+def rectify(img, cam, h, mpp, north_az, cell, margin=1.1, antialias=False):
+    """Undistorted frame -> nadir, grid north up, canvas centre = the UAV's nadir point; canvas side a multiple of cell. -> (canvas uint8, mask).
+    antialias: Gaussian blur before shrinking, sigma (r - 1) / 2 at a shrink factor r > 1.25 (scikit-image's default rule, fixed a priori, 30 Nov).
+    warpPerspective has no area filter (INTER_AREA falls back to bilinear), so without it a shrunk canvas is aliased while the map copies are
+    box-averaged (Resampling.average)."""
     fx = (cam["cam_fx"] + cam["cam_fy"]) / 2
     K = np.array([[fx, 0, cam["cam_cx"]], [0, fx, cam["cam_cy"]], [0, 0, 1.0]])
     y, p, r = (math.radians(cam[k]) for k in ("yaw", "pitch", "roll"))
@@ -40,6 +43,9 @@ def rectify(img, cam, h, mpp, north_az, cell, margin=1.1):
     N = int(math.ceil(math.sqrt(side) * (ft / fx) * margin / cell)) * cell
     Kt = np.array([[ft, 0, N / 2], [0, ft, N / 2], [0, 0, 1.0]])
     H = Kt @ A @ Rz @ Ry @ Rx @ B @ np.linalg.inv(K)
+    r = fx / ft
+    if antialias and r > 1.25:
+        img = cv2.GaussianBlur(img, (0, 0), (r - 1) / 2)
     canvas = cv2.warpPerspective(img, H, (N, N), flags=cv2.INTER_AREA if ft < fx else cv2.INTER_LINEAR)
     mask = cv2.warpPerspective(np.ones(img.shape, np.uint8), H, (N, N), flags=cv2.INTER_NEAREST)
     return canvas, mask
@@ -55,11 +61,11 @@ def reach(f, mpp, cell, scale):
     return (math.ceil(diag * (f["h"] * scale / mpp / fx) * 1.1 / cell) + 1) * cell * mpp / 2
 
 
-def canvas_of(f, img, north_az, mpp, cell, cfg, dyaw=0.0, dscale=1.0):
+def canvas_of(f, img, north_az, mpp, cell, cfg, dyaw=0.0, dscale=1.0, antialias=False):
     """Undistorted frame -> (canvas uint8, mask): nadir, north up, UAV at the centre, side a multiple of cell."""
     yaw_e = float(cfg.get("yaw_err_deg", 0)) * (1 if u01(f["key"], "ys") < 0.5 else -1)
     sc_e = 1 + float(cfg.get("scale_err", 0)) * (1 if u01(f["key"], "ss") < 0.5 else -1)
     yaw_e, sc_e = yaw_e + dyaw, sc_e * dscale
     cam = dict(f["cam"])
     cam["yaw"] = cam["yaw"] + yaw_e
-    return rectify(img, cam, f["h"] * sc_e, mpp, north_az, cell)
+    return rectify(img, cam, f["h"] * sc_e, mpp, north_az, cell, antialias=antialias)

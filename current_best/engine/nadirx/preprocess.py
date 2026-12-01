@@ -1,13 +1,16 @@
-"""Map preprocessing: raw map in /data/map -> preprocess/ (build plan section 3). Fully automatic, resumable (each step and each level / side
-leaves a done marker), logged to <out>/preprocess.log.
+"""Map preprocessing: raw map in /data/map -> preprocess/ (build plan section 3). Fully automatic, resumable (each step, each level / side and
+each band of token rows leaves a done marker), logged to <out>/preprocess.log. One process (--stage all), or split over many GPUs: --stage prep
+once, --stage build --shard i/n for every i at once, --stage finish once (tools/param/prep_split.sh).
 
 Layout written:
   map.vrt                     all GeoTIFFs of the map behind one file (a single file is linked through the VRT too)
-  coarse_lohi.json            Pan's map-wide 1-99 % stretch (T1 path 1), full precision
+  coarse_lohi.json            Pan's map-wide 1-99 % stretch (T1 path 1), full precision; + a local stretch grid with cfg local_stretch
+                              (tokens and CFOG only; the fine copy keeps its map-wide stretch)
   fine/reference_map/<name>/ref.tif (+ .json)   fine matching's one-band 0.5 m copy, fine's own stretch (1-99.5 %, x254 + 1); the sidecar
                               names the raw map so crops finer than 0.5 m read it directly (best-ship StretchedSatMap)
   cfog/pan_<g>.npy|json       CFOG copies, one per scale in coarse/rankers/cfog.py LADDER that the altitude range needs
-  bank/<side>/                BoQ/MegaLoc descriptors of every window, int8 with one fp32 scale per descriptor (T4 arm B), step 0.25
+  bank/<side>/                BoQ/MegaLoc descriptors of every window, int8 with one fp32 scale per descriptor (T4 arm B), step 0.25;
+                              only when the pipeline reads it (not with no_desc)
   tokens/L<level>/            maplora token store per zoom level, maplora's own PCA
   dem/dem.tif (+ dem.json)    the declared DEM tiles (cfg dem_src, default <models>/dem) cut to the map + 20 km (nadirx/dem.py); skipped without tiles
   manifest.json               every file with its size and sha256 of the small ones, and the settings it was built with
@@ -46,28 +49,104 @@ def _mark(p):
     Path(str(p) + ".done").write_text(time.strftime("%Y-%m-%d %H:%M:%S"))
 
 
+MAP_EXT = (".tif", ".tiff")
+
+
 def map_files(map_dir):
-    fs = sorted(glob.glob(os.path.join(map_dir, "**", "*.tif"), recursive=True) + glob.glob(os.path.join(map_dir, "**", "*.tiff"), recursive=True))
-    assert fs, f"no GeoTIFF under {map_dir}"
+    """Every GeoTIFF under map_dir, any case of the extension (.TIF too), sorted (the mosaic order: later files on top)."""
+    fs = sorted(str(p) for p in Path(map_dir).rglob("*") if p.is_file() and p.suffix.lower() in MAP_EXT)
+    assert fs, f"no GeoTIFF (.tif / .tiff, any case) under {map_dir}"
     return fs
 
 
-def build_vrt(files, dst):
-    """One VRT over every map file (kilobytes). gdalbuildvrt semantics through rasterio's GDAL: later files win where they overlap."""
-    from osgeo import gdal      # noqa: imported lazily, only for several files
-    gdal.BuildVRT(str(dst), files)
+def to_zone(f, epsg, out, log):
+    """A map file in another UTM zone, warped once (bilinear, its own resolution, nodata 0) into zone epsg as a tiled BigTIFF in out/warped/.
+    Resumable. rasterio only (PARAM's env has no osgeo / gdalwarp)."""
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.vrt import WarpedVRT
+    tag = hashlib.sha256(str(Path(f).resolve()).encode()).hexdigest()[:10]      # NRSC scenes are all BAND.tif, one folder each
+    dst = out / "warped" / f"{Path(f).parent.name}_{Path(f).stem}_{tag}_to{epsg}.tif"
+    if _done(dst):
+        return str(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    t = time.time()
+    with rasterio.open(f, OVERVIEW_LEVEL="NONE") as s, WarpedVRT(s, crs=f"EPSG:{epsg}", resampling=Resampling.bilinear, nodata=0) as v:
+        prof = dict(driver="GTiff", count=v.count, dtype=v.dtypes[0], width=v.width, height=v.height, crs=v.crs, transform=v.transform, nodata=0,
+                    tiled=True, blockxsize=512, blockysize=512, compress="deflate", predictor=2, BIGTIFF="IF_SAFER")
+        with rasterio.open(dst, "w", **prof) as d:
+            for _, w in d.block_windows(1):
+                d.write(v.read(window=w), window=w)
+    _mark(dst)
+    log(f"warped {f} (EPSG:{rasterio.open(f).crs.to_epsg()}) -> EPSG:{epsg}: {dst} ({time.time() - t:.0f} s)")
+    return str(dst)
 
 
-def single_source(files, out):
-    if len(files) == 1:
+def mosaic_vrt(files, dst):
+    """One VRT over the files (all in one CRS) on the first file's pixel size: a ComplexSource per file with NODATA 0, so a scene's empty margin
+    never paints over its neighbour; later files on top where both are valid; fractional offsets allowed (scenes need not share a grid);
+    paths relative to the VRT (the build folder can move with the map, e.g. PARAM -> Jetson with the same /data layout); the sources' own
+    overviews are never used (OVERVIEW_LEVEL NONE), so pixels match a build from overview-free files. rasterio only."""
+    import rasterio
+    from xml.sax.saxutils import escape
+    meta = []
+    for f in files:
+        with rasterio.open(f) as s:
+            meta.append((f, s.bounds, abs(s.res[0]), s.width, s.height, s.count, s.dtypes[0], s.crs))
+    res = meta[0][2]
+    L, T = min(m[1].left for m in meta), max(m[1].top for m in meta)
+    R, B = max(m[1].right for m in meta), min(m[1].bottom for m in meta)
+    W, H = int(round((R - L) / res)), int(round((T - B) / res))
+    dt = {"uint16": "UInt16", "uint8": "Byte", "int16": "Int16", "float32": "Float32"}[meta[0][6]]
+    base = Path(dst).resolve().parent
+    x = [f'<VRTDataset rasterXSize="{W}" rasterYSize="{H}">', f"<SRS>{escape(meta[0][7].to_wkt())}</SRS>",
+         f"<GeoTransform>{L!r}, {res!r}, 0, {T!r}, 0, {-res!r}</GeoTransform>"]
+    for band in range(1, meta[0][5] + 1):
+        x.append(f'<VRTRasterBand dataType="{dt}" band="{band}"><NoDataValue>0</NoDataValue>')
+        for f, b, r, w, h, *_ in meta:
+            rel = os.path.relpath(Path(f).resolve(), base)
+            x.append(f'<ComplexSource resampling="average"><SourceFilename relativeToVRT="1">{escape(rel)}</SourceFilename>'
+                     f'<OpenOptions><OOI key="OVERVIEW_LEVEL">NONE</OOI></OpenOptions><SourceBand>{band}</SourceBand>'
+                     f'<SrcRect xOff="0" yOff="0" xSize="{w}" ySize="{h}"/>'
+                     f'<DstRect xOff="{(b.left - L) / res!r}" yOff="{(T - b.top) / res!r}" xSize="{w * r / res!r}" ySize="{h * r / res!r}"/>'
+                     f"<NODATA>0</NODATA></ComplexSource>")
+        x.append("</VRTRasterBand>")
+    x.append("</VRTDataset>")
+    Path(dst).write_text("\n".join(x) + "\n")
+    with rasterio.open(dst) as v:       # every file is in it: GDAL opens each source, a missing one fails here
+        for f in files:
+            assert os.path.relpath(Path(f).resolve(), base) in Path(dst).read_text(), f"{f} missing from {dst}"
+        v.read(1, window=((0, 1), (0, 1)))
+
+
+def single_source(files, out, log=print):
+    """The map as one dataset: the file itself when there is one file in a UTM zone without overviews (as before, byte-identical builds);
+    else out/map.vrt over every file, minority-zone files first warped to the most common zone (ties: the lower EPSG). Fails loudly on mixed
+    band counts / data types or a non-UTM CRS instead of dropping files."""
+    import rasterio
+    from collections import Counter
+    out = Path(out)
+    info = []
+    for f in files:
+        with rasterio.open(f) as s:
+            info.append(dict(f=f, epsg=s.crs.to_epsg() if s.crs else None, kind=(s.count, s.dtypes[0]), res=abs(s.res[0]), ovr=len(s.overviews(1)),
+                             nodata=s.nodata))
+        i = info[-1]
+        log(f"map file {f}: EPSG:{i['epsg']}, {i['kind'][0]} band(s) {i['kind'][1]}, {i['res']:g} m, nodata {i['nodata']}, overviews {i['ovr']}")
+    utm = lambda e: e and (32601 <= e <= 32660 or 32701 <= e <= 32760)
+    assert all(utm(i["epsg"]) for i in info), f"a map file is not in a UTM zone: {[(i['f'], i['epsg']) for i in info if not utm(i['epsg'])]}"
+    kinds = Counter(i["kind"] for i in info)
+    assert len(kinds) == 1, f"map files differ in band count / data type: {dict(kinds)}"
+    zones = Counter(i["epsg"] for i in info)
+    main = min(zones, key=lambda e: (-zones[e], e))
+    if len(files) == 1 and not info[0]["ovr"]:
         return files[0]
-    vrt = Path(out) / "map.vrt"
-    if not vrt.exists():
-        try:
-            build_vrt(files, vrt)
-        except ImportError:
-            import subprocess
-            subprocess.run(["gdalbuildvrt", str(vrt), *files], check=True)
+    if len(zones) > 1:
+        log(f"map files in {len(zones)} UTM zones {dict(zones)}: the others are warped to EPSG:{main}")
+    srcs = [i["f"] if i["epsg"] == main else to_zone(i["f"], main, out, log) for i in info]
+    vrt = out / "map.vrt"
+    mosaic_vrt(srcs, vrt)
+    log(f"map.vrt over {len(srcs)} file(s)")
     return str(vrt)
 
 
@@ -84,7 +163,8 @@ def fine_copy(src, dst, gsd=0.5, block_rows=512, limits=None):
         k = gsd / s.res[0]
         W, H = int(s.width / k), int(s.height / k)
         prof = dict(driver="GTiff", count=1, dtype="uint8", width=W, height=H, crs=s.crs, transform=Affine(gsd, 0, s.bounds.left, 0, -gsd, s.bounds.top),
-                    nodata=0, tiled=True, blockxsize=256, blockysize=256, compress="deflate", predictor=2)
+                    nodata=0, tiled=True, blockxsize=256, blockysize=256, compress="deflate", predictor=2,
+                    BIGTIFF="IF_SAFER")      # over 4 GB (a 100 km map) needs BigTIFF; small maps stay classic TIFF, byte-identical
         bi = band_indexes(s)
         with rasterio.open(dst, "w", **prof) as d:
             for r0 in range(0, H, block_rows):
@@ -93,7 +173,8 @@ def fine_copy(src, dst, gsd=0.5, block_rows=512, limits=None):
                 valid = a.min(0) > 0
                 u = np.clip((a[0] - lo) / (hi - lo) * 254 + 1, 1, 255).astype(np.uint8) * valid
                 d.write(u, 1, window=Window(0, r0, W, n))
-    Path(str(dst) + ".json").write_text(json.dumps(dict(src=str(src), gsd=gsd, lo=lo, hi=hi, width=W, height=H)))
+    Path(str(dst) + ".json").write_text(json.dumps(dict(src=str(src), src_rel=os.path.relpath(Path(src).resolve(), Path(dst).resolve().parent), gsd=gsd,
+                                                        lo=lo, hi=hi, width=W, height=H)))     # src_rel: found again when the folders move together
     return dict(lo=lo, hi=hi)
 
 
@@ -137,96 +218,185 @@ def dem_stage(src, out, cfg, log):
     return rep
 
 
-def run(map_dir, out, models, cfg=None, dev="cuda"):
-    """map_dir: the organisers' map folder; out: preprocess/; models: dict of weight paths (nadirx/config.py)."""
-    import torch
-    cfg = cfg or {}
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    log = _log(out)
-    t_all = time.time()
-    torch.manual_seed(42)
-    np.random.seed(42)
+def prep(map_dir, out, cfg, log):
+    """Stage 1, one process: the single map source, the offline DEM cut (dem_stage) and the coarse stretch, which every build unit reads.
+    -> (src, epsg)."""
     files = map_files(map_dir) if os.path.isdir(map_dir) else [map_dir]
-    src = single_source(files, out)
+    src = single_source(files, out, log)
     log(f"map: {len(files)} file(s) -> {src}")
     import rasterio
     with rasterio.open(src) as s:
         epsg, res = s.crs.to_epsg(), abs(s.res[0])
     log(f"map CRS EPSG:{epsg}, {res:g} m per pixel")
     assert epsg and (32601 <= epsg <= 32660 or 32701 <= epsg <= 32760), f"map CRS EPSG:{epsg} is not a UTM zone; the readers assume UTM"
-    dem_rep = dem_stage(src, out, cfg, log)
+    dem_stage(src, out, cfg, log)      # offline: DEM tiles shipped in models/dem (tools/dem_fetch.py) cut to this map; skipped if absent
     from coarse.map_reader import Pan
     lohi = out / "coarse_lohi.json"
     if not lohi.exists():
         t = time.time()
-        p = Pan(src, "pan", (1, 2, 3), None)
-        json.dump(dict(lo=float(p.lo), hi=float(p.hi)), open(lohi, "w"))
-        log(f"coarse stretch lo {float(p.lo)!r} hi {float(p.hi)!r} ({time.time() - t:.0f} s)")
-    name = cfg.get("map_name", "contest")
+        p = Pan(src, "pan", (1, 2, 3), None, local=cfg.get("local_stretch"))      # local_stretch: map_reader.local_grid settings; off by default
+        json.dump(dict(lo=float(p.lo), hi=float(p.hi), **({"local": p.local} if p.local else {})), open(lohi, "w"))
+        log(f"coarse stretch lo {float(p.lo)!r} hi {float(p.hi)!r}{' + local ' + str(cfg['local_stretch']) if p.local else ''} ({time.time() - t:.0f} s)")
     if cfg.get("fine_ref") and not (out / "fine").exists():
         os.symlink(cfg["fine_ref"], out / "fine")       # eval maps: reuse the existing fine working copy (reference_map/<name>/ref.tif)
         log(f"fine -> {cfg['fine_ref']}")
-    fdir = out / "fine" / "reference_map" / name
-    fdir.mkdir(parents=True, exist_ok=True)
-    fref = fdir / "ref.tif"
-    if not cfg.get("fine_ref") and not _done(fref):
-        t = time.time()
-        if res > 0.5 + 1e-6:
-            log(f"note: the map ({res:g} m) is coarser than the 0.5 m copy; it is upsampled")
-        r = fine_copy(src, fref)
-        _mark(fref)
-        log(f"fine copy 0.5 m: lo {r['lo']!r} hi {r['hi']!r} ({time.time() - t:.0f} s)")
+    json.dump(dict(src=src, src_rel=os.path.relpath(Path(src).resolve(), out.resolve()), epsg=epsg), open(out / "source.json", "w"))
+    return src, epsg
+
+
+def variants_of(cfg):
+    return cfg.get("tokens_variants") or ["maplora"]      # job A adds "stock": stock DINOv2 tokens with their own fitted PCA
+
+
+def units(out, src, cfg):
+    """Every build unit, in a fixed order: the fine copy, one per CFOG scale, one per bank side (only when the pipeline reads the bank:
+    cfg "bank", off with no_desc), one per band of CHUNK token rows per level. A shard i of n builds units[i::n]."""
+    from coarse.rankers import dino_tokens as PL
+    from nadirx.coarse import MapPan
     levels, sides, scales = needed(cfg)
-    log(f"to build: token levels {levels}, bank sides {sides}, CFOG scales {scales}")
+    u = [] if cfg.get("fine_ref") else [("fine",)]
+    u += [("cfog", g) for g in scales]
+    u += [("bank", side) for side in sides] if cfg.get("bank", True) else []
+    lh = json.load(open(out / "coarse_lohi.json"))
+    sc = MapPan(src, lh["lo"], lh["hi"], lh.get("local"))
+    for var in variants_of(cfg):
+        for lev in levels:
+            u += [("tok", var, lev, b) for b in range(PL.Store.n_bands(sc, PL.Dino, lev))]     # grid sizes need only the class's cell size
+    return u, sc
+
+
+def build(out, src, models, cfg, log, shard=(0, 1), dev="cuda"):
+    """Stage 2: shard i of n builds its units. Shards share nothing but the disk, so they can run at once on any GPUs or machines."""
+    import torch
+    i, n = shard
+    torch.manual_seed(42)
+    np.random.seed(42)
+    allu, sc = units(out, src, cfg)
+    mine = allu[i::n]
+    log(f"shard {i}/{n}: {len(mine)} of {len(allu)} units")
+    name = cfg.get("map_name", "contest")
+    if ("fine",) in mine:
+        fdir = out / "fine" / "reference_map" / name
+        fdir.mkdir(parents=True, exist_ok=True)
+        fref = fdir / "ref.tif"
+        if not _done(fref):
+            t = time.time()
+            if sc.res > 0.5 + 1e-6:
+                log(f"note: the map ({sc.res:g} m) is coarser than the 0.5 m copy; it is upsampled")
+            r = fine_copy(src, fref)
+            _mark(fref)
+            log(f"fine copy 0.5 m: lo {r['lo']!r} hi {r['hi']!r} ({time.time() - t:.0f} s)")
     from coarse.rankers import cfog as CF, descriptors as DS, dino_tokens as PL
-    from nadirx.coarse import MapPan, quantize_bank
-    lh = json.load(open(lohi))
-    sc = MapPan(src, lh["lo"], lh["hi"])
-    for g in scales:
+    from nadirx.coarse import quantize_bank
+    for g in [x[1] for x in mine if x[0] == "cfog"]:
         d = out / "cfog"
         if not _done(d / f"pan_{g:g}"):
             t = time.time()
             CF.Cfog.write(d, sc, g, log)
             _mark(d / f"pan_{g:g}")
             log(f"CFOG {g:g} m done ({time.time() - t:.0f} s)")
-    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev, lora=models["maplora"])
-    heads = DS.Heads(ext, models["heads_dir"], dev)
-    desc = DS.Descriptors(ext, heads, dev)       # the map side is stock BoQ / MegaLoc
+    sides = [x[1] for x in mine if x[0] == "bank" and not _done(out / "bank" / str(x[1]))]
+    toks = [x for x in mine if x[0] == "tok" and not _done(out / ("tokens" if x[1] == "maplora" else "tokens_stock") / f"L{x[2]}")]
+    if not sides and not toks:
+        return
     workers = int(cfg.get("workers", 4))
-    for side in sides:
-        d = out / "bank" / str(side)
-        if not _done(d):
+    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev, lora=models["maplora"])
+    if sides:
+        heads = DS.Heads(ext, models["heads_dir"], dev)
+        desc = DS.Descriptors(ext, heads, dev)       # the map side is stock BoQ / MegaLoc
+        for side in sides:
+            d = out / "bank" / str(side)
             t = time.time()
             desc.write(d, sc, side, workers, log)
             quantize_bank(d)
             _mark(d)
             log(f"bank {side} m done ({time.time() - t:.0f} s)")
-    del desc, heads
-    variants = cfg.get("tokens_variants") or ["maplora"]      # job A adds "stock": stock DINOv2 tokens with their own fitted PCA
-    for var in variants:
-        if var == "stock":
-            ext_v, sub = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev), "tokens_stock"
-            made = sorted((out / sub).glob("L*/pca.pt"))
-            pcas = {PL.DEFAULTS["facet"]: PL.Store.load_pca(made[0].parent, dev)} if made else {}     # one PCA for every level, fitted on the first built
-        else:
-            assert ext.fixed_pca is not None, "maplora checkpoint has no PCA"
-            ext_v, sub, pcas = ext, "tokens", {PL.DEFAULTS["facet"]: ext.fixed_pca}
+        del desc, heads
+    for var in variants_of(cfg):
+        ext_v, sub, pcas = token_setup(out, ext, var, dev)
+        for lev in sorted({x[2] for x in toks if x[1] == var}):
+            d = out / sub / f"L{lev}"
+            t = time.time()
+            if n == 1:      # the whole level here: Store.write finishes it (the stock variant fits its PCA on the first batch, so only here)
+                PL.Store.write(d, sc, ext_v, lev, pcas, workers, log, PL.DEFAULTS["facet"])
+                _mark(d)
+            else:
+                PL.Store.write(d, sc, ext_v, lev, pcas, workers, log, PL.DEFAULTS["facet"], bands=[x[3] for x in toks if x[1:3] == (var, lev)])
+            log(f"{sub} L{lev} shard {i}/{n} done ({time.time() - t:.0f} s)")
+            if dev == "cuda":
+                torch.cuda.empty_cache()
+
+
+
+def token_setup(out, ext, var, dev):
+    from coarse.rankers import dino_tokens as PL
+    if var == "stock":
+        ext_v, sub = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev), "tokens_stock"
+        made = sorted((out / sub).glob("L*/pca.pt"))
+        pcas = {PL.DEFAULTS["facet"]: PL.Store.load_pca(made[0].parent, dev)} if made else {}     # one PCA for every level, fitted on the first built
+        return ext_v, sub, pcas
+    assert ext.fixed_pca is not None, "maplora checkpoint has no PCA"
+    return ext, "tokens", {PL.DEFAULTS["facet"]: ext.fixed_pca}
+
+
+def finish(out, src, epsg, models, cfg, log, t_all, dev="cuda"):
+    """Stage 3, one process, after every shard: each token level's meta.json, then the manifest. Fails if a unit is missing."""
+    from coarse.rankers import dino_tokens as PL
+    allu, sc = units(out, src, cfg)
+    for x in allu:
+        p = {"fine": lambda: out / "fine" / "reference_map" / cfg.get("map_name", "contest") / "ref.tif",
+             "cfog": lambda: out / "cfog" / f"pan_{x[1]:g}", "bank": lambda: out / "bank" / str(x[1])}.get(x[0])
+        assert p is None or _done(p()), f"unit {x} not built"
+    levels, sides, scales = needed(cfg)
+    ext = None
+    for var in variants_of(cfg):
+        sub = "tokens" if var == "maplora" else "tokens_stock"
         for lev in levels:
             d = out / sub / f"L{lev}"
             if not _done(d):
-                t = time.time()
-                PL.Store.write(d, sc, ext_v, lev, pcas, workers, log, PL.DEFAULTS["facet"])
+                if ext is None:     # only for the checkpoint's PCA: the CPU is enough, so finish needs no GPU
+                    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], "cpu", lora=models["maplora"])
+                ext_v, _, pcas = token_setup(out, ext, var, "cpu")
+                PL.Store.finish(d, sc, ext_v, lev, pcas, log, PL.DEFAULTS["facet"])
                 _mark(d)
-                log(f"{sub} L{lev} done ({time.time() - t:.0f} s)")
-            if dev == "cuda":
-                torch.cuda.empty_cache()
-    man = dict(built=time.strftime("%Y-%m-%d %H:%M:%S"), source=src, epsg=epsg, levels=levels, sides=sides, cfog_scales=scales, cfg=cfg, dem=dem_rep,
+    dj = out / "dem" / "dem.json"
+    man = dict(built=time.strftime("%Y-%m-%d %H:%M:%S %z"), source=src, source_rel=os.path.relpath(Path(src).resolve(), out.resolve()), epsg=epsg, levels=levels, sides=sides if cfg.get("bank", True) else [],
+               cfog_scales=scales, cfg=cfg, dem=json.load(open(dj)) if dj.exists() else None,
                models={k: _sha(v) for k, v in models.items() if os.path.isfile(v)}, seconds=time.time() - t_all,
+               code={f: _sha(ROOT / f) for f in CODE_FILES},     # the files that decide the outputs (PARAM copies carry no git)
                bytes=sum(p.stat().st_size for p in out.rglob("*") if p.is_file()))
     json.dump(man, open(out / "manifest.json", "w"), indent=1)
-    log(f"preprocess done: {man['bytes'] / 1e9:.2f} GB in {man['seconds'] / 3600:.2f} h")
+    log(f"preprocess done: {man['bytes'] / 1e9:.2f} GB in {man['seconds'] / 3600:.2f} h (this stage's process; shards log their own times)")
     return man
+
+
+def run(map_dir, out, models, cfg=None, dev="cuda", stage="all", shard=(0, 1)):
+    """map_dir: the organisers' map folder; out: preprocess/; models: dict of weight paths (nadirx/config.py).
+    stage all = prep, build (one shard) and finish in this process, as before. A split build: prep once, then build with shard i/n for
+    i = 0..n-1 (any machines that share the disk), then finish once."""
+    cfg = cfg or {}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    log = _log(out)
+    t_all = time.time()
+    if stage in ("all", "prep"):
+        src, epsg = prep(map_dir, out, cfg, log)
+        levels, sides, scales = needed(cfg)
+        log(f"to build: token levels {levels}, bank sides {sides if cfg.get('bank', True) else 'none (bank off)'}, CFOG scales {scales}; "
+            f"{len(units(out, src, cfg)[0])} units")
+    else:
+        sj = json.load(open(out / "source.json"))
+        src, epsg = sj["src"], sj["epsg"]
+    if stage == "prep":
+        return None
+    if stage in ("all", "build"):
+        build(out, src, models, cfg, log, shard if stage == "build" else (0, 1), dev)
+    if stage in ("all", "finish"):
+        return finish(out, src, epsg, models, cfg, log, t_all, dev)
+
+
+CODE_FILES = ("nadirx/preprocess.py", "coarse/map_reader.py", "coarse/rankers/dino_tokens.py", "coarse/rankers/cfog.py", "coarse/common.py",
+              "nadirx/coarse.py", "fine_bs/nadir/d1.py")
 
 
 def _sha(p):
@@ -246,12 +416,19 @@ if __name__ == "__main__":
     ap.add_argument("--config", default=None)
     ap.add_argument("--tokens-variants", default=None, help="comma list: maplora (default), stock (job A's stock-token store)")
     ap.add_argument("--dem-only", action="store_true", help="only the dem/ step, into an existing preprocess folder (its manifest names the map)")
+    ap.add_argument("--stage", default="all", choices=("all", "prep", "build", "finish"),
+                    help="all, or a split build: prep (map, offline DEM, stretch), then build x n at once, then finish")
+    ap.add_argument("--shard", default="0/1", help="i/n with --stage build: this process builds units i, i + n, i + 2n, ...")
+    ap.add_argument("--bank", choices=("auto", "on", "off"), default="auto", help="BoQ / MegaLoc bank; auto = off when the config sets no_desc")
     a = ap.parse_args()
     c = C.load(a.config)
     pc = dict(c.get("preprocess_cfg", {}))
     pc.setdefault("dem_src", str(Path(c["models"]) / "dem"))      # declared DEM tiles ship inside models/ (tools/dem_fetch.py)
     if a.tokens_variants:
         pc["tokens_variants"] = a.tokens_variants.split(",")
+    pc["bank"] = (not c.get("no_desc", False)) if a.bank == "auto" else a.bank == "on"
+    i, n = map(int, a.shard.split("/"))
+    assert 0 <= i < n
     if a.dem_only:
         o = Path(a.out)
         man_p = o / "manifest.json"
@@ -262,4 +439,4 @@ if __name__ == "__main__":
             m_["dem"] = rep_
             json.dump(m_, open(man_p, "w"), indent=1)
     else:
-        run(a.map, a.out, C.models(c), pc)
+        run(a.map, a.out, C.models(c), pc, stage=a.stage, shard=(i, n))

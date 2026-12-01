@@ -354,6 +354,8 @@ class Engine:
             side = Path(ref) / "reference_map" / self.cfg.get("map_name", "changsha") / "ref.tif.json"
             if side.exists() and not self.cfg.get("fine_map_root"):
                 j = json.loads(side.read_text())
+                if not Path(j["src"]).exists() and j.get("src_rel") and (side.parent / j["src_rel"]).exists():
+                    j["src"] = str((side.parent / j["src_rel"]).resolve())      # built elsewhere (PARAM): the raw map relative to the sidecar
                 if not Path(j["src"]).exists() and not self.cfg.get("fine_map_optional"):  # fail loudly: without the native scene the low-altitude rule would be switched off for every frame under ~150 m and the scores would silently drop
                     raise RuntimeError(f"fine map source missing: {j['src']} (named in {side}). Restore it, repoint the sidecar, or set cfg fine_map_optional = true to run without the finer crops (the low-altitude rule is then switched off).")
                 if Path(j["src"]).exists():
