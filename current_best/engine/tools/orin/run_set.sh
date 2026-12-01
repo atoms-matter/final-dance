@@ -6,7 +6,7 @@
 # The image's /opt/nadir/models supplies MINIMA, minima_loftr_ft_s250.ckpt and the DINOv2 torch hub. Output: /out.
 set -eu
 E=/code/current_best/engine
-ARM=${1:-endterm_ours_no_abstention}; N=${2:-1000000}; MAP_NAME=${MAP_NAME:-d1}
+ARM=${1:-endterm_ours_no_abstention}; N=${2:-1000000}; BUDGET=${3:-27}; MAP_NAME=${MAP_NAME:-d1}
 M=/tmp/models; mkdir -p "$M"
 for f in /opt/nadir/models/* /data/models_extra/*; do ln -sfn "$f" "$M/$(basename "$f")"; done
 cat > /tmp/cfg.json <<J
@@ -15,6 +15,6 @@ J
 cd "$E"
 export PYTHONPATH="$E:$E/fine_bs:$E/fine_bs/scripts" PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/tmp/pyc HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1
 export TORCH_HOME="$M/torch" OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 GDAL_CACHEMAX=512
-echo "arm $ARM, n $N, map $MAP_NAME, $(date -u)" | tee /out/info.txt
+echo "arm $ARM, n $N, budget $BUDGET s, map $MAP_NAME, $(date -u)" | tee /out/info.txt
 python3 tools/run_local.py --config /tmp/cfg.json --arm "tools/param/arms/$ARM.json" --metadata /data/set/metadata.csv \
-  --images /data/set/images --out /out/run.jsonl --prior-sc --n "$N" 2> /out/stderr.log | tee /out/summary.txt
+  --images /data/set/images --out /out/run.jsonl --prior-sc --n "$N" --budget "$BUDGET" 2> /out/stderr.log | tee /out/summary.txt
