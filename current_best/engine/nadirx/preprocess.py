@@ -9,6 +9,7 @@ Layout written:
   cfog/pan_<g>.npy|json       CFOG copies, one per scale in coarse/rankers/cfog.py LADDER that the altitude range needs
   bank/<side>/                BoQ/MegaLoc descriptors of every window, int8 with one fp32 scale per descriptor (T4 arm B), step 0.25
   tokens/L<level>/            maplora token store per zoom level, maplora's own PCA
+  dem/dem.tif (+ dem.json)    the declared DEM tiles (cfg dem_src, default <models>/dem) cut to the map + 20 km (nadirx/dem.py); skipped without tiles
   manifest.json               every file with its size and sha256 of the small ones, and the settings it was built with
 """
 import glob
@@ -113,6 +114,29 @@ def needed(cfg):
     return levels, sides, scales
 
 
+def dem_stage(src, out, cfg, log):
+    """dem/dem.tif + dem.json (nadirx/dem.py build): the declared DEM tiles shipped in cfg dem_src (default <models>/dem) cut to this map.
+    Offline: reads local files only. No dem_src folder -> skipped and logged (the pipeline then runs with the DEM features off)."""
+    from nadirx import dem as DM
+    dsrc = cfg.get("dem_src")
+    dst = out / "dem"
+    if not dsrc or not Path(dsrc).is_dir() or not any(Path(dsrc).glob("*.tif")):
+        log(f"dem: no DEM tiles at {dsrc!r}: skipped (DEM features will be off)")
+        return None
+    if _done(dst / DM.OUT_NAME):
+        return json.load(open(dst / "dem.json"))
+    t = time.time()
+    rep = DM.build(dsrc, DM.map_bounds_ll(src, 0.0), dst, float(cfg.get("dem_margin_m", DM.MARGIN_M)), log)
+    g = Path(dsrc) / "geoid" / DM.GEOID_NAME
+    if g.exists():      # only read with cfg takeoff_datum "ellipsoid"
+        import shutil
+        (dst / "geoid").mkdir(exist_ok=True)
+        shutil.copyfile(g, dst / "geoid" / DM.GEOID_NAME)
+    _mark(dst / DM.OUT_NAME)
+    log(f"dem done ({time.time() - t:.0f} s)")
+    return rep
+
+
 def run(map_dir, out, models, cfg=None, dev="cuda"):
     """map_dir: the organisers' map folder; out: preprocess/; models: dict of weight paths (nadirx/config.py)."""
     import torch
@@ -131,6 +155,7 @@ def run(map_dir, out, models, cfg=None, dev="cuda"):
         epsg, res = s.crs.to_epsg(), abs(s.res[0])
     log(f"map CRS EPSG:{epsg}, {res:g} m per pixel")
     assert epsg and (32601 <= epsg <= 32660 or 32701 <= epsg <= 32760), f"map CRS EPSG:{epsg} is not a UTM zone; the readers assume UTM"
+    dem_rep = dem_stage(src, out, cfg, log)
     from coarse.map_reader import Pan
     lohi = out / "coarse_lohi.json"
     if not lohi.exists():
@@ -196,7 +221,7 @@ def run(map_dir, out, models, cfg=None, dev="cuda"):
                 log(f"{sub} L{lev} done ({time.time() - t:.0f} s)")
             if dev == "cuda":
                 torch.cuda.empty_cache()
-    man = dict(built=time.strftime("%Y-%m-%d %H:%M:%S"), source=src, epsg=epsg, levels=levels, sides=sides, cfog_scales=scales, cfg=cfg,
+    man = dict(built=time.strftime("%Y-%m-%d %H:%M:%S"), source=src, epsg=epsg, levels=levels, sides=sides, cfog_scales=scales, cfg=cfg, dem=dem_rep,
                models={k: _sha(v) for k, v in models.items() if os.path.isfile(v)}, seconds=time.time() - t_all,
                bytes=sum(p.stat().st_size for p in out.rglob("*") if p.is_file()))
     json.dump(man, open(out / "manifest.json", "w"), indent=1)
@@ -220,9 +245,21 @@ if __name__ == "__main__":
     ap.add_argument("--out", default="/data/preprocess")
     ap.add_argument("--config", default=None)
     ap.add_argument("--tokens-variants", default=None, help="comma list: maplora (default), stock (job A's stock-token store)")
+    ap.add_argument("--dem-only", action="store_true", help="only the dem/ step, into an existing preprocess folder (its manifest names the map)")
     a = ap.parse_args()
     c = C.load(a.config)
     pc = dict(c.get("preprocess_cfg", {}))
+    pc.setdefault("dem_src", str(Path(c["models"]) / "dem"))      # declared DEM tiles ship inside models/ (tools/dem_fetch.py)
     if a.tokens_variants:
         pc["tokens_variants"] = a.tokens_variants.split(",")
-    run(a.map, a.out, C.models(c), pc)
+    if a.dem_only:
+        o = Path(a.out)
+        man_p = o / "manifest.json"
+        src_ = json.load(open(man_p))["source"] if man_p.exists() else single_source(map_files(a.map) if os.path.isdir(a.map) else [a.map], o)
+        rep_ = dem_stage(Path(src_), o, pc, _log(o))
+        if rep_ is not None and man_p.exists():
+            m_ = json.load(open(man_p))
+            m_["dem"] = rep_
+            json.dump(m_, open(man_p, "w"), indent=1)
+    else:
+        run(a.map, a.out, C.models(c), pc)

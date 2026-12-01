@@ -43,6 +43,12 @@ class Pipeline:
         self.cfg, self.dev, self.log = cfg, dev, log
         mdl = C.models(cfg)
         import hashlib
+        sb = C.swap_base(cfg)          # 1 Dec portable arms: the adapter's frozen base from the models folder, checked to be s250
+        if sb:
+            hb = hashlib.sha256(open(sb, "rb").read()).hexdigest()
+            assert hb == C.S250_SHA256, f"NADIR_SWAP_BASE {sb}: sha256 {hb[:16]} is not s250 ({C.S250_SHA256[:16]})"
+            os.environ["NADIR_SWAP_BASE"] = sb
+            log(f"SWAP_BASE = {sb} sha256 {hb[:16]}")
         if cfg.get("stock_matcher"):        # job A arm stock_fine: the repo's stock MINIMA weights, logged as MATCHER_CKPT by match_minima.py
             mdl["s250"] = None
         else:
@@ -65,7 +71,40 @@ class Pipeline:
         hook = {"abstain_hook": True} if (self.ev is not None or self.alog is not None or cfg.get("final_rules")) else {}     # final_rules (MVP_Orin abstention-best, 16 Nov) needs each candidate position
         if cfg.get("final_rules") and cfg.get("answer_z_min") is not None:
             hook["log_answer_z"] = True
-        self.fine = FN.make(str(pre / "fine"), mdl["s250"], mdl["minima_repo"], over={**(cfg.get("fine_over") or {}), **hook},
+        fo = dict(cfg.get("fine_over") or {})
+        self.dem_dir = None
+        if fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl"):     # nadirx/dem.py: a machine-specific dem_dir that is not here falls back to <preprocess>/dem
+            from nadirx import dem as DM
+            d = DM.resolve(fo.get("dem_dir") or (cfg["dem_agl"] if isinstance(cfg.get("dem_agl"), str) and cfg["dem_agl"] != "auto" else None), pre)
+            if d is None:
+                log(f"WARNING DEM features requested but no DEM (fine_over dem_dir {fo.get('dem_dir')!r}, {pre / 'dem'}): DEM OFF, heights stay above take-off")
+                fo.update(dem_height=False, image_tilt_dem=False)
+                cfg["dem_agl"] = None
+            else:
+                self.dem_dir = str(d)
+                if fo.get("dem_height") or fo.get("image_tilt_dem"):
+                    fo["dem_dir"] = str(d)
+                if cfg.get("dem_agl"):
+                    cfg["dem_agl"] = str(d)
+                info = d / "dem.json" if d.is_dir() else d.parent / "dem.json"
+                rep = json.load(open(info)) if info.exists() else {}
+                log(f"DEM {d} (map coverage {rep.get('coverage_map', '?')}, {rep.get('min_m', '?')} .. {rep.get('max_m', '?')} m)")
+        self._geoid, self._dems, self._dem_rng = None, {}, {}
+        self.takeoff_datum = cfg.get("takeoff_datum", "orthometric")
+        if self.takeoff_datum not in (None, "orthometric", "ellipsoid", "auto"):
+            raise ValueError(f"takeoff_datum: orthometric | ellipsoid | auto, not {self.takeoff_datum!r}")
+        if self.takeoff_datum in ("ellipsoid", "auto"):     # alt_takeoff_pt_dem on the WGS84 ellipsoid (HyTES rows are; d1 / dev2 agree with GLO-30 as given)
+            from nadirx import dem as DM
+            base = pre / "dem" if not self.dem_dir else (Path(self.dem_dir) if Path(self.dem_dir).is_dir() else Path(self.dem_dir).parent)
+            gp = Path(cfg.get("geoid") or base / "geoid" / DM.GEOID_NAME)
+            if gp.exists():
+                self._geoid = DM.Geoid(gp)
+                log(f"take-off datum {self.takeoff_datum}, geoid {gp}")
+            else:
+                log(f"WARNING takeoff_datum {self.takeoff_datum} but no geoid at {gp}: treated as "
+                    + ("missing (DEM heights off)" if self.takeoff_datum == "ellipsoid" else "orthometric"))
+        self.takeoff_datum = self.takeoff_datum or "orthometric"
+        self.fine = FN.make(str(pre / "fine"), mdl["s250"], mdl["minima_repo"], over={**fo, **hook},
                             speed={k: v for k, v in cfg.items() if k.startswith("fine_") and k != "fine_over"}, log=log)
         self.scratch = os.environ.get("TMPDIR", "/tmp") + "/nadirx_frames"
 
@@ -116,6 +155,28 @@ class Pipeline:
         ll = sc.to_ll(d["pos"][0] + ox, d["pos"][1] + oy)
         return decision("match", ll, max(0.0, min(1.0, (d.get("ev") or 0.0) / 10.0)), f"abstain_{d['rule']}")
 
+    def _dem_obj(self, path=None):
+        """The pipeline's own GroundHeight for a DEM folder/file, cached per path (the fine engine keeps its own); None without one."""
+        path = path or self.dem_dir
+        if not path:
+            return None
+        if path not in self._dems:
+            from nadir.dem_height import GroundHeight
+            self._dems[path] = GroundHeight(path)
+        return self._dems[path]
+
+    def _dem_range(self, lat, lon):
+        """min/max DEM height within 10 km of (lat, lon), sampled 21 x 21, cached per ~2 km cell; None if the DEM is absent or the area is
+        mostly no-data. Used only by takeoff_datum "auto": the range a plausible take-off elevation must lie in."""
+        if self._dem_obj() is None:
+            return None
+        k = (round(lat / 0.02), round(lon / 0.02))
+        if k not in self._dem_rng:
+            hs = [g for g in (self._dem_obj().ground(lat + dn / 111320.0, lon + de / (111320.0 * max(0.05, math.cos(math.radians(lat)))))
+                              for dn in (-10000, -5000, -2000, 0, 2000, 5000, 10000) for de in (-10000, -5000, -2000, 0, 2000, 5000, 10000)) if g is not None]
+            self._dem_rng[k] = (min(hs), max(hs)) if len(hs) >= 20 else None
+        return self._dem_rng[k]
+
     def run(self, row, remaining, send, err=None, key=None, prior_xy=None, image=None, mask=None, truth_xy=None, negative=False):
         """row: metadata dict (strings or floats). err: test-only metadata errors. prior_xy: test-only search centre in map coordinates
         (default: lat_sc / lon_sc). truth_xy / negative: logging runs only (abstain_log): positions in the record become offsets from the
@@ -124,6 +185,28 @@ class Pipeline:
         if self.dev == "cuda":
             torch.cuda.reset_peak_memory_stats()
         m = FR.parse(row)
+        tdm = None
+        if self.takeoff_datum != "orthometric" and not m.get("_takeoff_missing"):
+            if self._geoid is None:                 # requested but no geoid shipped: the ellipsoid reading cannot be tested
+                if self.takeoff_datum == "ellipsoid":
+                    m["_takeoff_missing"] = True    # DEM heights off rather than tens of metres off
+            else:
+                n = self._geoid.N(float(m["lat_sc"]), float(m["lon_sc"]))
+                if self.takeoff_datum == "ellipsoid":
+                    m["alt_takeoff_pt_dem"] = float(m["alt_takeoff_pt_dem"]) - n       # nadirx/dem.py Geoid: H = h - N
+                    tdm = dict(choice="ellipsoid", given=round(float(row.get("alt_takeoff_pt_dem") or 0), 1), n=round(n, 1))
+                else:                           # auto: orthometric unless that reading is impossible near the prior and the converted one is not
+                    from nadirx import dem as DM
+                    rng = self._dem_range(float(m["lat_sc"]), float(m["lon_sc"]))
+                    if rng is None:
+                        tdm = dict(choice="orthometric", reason="no DEM to test with")
+                    else:
+                        choice, h, info = DM.choose_takeoff_datum(float(m["alt_takeoff_pt_dem"]), n, rng, float(self.cfg["fine_over"].get("takeoff_elev_check_m") or 30.0))
+                        m["alt_takeoff_pt_dem"] = h
+                        tdm = dict(**info, choice=choice)
+                        if choice != "orthometric" or info["choice"] != "orthometric":
+                            self.log(f"take-off datum {choice}: {tdm}")
+        self._takeoff_datum = tdm
         img = image or os.path.join(self.cfg["images"], m["filename"])
         key = key or m["filename"]
         sc = self.coarse.scene
@@ -148,9 +231,7 @@ class Pipeline:
         to_ = row.get("alt_takeoff_pt_dem") if isinstance(row, dict) else None
         has_take = to_ not in (None, "", "0", 0, 0.0) and float(to_ or 0.0) != 0.0     # the column is optional (PS_SPEC); without it, alt above take-off cannot be turned into height above ground
         if self.cfg.get("dem_agl") and has_take:     # audit 19 Nov (default off): alt is above take-off; use the height above the ground at the search centre
-            if not hasattr(self, "_dem"):
-                from nadir.dem_height import GroundHeight
-                self._dem = GroundHeight(self.cfg["dem_agl"])
+            self._dem = self._dem_obj(self.cfg["dem_agl"])
             la_, lo_ = sc.to_ll(px, py)
             g_ = self._dem.ground(la_, lo_)
             dz_min = float(self.cfg.get("dem_min_dz") or 0.0)      # optional dead band (m): ignore a take-off/ground difference smaller than the DSM's own noise (default 0 = always apply)
@@ -191,7 +272,7 @@ class Pipeline:
             coarse_dec = decision("no_match", guess, None, "coarse_guess" if guard_ok else "flat_guard")
         send(coarse_dec)
         self.fine.cache_frame(f"{key}|{err}")
-        dbg = dict(masked=bool(mask), masked_dropped=c.get("masked_dropped"), coarse=dict(r1_ll=guess, z_sweep=z, z_reported=c.get("z_reported"), info_frac=c.get("info_frac"), level=c.get("level"),
+        dbg = dict(masked=bool(mask), takeoff_datum=self._takeoff_datum, masked_dropped=c.get("masked_dropped"), coarse=dict(r1_ll=guess, z_sweep=z, z_reported=c.get("z_reported"), info_frac=c.get("info_frac"), level=c.get("level"),
                                rep_levels=c.get("rep_levels"), side=c.get("side"), t=c["t"], q1=c["q1"], hyp=c.get("hyp"), tok_shape=c.get("tok_shape"),
                                # C3: every ranker's own list and z (map x, y), for per-ranker recall
                                sweep=xy(c.get("sweep")), reported=xy(c.get("reported")), lists={k: xy(v) for k, v in (c.get("lists") or {}).items()},

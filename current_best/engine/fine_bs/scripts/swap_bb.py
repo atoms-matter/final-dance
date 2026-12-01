@@ -24,6 +24,9 @@ def dino(dev="cuda"):
     return _DINO["x"]
 
 
+BYPASS = False   # 25 Nov height switch (set per frame by ir_engine when NADIR_ADAPTER_MAX_ALT is set)
+
+
 class Adapter(nn.Module):
     """GroupNorm -> 1x1 conv to 256 -> + 3x3 conv residual (local context): the same block for both feature sources."""
 
@@ -48,6 +51,9 @@ class SwapBB(nn.Module):
             dino()
 
     def forward(self, x):
+        if BYPASS:   # 25 Nov height switch: the frozen backbone's own features (with a frozen s250 base this is exactly s250)
+            with torch.no_grad():
+                return self.resnet(x)
         with torch.no_grad():
             fc, ff = self.resnet(x)
             if self.kind == "dino":
