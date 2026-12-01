@@ -4,6 +4,16 @@ Branch `endterm-best`, built on MVP_Orin `dem-integration` @ 8ffb519, which incl
 
 **Config:** `current_best/engine/tools/param/arms/endterm_best.json`. It is our current best `g20_tiltsel_hs_f150_s1500` with two of MVP_Orin's additions switched on: their **abstention preset** and **coarse adapter W**.
 
+> **Neither MVP_Orin addition earned its place.** The abstention preset fails its test too, and it makes the pipeline slower:
+> - With it, our current best scores dev2 + d1 pooled **−0.0039 [−0.0103, +0.0029]** (11 frames better, 18 worse).
+> - Below 1 km on dev2 it loses −0.0126 (1 frame better, 11 worse).
+> - Median time per frame on dev2 goes from 4.8 s to 7.5 s, and frames over 30 s on the L4 from 0 to 6.
+>
+> This config (both additions on) against our current best without either: pooled +0.0018 [−0.0087, +0.0149], 28 better / 29 worse, i.e. **no difference**.
+>
+> On this evidence the simplest config, **`endterm_ours_no_abstention.json`**, is as accurate and clearly faster. It is our current best plus the per-frame reset, without the abstention preset or W.
+> The two additions stay on in `endterm_best.json` only because they were requested. See 2.3.
+
 > **W is ON in this config, but it did not earn its place.** On dev2 + d1 pooled it gains +0.0057 [−0.0038, +0.0188] (24 frames better, 18 worse, 0 new wrong). The lower end of the interval misses the rule fixed before the runs (CI low > −0.002), so W is **not a demonstrated improvement**. It is not a demonstrated loss either. W also needs the stock DINOv2 token store at preprocessing time, which is extra preprocess time and storage. To ship without it, use `endterm_best_w_off.json`.
 
 ## 1. What is in it
@@ -65,18 +75,60 @@ Laptop RTX 4060, dev2 500 frames, the audit dev2 store, W off for both.
 - 0 wrong in both. 7 frames better, 5 worse.
 - The adapter's earlier below-1 km gain (+0.0116 on PARAM, measured without the abstention preset) mostly disappears once their rescue rules are on.
 
-### 2.3 With vs without the abstention preset
+### 2.3 With vs without the abstention preset (W off in both)
 
-**Pending:** `endterm_ours_no_abstention.json` is running on Modal (dev2 + d1). Its result will be added here.
+Same setup as 2.1. "Merged" is `endterm_best_w_off.json`; "ours" is `endterm_ours_no_abstention.json`: the same engine and settings without the preset's 16 keys.
 
-### 2.4 Earlier reference numbers (PARAM A100, not paired with the above)
+| Set | Merged (abstention on) | Ours (abstention off) | Difference [95 % CI] | Better / worse | Wrong (merged / ours) |
+|---|---|---|---|---|---|
+| dev2 | 0.8712 | **0.8786** | −0.0074 [−0.0150, +0.0072] | 5 / 13 | 0 / 0 |
+| dev2 below 1 km | 0.9191 | **0.9317** | −0.0126 [−0.0180, +0.0000] | 1 / 11 | 0 / 0 |
+| dev2 at or above 1 km | 0.7937 | 0.7927 | +0.0010 [−0.0162, +0.0222] | 4 / 2 | 0 / 0 |
+| d1 | 0.9316 | 0.9320 | −0.0004 [−0.0057, +0.0042] | 6 / 5 | 1 / 1 |
+| **dev2 + d1 pooled** | | | **−0.0039 [−0.0103, +0.0029]** | 11 / 18 | 0 new wrong |
+
+**Abstention preset verdict: FAIL** (same rule as W).
+
+| Time per frame | Merged dev2 | Ours dev2 | Merged d1 | Ours d1 |
+|---|---|---|---|---|
+| median | 7.5 s | **4.8 s** | 8.1 s | 7.1 s |
+| p95 | 13.6 s | 7.7 s | 26.7 s | 26.9 s |
+| over 30 s | 6 | **0** | 0 | 0 |
+
+The preset computes extra candidate positions for its rules, which costs time on every frame.
+
+**Where the difference comes from:** every frame that scores differently, by cause.
+
+| Cause | dev2 | d1 |
+|---|---|---|
+| ivw4 moves a fine answer to another band (better / worse for merged) | 4 / 11 | 4 / 2 |
+| `corro_safe` rescue answers a frame ours leaves unanswered (each +10) | 1 | 2 |
+| Ours answers with a fine match (+10) where merged gives no answer | 2 | 3 |
+
+- **Frames answered:** merged 480 vs ours 482 on dev2, 472 vs 473 on d1. The preset does not answer more frames.
+- **No wrong answers came from either side.**
+- The frames merged leaves unanswered come back as `fallback_guess`, `flat_guard` or `coarse_guess`. Why they lose their fine match under the preset was not investigated.
+
+### 2.4 The final pick: this config against the simplest one
+
+`endterm_best.json` (abstention + W) vs `endterm_ours_no_abstention.json`, pooled dev2 + d1: **+0.0018 [−0.0087, +0.0149]**, 28 better / 29 worse, 0 new wrong. Accuracy is the same; the simpler config is faster. Absolute scores:
+
+| | dev2 | d1 |
+|---|---|---|
+| `endterm_best` (abstention + W) | 0.8730 | 0.9412 |
+| `endterm_best_w_off` (abstention) | 0.8712 | 0.9316 |
+| `endterm_ours_no_abstention` | **0.8786** | 0.9320 |
+
+Raw readouts: `engine/tools/modal/abst_dev2.txt`, `abst_d1.txt`, `abst_pooled.txt`, `final_vs_ours.txt`.
+
+### 2.5 Earlier reference numbers (PARAM A100, not paired with the above)
 
 | Config | dev2 | d1 |
 |---|---|---|
 | `g20_tiltsel_hs_f150_s1500` (our previous current best) | 0.8914 | 0.9476 |
 | `g20_tiltsel` (s250 everywhere) | 0.8798 | 0.9388 |
 
-The numbers in 2.1 are lower in absolute terms. They come from a different preprocessed store per set (dev2 rebuilt from the raw tile; d1 rebuilt on 1 Dec) and from slower GPUs, so more frames reach the 30 s limit. **Only paired differences on one setup are comparable.**
+The numbers in 2.1–2.4 are lower in absolute terms. They come from a different preprocessed store per set (dev2 rebuilt from the raw tile; d1 rebuilt on 1 Dec) and from slower GPUs, so more frames reach the 30 s limit. **Only paired differences on one setup are comparable.**
 
 ## 3. Caveats
 
