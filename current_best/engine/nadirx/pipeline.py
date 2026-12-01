@@ -54,7 +54,7 @@ class Pipeline:
         else:
             h = hashlib.sha256(open(mdl["s250"], "rb").read()).hexdigest()
             if os.environ.get("HIF_ALLOW_CKPT"):   # hif_fine_v1 benchmark copy only: another fine-tuned checkpoint on purpose
-                log(f"MATCHER s250 slot = {mdl["s250"]} sha256 {h[:16]}")
+                log(f"MATCHER s250 slot = {mdl['s250']} sha256 {h[:16]}")
             else:
                 assert h == C.S250_SHA256, f"{mdl['s250']}: sha256 {h[:16]} is not s250 (ea5c4b0541d8d364); several files on PARAM share its name"
         pre = Path(cfg["preprocess"])
