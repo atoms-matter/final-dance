@@ -121,7 +121,28 @@ The preset computes extra candidate positions for its rules, which costs time on
 
 Raw readouts: `engine/tools/modal/abst_dev2.txt`, `abst_d1.txt`, `abst_pooled.txt`, `final_vs_ours.txt`.
 
-### 2.5 Earlier reference numbers (PARAM A100, not paired with the above)
+### 2.5 End-term rule checks (PARAM A100, our current best, 1 Dec)
+
+Jobs 815269 / 815270. Read with `eh_read.py`; rules fixed before the runs.
+
+**A. Per-frame reset** (`NADIR_LCS_PER_FRAME`, required by the end-term rules) **vs the old cross-frame timing state:** adopted.
+
+| Set | Difference [95 % CI] | Better / worse | New wrong | Frames ≥ 26 s |
+|---|---|---|---|---|
+| dev2 | +0.0000, identical on all 500 | 0 / 0 | 0 | 4 vs 4 |
+| d1 | +0.0008 [+0.0000, +0.0024] | 1 / 0 | 0 | 1 vs 1 |
+
+**B. Yaw / pitch / roll given as −180..180 instead of 0..360:** passes. Every answered frame is identical (status, and position within 0.01 m) on dev2 and d1. The only 3 differing frames (2 dev2, 1 d1) were unanswered in both runs: `fallback_guess` at the 26–27 s deadline, 0 points either way. Only the unscored guess position moved.
+
+**C. SRTM 30 m instead of GLO-30** (the organisers computed `alt_takeoff_pt_dem` with SRTM): **both rejected, GLO-30 stays.**
+
+| Variant | dev2 + d1 pooled [95 % CI] | Better / worse | dev2 | d1 |
+|---|---|---|---|---|
+| C1: SRTM everywhere | **−0.0062 [−0.0112, −0.0016]** | 3 / 19 | −0.0100 | −0.0024 |
+| C2: SRTM height, GLO-30 tilt | −0.0008 [−0.0031, +0.0006] | 2 / 4 | −0.0016 | +0.0000 |
+
+
+### 2.6 Earlier reference numbers (PARAM A100, not paired with the above)
 
 | Config | dev2 | d1 |
 |---|---|---|
