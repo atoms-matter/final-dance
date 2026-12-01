@@ -279,15 +279,16 @@ def grid_size(scene, ext, mpp):
     return int(math.ceil((b.top - b.bottom) / s)), int(math.ceil((b.right - b.left) / s))
 
 
-def read_rows(scene, ext, mpp, dims, pcas, workers, facet):
+def read_rows(scene, ext, mpp, dims, pcas, workers, facet, only=None):
     """Map tokens, one row of reads at a time, so a build never has to hold a whole level.
     Yields (first token row, tokens (C, hh, W) fp16, share of real pixels per token (1, hh, W)). Cell (r, c) covers
-    [x0 + c s, x0 + (c + 1) s] east and [y0 - (r + 1) s, y0 - r s] north."""
+    [x0 + c s, x0 + (c + 1) s] east and [y0 - (r + 1) s, y0 - r s] north. only: the read rows to make (None = all), for a split build."""
     b, s, n, keep = scene.b, ext.cell * mpp, ext.n, ext.keep
     start = (n - keep) // 2
     H, W = grid_size(scene, ext, mpp)
     rows, cols = int(math.ceil(H / keep)) + 1, int(math.ceil(W / keep)) + 1
-    xy = [(b.left + (j * keep - start) * s, b.top - (i * keep - start) * s) for i in range(rows) for j in range(cols)]
+    ij = [(i, j) for i in (range(rows) if only is None else only) for j in range(cols)]
+    xy = [(b.left + (j * keep - start) * s, b.top - (i * keep - start) * s) for i, j in ij]
     dl = torch.utils.data.DataLoader(Reads(scene, xy, ext.win, mpp), batch_size=32, num_workers=workers, prefetch_factor=4 if workers else None)
     k = 0
     for a, v in dl:     # batches of 32 reads: the PCA is fitted on the first batch
@@ -297,7 +298,7 @@ def read_rows(scene, ext, mpp, dims, pcas, workers, facet):
             pcas[facet] = ext.fixed_pca if getattr(ext, "fixed_pca", None) is not None else fit_pca(t.permute(0, 2, 3, 1).flatten(0, 2)[:: 3].float(), dims)
         t = project(t, pcas[facet])[:, :, start:start + keep, start:start + keep].cpu()
         for tt, u in zip(t, val):
-            i, j = divmod(k, cols)
+            i, j = ij[k]
             k += 1
             r, c = i * keep, j * keep
             hh, ww = min(keep, H - r), min(keep, W - c)
@@ -343,31 +344,62 @@ class Store:
         return cls(M, V, scene.b.left, scene.b.top, ext.cell * mpp, sub.mean(0), sub.std(0).clamp(min=1e-4))
 
     @classmethod
-    def write(cls, d, scene, ext, level, pcas, workers, log, facet):
+    def n_bands(cls, scene, ext, level):
+        """Bands of CHUNK token rows in one level: the unit a split build shares out."""
+        return math.ceil(grid_size(scene, ext, mpp_of(level))[0] / cls.CHUNK)
+
+    @classmethod
+    def write(cls, d, scene, ext, level, pcas, workers, log, facet, bands=None):
         """Build one level straight to disk, holding one band of CHUNK token rows at a time. Layout: one .npy per CHUNK x CHUNK block
-        (tokens int8 to halve the disk use, valid uint8) + meta.json + pca.pt, which photos need to match these tokens. -> (H, W, C, s)."""
+        (tokens int8 to halve the disk use, valid uint8) + meta.json + pca.pt, which photos need to match these tokens. -> (H, W, C, s).
+        bands: only these bands (a shard of a split build, each leaves band_<b>.done; done ones are skipped), and no meta.json: finish()
+        writes it once every band is there. None = every band, then finish()."""
         t0, mpp, k = time.time(), mpp_of(level), cls.CHUNK
+        assert k % ext.keep == 0
         d = Path(d)
         d.mkdir(parents=True, exist_ok=True)
         H, W = grid_size(scene, ext, mpp)
-        V, band = np.zeros((H, W), np.uint8), None
-        for r, T, U in read_rows(scene, ext, mpp, DEFAULTS["dims"], pcas, workers, facet):
+        if bands is not None:
+            assert facet in pcas, "a split build needs a fixed PCA (a PCA fitted on the first batch would differ between shards)"
+        todo = [b for b in (range(cls.n_bands(scene, ext, level)) if bands is None else bands) if not (d / f"band_{b}.done").exists()]
+        per = k // ext.keep
+        only = [i for b in todo for i in range(b * per, min((b + 1) * per, math.ceil(H / ext.keep)))]
+        band = vb = None
+        for r, T, U in read_rows(scene, ext, mpp, DEFAULTS["dims"], pcas, workers, facet, only):
             hh = T.shape[1]
-            band = torch.zeros(T.shape[0], k, W, dtype=torch.float16) if band is None else band
+            if band is None:
+                band, vb = torch.zeros(T.shape[0], k, W, dtype=torch.float16), np.zeros((k, W), np.uint8)
             band[:, r % k:r % k + hh] = T
-            V[r:r + hh] = (U[0] >= CELL_VALID).numpy()
+            vb[r % k:r % k + hh] = (U[0] >= CELL_VALID).numpy()
             if (r + hh) % k == 0 or r + hh == H:
-                top = r // k * k
+                top, n = r // k * k, r % k + hh
                 for c in range(0, W, k):
-                    np.save(d / f"m_{top // k}_{c // k}.npy", (band[:, :r + hh - top, c:c + k].float() * INT8_SCALE).round().to(torch.int8).numpy())
-                    np.save(d / f"v_{top // k}_{c // k}.npy", V[top:r + hh, c:c + k])
-        C = band.shape[0]
+                    np.save(d / f"m_{top // k}_{c // k}.npy", (band[:, :n, c:c + k].float() * INT8_SCALE).round().to(torch.int8).numpy())
+                    np.save(d / f"v_{top // k}_{c // k}.npy", vb[:n, c:c + k])
+                (d / f"band_{top // k}.done").write_text("")
         del band
+        log(f"grid {mpp:.3f} m/px: {len(todo)} band(s) of {cls.n_bands(scene, ext, level)} built, {time.time() - t0:.0f} s")
+        return cls.finish(d, scene, ext, level, pcas, log, facet) if bands is None else None
+
+    @classmethod
+    def finish(cls, d, scene, ext, level, pcas, log, facet):
+        """meta.json + pca.pt of a level whose bands are all on disk (stats read back from the chunks). -> (H, W, C, s)."""
+        d, k, mpp = Path(d), cls.CHUNK, mpp_of(level)
+        H, W = grid_size(scene, ext, mpp)
+        nb = cls.n_bands(scene, ext, level)
+        miss = [b for b in range(nb) if not (d / f"band_{b}.done").exists()]
+        assert not miss, f"{d}: bands {miss[:10]} of {nb} not built"
+        V = np.zeros((H, W), np.uint8)
+        for b in range(nb):
+            for c in range(0, W, k):
+                v = np.load(d / f"v_{b}_{c // k}.npy")
+                V[b * k:b * k + v.shape[0], c:c + v.shape[1]] = v
+        C = np.load(d / "m_0_0.npy", mmap_mode="r").shape[0]
         mean, std = cls._stats(d, V, C)
         torch.save(tuple(None if p is None else p.cpu() for p in pcas[facet]), d / "pca.pt")
         s = ext.cell * mpp
         json.dump(dict(C=C, H=H, W=W, chunk=k, x0=scene.b.left, y0=scene.b.top, s=s, mean=mean.tolist(), std=std.tolist()), open(d / "meta.json", "w"))
-        log(f"grid {mpp:.3f} m/px: {H} x {W} cells, {time.time() - t0:.0f} s")
+        log(f"grid {mpp:.3f} m/px: {H} x {W} cells finished")
         return H, W, C, s
 
     @classmethod

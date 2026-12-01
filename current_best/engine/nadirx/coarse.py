@@ -32,8 +32,9 @@ EDGE = ("cfog_fine", "cfog_coarse", "struct")
 class MapPan(Pan):
     """Pan with its stretch read from preprocess (T1 path 1: pixel-identical to Pan's own), so start-up never reads the whole map."""
 
-    def __init__(self, path, lo, hi):
-        self.path, self.view, self.rgb, self._s, self.w = str(path), "pan", (1, 2, 3), {}, None
+    def __init__(self, path, lo, hi, local=None):
+        """local: Pan.local as stored in coarse_lohi.json (preprocess local_stretch), or None for the map-wide stretch."""
+        self.path, self.view, self.rgb, self._s, self.w, self.local = str(path), "pan", (1, 2, 3), {}, None, local
         s = self.src()
         self.bands = list(range(1, s.count + 1))
         self.lo, self.hi = float(lo), float(hi)
@@ -335,9 +336,9 @@ class Coarse:
         self.desc = Desc(self.ext, heads, dev, cfg["boq_ckpt"], cfg["mega_ckpt"], photo_only=cfg.get("photo_only", True) and not stock_desc,
                          half=cfg.get("half_weights", True), merge_lora=cfg.get("merge_head_lora", False),
                          photo_stock=stock_desc, twin_ckpt=cfg.get("mega_twin_ckpt") if "mega_twin" in self.shadow else None)
-        self.cf = CF.Cfog(dev, fused=cfg.get("fused_kernels", False))
+        self.cf = CF.Cfog(dev, fused=cfg.get("fused_kernels", False), antialias=cfg.get("cfog_antialias", False))     # 30 Nov council: off until scored
         lohi = json.load(open(Path(cfg["preprocess"]) / "coarse_lohi.json"))
-        self.scene = MapPan(cfg["map"], lohi["lo"], lohi["hi"])
+        self.scene = MapPan(cfg["map"], lohi["lo"], lohi["hi"], lohi.get("local"))
         self.facet = PL.DEFAULTS["facet"]
         self.store = Path(cfg.get("tokens_dir") or Path(cfg["preprocess"]) / ("tokens" if lora else "tokens_stock"))
         pcas = {}

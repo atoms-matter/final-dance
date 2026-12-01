@@ -60,6 +60,9 @@ class Pipeline:
         pre = Path(cfg["preprocess"])
         man = json.load(open(pre / "manifest.json")) if (pre / "manifest.json").exists() else {}
         self.map = cfg.get("map") or man.get("source")
+        if not cfg.get("map") and self.map and not Path(self.map).exists() and man.get("source_rel"):
+            self.map = str((pre / man["source_rel"]).resolve())      # built elsewhere (PARAM): the map relative to the preprocess folder
+            log(f"map: manifest path missing here, using {self.map}")
         assert self.map, "no map: preprocess/manifest.json names it, or set cfg map"
         self.coarse = CO.Coarse({**cfg, **mdl, "map": self.map}, dev, log)
         self.ev, self.alog = None, None

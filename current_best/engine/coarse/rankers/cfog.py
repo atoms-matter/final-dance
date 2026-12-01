@@ -205,11 +205,12 @@ FUSED = {cfog: lambda g, with_sq: cfog_fused(g, True) if with_sq else (cfog_fuse
 
 
 class Cfog:
-    def __init__(self, dev, fused=False):
+    def __init__(self, dev, fused=False, antialias=False):
         """fused: CFOG and structural features and the masked NCC through the custom kernels (cuda_ops) when they can be built for dev;
         otherwise, and by default, the original torch code."""
         self.dev = dev
         self.fused = bool(fused) and cuda_ops.ops(dev) is not None
+        self.antialias = bool(antialias)       # photo canvases blurred before shrinking (photo.rectify); default off
 
     @staticmethod
     def write(d, scene, gsd, log):
@@ -244,7 +245,7 @@ class Cfog:
     def one(self, f, img, north, folder, gsd, px, py, err_cfg, feat=cfog, dyaw=0.0, dscale=1.0):
         """One photo at one scale. -> (spots best first, z). A spot is the photo's centre."""
         dev = self.dev
-        canvas, mask = canvas_of(f, img, north, gsd, CELL, err_cfg, dyaw, dscale)
+        canvas, mask = canvas_of(f, img, north, gsd, CELL, err_cfg, dyaw, dscale, antialias=self.antialias)
         mask = cv2.erode((mask > 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
         hq, wq = canvas.shape
         half = PRIOR_M + hq * gsd / 2
