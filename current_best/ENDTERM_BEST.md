@@ -48,6 +48,7 @@ Branch `endterm-best`, built on MVP_Orin `dem-integration` @ 8ffb519, which incl
 **Setup:** all runs on Modal L4 GPUs, 500 frames per set, 27 s budget, paired on identical frames and stores.
 - **dev2:** prior drawn up to 5 km from the truth. Store `full_v/eval/maps_extra/dev2_stock`, built from the organisers' tile.
 - **d1:** its own `lat_sc` priors. Store rebuilt on 1 Dec with this engine from the original d1 0.5 m map (sha256 41e3375c…), because the PARAM copy had been emptied.
+  - **Caveat (1 Dec, later):** that 0.5 m map is not the raw delivery. It is an 8-bit copy that was already stretched and cropped, so this store was stretched twice. `tools/modal/w_modal.py::prep` now builds d1 from the raw 0.28 m mosaic (sha256 41ac08d5…), as the contest run does; the d1 numbers in this file predate that. On PARAM the same change moved g20_tiltsel 0.9388 → 0.9404 and the MVP_Orin final pipeline 0.9272 → 0.9364 (no change excludes 0).
 - **Intervals:** 1 km-cell cluster bootstrap, 4,000 resamples.
 
 ### 2.1 This config, and W on vs off

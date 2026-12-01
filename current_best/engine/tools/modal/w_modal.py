@@ -5,7 +5,7 @@ Recreated on the devbox from the laptop copy (same image, volume, arms, settings
 Volume `nadir-w` (/v): engine/ (merged_best_dem), weights/, torch/, pydeps/, dev2/{sets,pre}, d1/{sets,demsrc,pre}, cfg/, runs/<tag>/.
 Cost controls: L4 only, max 2 containers, no retries, hard timeouts, 60 s scale-down. Rows are written as they go; a rerun skips done frames.
   modal run w_modal.py::smoke        dev2, 5 frames per arm
-  modal run w_modal.py::prep         rebuild the d1 store (the PARAM copy was emptied on 1 Dec)
+  modal run w_modal.py::prep         rebuild the d1 store from the raw mosaic (upload it first: modal volume put nadir-w <mosaic> d1/map/)
   modal run w_modal.py::smoke_d1     d1, 3 frames per arm
   modal run w_modal.py::full         dev2, 500 frames per arm
   modal run w_modal.py::full_d1      d1, 500 frames per arm
@@ -129,35 +129,31 @@ def run_arm(arm_name: str, arm: dict, tag: str, keys: list, procs: int = 3, s: s
 @app.function(image=image, volumes={V: vol}, gpu="L4", cpu=8, memory=32768, timeout=3 * 3600, retries=0, max_containers=1,
               scaledown_window=60)
 def prep_d1():
-    """Rebuild the d1 store with our engine's preprocess on the original d1 0.5 m map (sha256 41e3375c, = PARAM's): maplora + stock tokens,
-    CFOG, DEM stage. Built on the container's disk (map copied there first), then copied to the volume. The fine copy is the uploaded map
-    itself (marked done, as fine_ref did on PARAM). BoQ / MegaLoc banks are marked done without building: every arm runs no_desc and never
-    reads them (nadirx/coarse.py)."""
+    """Rebuild the d1 store from the RAW d1 map: the Cartosat-3 PAN mosaic, 0.28 m uint16 (7,357,306,823 bytes, sha256 41ac08d5...), uploaded
+    once to the volume at d1/map/ (modal volume put nadir-w cartosat3_mosaic_utm43n.tif d1/map/). The preprocess stretches it once and builds
+    the 0.5 m fine copy from it, as the contest run will. (Until 1 Dec this read the old 0.5 m 8-bit copy, sha256 41e3375c, which was already
+    stretched and cropped and got stretched a second time: Nadir docs/PREPROCESSING_PLAN.md.) maplora + stock tokens, CFOG, DEM stage; bank off
+    (every arm runs no_desc). Built on the container's disk (map copied there first), then copied to the volume."""
     import sys
     vol.reload()
     cfg = _config("d1")
-    vpre = Path(SETS["d1"]["pre"]); loc = Path("/tmp/pre_d1")
-    fref_v = vpre / "fine/reference_map/d1/ref.tif"
-    assert fref_v.stat().st_size == 6159711898, "d1 map incomplete"
-    fref = loc / "fine/reference_map/d1/ref.tif"; fref.parent.mkdir(parents=True, exist_ok=True)
-    t0 = time.time(); shutil.copy2(fref_v, fref); print(f"map copied in {time.time() - t0:.0f} s", flush=True)
-    Path(str(fref) + ".done").write_text("uploaded original d1 0.5 m copy")
-    local_cfg = dict(cfg, preprocess=str(loc), map=str(fref))
+    vpre = Path(SETS["d1"]["pre"]); loc = Path("/tmp/d1/pre")      # /tmp/d1/{pre,map} = the volume's d1/{pre,map}: relative paths survive the copy
+    raw_v = Path(f"{V}/d1/map/cartosat3_mosaic_utm43n.tif")
+    assert raw_v.exists() and raw_v.stat().st_size == 7357306823, f"raw d1 mosaic missing or incomplete at {raw_v}"
+    raw = Path("/tmp/d1/map") / raw_v.name; raw.parent.mkdir(parents=True, exist_ok=True)
+    t0 = time.time(); shutil.copy2(raw_v, raw); print(f"map copied in {time.time() - t0:.0f} s", flush=True)
+    loc.mkdir(parents=True, exist_ok=True)
+    local_cfg = dict(cfg, preprocess=str(loc))
+    local_cfg.pop("map", None)        # the manifest names the map source
     lc = "/tmp/config_d1_local.json"; json.dump(local_cfg, open(lc, "w"), indent=1)
     sys.path[:0] = [E, f"{E}/fine_bs", f"{E}/fine_bs/scripts", f"{V}/pydeps"]
     os.chdir(E)
-    from nadirx.preprocess import needed
-    _, sides, _ = needed(cfg["preprocess_cfg"])
-    for side in sides:
-        d = loc / "bank" / str(side); d.mkdir(parents=True, exist_ok=True)
-        Path(str(d) + ".done").write_text("skipped: no_desc arms never read banks")
-    rc = subprocess.run(["python", "-m", "nadirx.preprocess", "--map", str(fref), "--out", str(loc), "--config", lc], cwd=E, env=ENV()).returncode
+    rc = subprocess.run(["python", "-m", "nadirx.preprocess", "--map", str(raw), "--out", str(loc), "--config", lc, "--bank", "off"],
+                        cwd=E, env=ENV()).returncode
     logtxt = (loc / "preprocess.log").read_text() if (loc / "preprocess.log").exists() else ""
     if rc == 0:
         t0 = time.time()
         for p in loc.iterdir():
-            if p.name == "fine":
-                continue
             dst = vpre / p.name
             if dst.exists():
                 shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
