@@ -9,8 +9,9 @@ E=/code/current_best/engine
 ARM=${1:-endterm_ours_no_abstention}; N=${2:-1000000}; BUDGET=${3:-27}; MAP_NAME=${MAP_NAME:-d1}
 M=/tmp/models; mkdir -p "$M"
 for f in /opt/nadir/models/* /data/models_extra/*; do ln -sfn "$f" "$M/$(basename "$f")"; done
+MAPJ=""; [ -n "${MAP:-}" ] && MAPJ="\"map\": \"$MAP\", "   # older preprocess manifests carry no source_rel: name the map explicitly
 cat > /tmp/cfg.json <<J
-{"models": "$M", "preprocess": "/data/pre", "fine_over": {"map_name": "$MAP_NAME", "fine_map_optional": false, "dem_dir": "/data/dem"}}
+{"models": "$M", "preprocess": "/data/pre", $MAPJ"fine_over": {"map_name": "$MAP_NAME", "fine_map_optional": false, "dem_dir": "/data/dem"}}
 J
 cd "$E"
 export PYTHONPATH="$E:$E/fine_bs:$E/fine_bs/scripts" PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/tmp/pyc HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1
