@@ -1,6 +1,6 @@
 # End-term best (1 Dec 2026): `endterm_best.json`
 
-Our current best `g20_tiltsel_hs_f150_s1500` + per-frame reset + the MVP_Orin abstention preset + coarse adapter W (on by request; **it failed its rule: dev2 + d1 pooled +0.0057 [-0.0038, +0.0188]**). d1 0.9412, dev2 0.8730 on Modal L4 (paired; not comparable with the PARAM numbers below). The abstention preset also failed its rule (pooled −0.0039 [−0.0103, +0.0029], and slower); `endterm_ours_no_abstention.json` (neither addition: dev2 0.8786, d1 0.9320) is as accurate and faster. Everything: `ENDTERM_BEST.md`. The rest of this file is the 23 Nov record.
+Our current best `g20_tiltsel_hs_f150_s1500` + per-frame reset + the MVP_Orin abstention preset + coarse adapter W (on by request; **it failed its rule: dev2 + d1 pooled +0.0057 [-0.0038, +0.0188]**). d1 0.9412, dev2 0.8730 on Modal L4 (paired; not comparable with the PARAM numbers below). The abstention preset also failed its rule (pooled −0.0039 [−0.0103, +0.0029]): about neutral on accuracy, but it makes the fine stage 1.6–1.8× slower, and the loss is mostly deadline misses; `endterm_ours_no_abstention.json` (neither addition: dev2 0.8786, d1 0.9320) is as accurate and faster. Everything: `ENDTERM_BEST.md`. The rest of this file is the 23 Nov record.
 
 ---
 

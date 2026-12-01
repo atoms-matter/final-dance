@@ -4,10 +4,11 @@ Branch `endterm-best`, built on MVP_Orin `dem-integration` @ 8ffb519, which incl
 
 **Config:** `current_best/engine/tools/param/arms/endterm_best.json`. It is our current best `g20_tiltsel_hs_f150_s1500` with two of MVP_Orin's additions switched on: their **abstention preset** and **coarse adapter W**.
 
-> **Neither MVP_Orin addition earned its place.** The abstention preset fails its test too, and it makes the pipeline slower:
+> **Neither MVP_Orin addition earned its place.** The abstention preset fails its test too. On accuracy it is about neutral; what it really costs is time:
 > - With it, our current best scores dev2 + d1 pooled **−0.0039 [−0.0103, +0.0029]** (11 frames better, 18 worse).
-> - Below 1 km on dev2 it loses −0.0126 (1 frame better, 11 worse).
-> - Median time per frame on dev2 goes from 4.8 s to 7.5 s, and frames over 30 s on the L4 from 0 to 6.
+> - **Much of that loss comes from the time limit, not the rules.** The preset makes the fine stage 1.6–1.8× slower on the L4 (dev2 median 3.5 → 6.2 s; coarse-stage time is unchanged, so the hardware was comparable). Frames that then miss the 27 s deadline lose their answer: −20 points on dev2, −30 on d1.
+> - **The rules themselves are mixed.** On dev2, ivw4 position averaging costs 27 points while the rescue gains 10. On d1 they gain 8 + 20. Without the deadline losses the preset would be roughly neutral pooled (about +0.001).
+> - **The Orin NX is slower than an L4**, so on the target hardware the time cost will matter more, not less.
 >
 > This config (both additions on) against our current best without either: pooled +0.0018 [−0.0087, +0.0149], 28 better / 29 worse, i.e. **no difference**.
 >
@@ -66,14 +67,15 @@ Branch `endterm-best`, built on MVP_Orin `dem-integration` @ 8ffb519, which incl
 
 Laptop RTX 4060, dev2 500 frames, the audit dev2 store, W off for both.
 
-| | Merged (this config, W off) | MVP_Orin `g20_best` (s250 everywhere, no switch, no per-frame reset) | Difference [95 % CI] |
+| | Merged (this config, W off) | MVP_Orin's `g20_best` settings (s250 everywhere, no switch, no per-frame reset) | Difference [95 % CI] |
 |---|---|---|---|
 | all | 0.8814 | 0.8788 | +0.0026 [−0.0027, +0.0093] |
 | below 1 km | 0.9159 | 0.9149 | +0.0010 [−0.0082, +0.0068] |
 | at or above 1 km | 0.8257 | 0.8204 | +0.0052 [+0.0000, +0.0183] |
 
 - 0 wrong in both. 7 frames better, 5 worse.
-- The adapter's earlier below-1 km gain (+0.0116 on PARAM, measured without the abstention preset) mostly disappears once their rescue rules are on.
+- **Both runs used our merged engine.** The right column is MVP_Orin's settings, not their exact engine. One difference is live: our second-pass bar fix applies even without the ×1.50 bars, so a second-pass candidate ranked beyond the engine's top-k needs the fallback bar (188 inliers) instead of 145.
+- **The adapter's gain below 1 km is much smaller here** (+0.0010) than the +0.0116 measured on PARAM without the abstention preset. The setups differ (laptop vs A100, with vs without the preset), so the cause is not established.
 
 ### 2.3 With vs without the abstention preset (W off in both)
 
@@ -93,21 +95,28 @@ Same setup as 2.1. "Merged" is `endterm_best_w_off.json`; "ours" is `endterm_our
 |---|---|---|---|---|
 | median | 7.5 s | **4.8 s** | 8.1 s | 7.1 s |
 | p95 | 13.6 s | 7.7 s | 26.7 s | 26.9 s |
+| frames ≥ 26 s | 22 | 17 | 49 | 29 |
 | over 30 s | 6 | **0** | 0 | 0 |
+| median, coarse stage | 0.86 s | 0.78 s | 3.60 s | 4.16 s |
+| median, fine stage | 6.18 s | **3.48 s** | 4.56 s | **2.90 s** |
 
-The preset computes extra candidate positions for its rules, which costs time on every frame.
+The extra time is all in the fine stage, where the preset computes extra candidate positions for its rules. The coarse stage, which the preset does not touch, takes the same time in both runs, so the difference is the preset and not the container hardware.
 
 **Where the difference comes from:** every frame that scores differently, by cause.
 
 | Cause | dev2 | d1 |
 |---|---|---|
-| ivw4 moves a fine answer to another band (better / worse for merged) | 4 / 11 | 4 / 2 |
-| `corro_safe` rescue answers a frame ours leaves unanswered (each +10) | 1 | 2 |
-| Ours answers with a fine match (+10) where merged gives no answer | 2 | 3 |
+| ivw4 moves a fine answer to another band (better / worse for merged) | 4 / 11 (−27 points) | 4 / 2 (+8 points) |
+| `corro_safe` rescue answers a frame ours leaves unanswered (each +10) | 1 (+10) | 2 (+20) |
+| Merged misses the 27 s deadline on a frame ours answers (each −10) | 2 (−20) | 3 (−30) |
+| **Total** | **−37 = −0.0074** | **−2 = −0.0004** |
 
 - **Frames answered:** merged 480 vs ours 482 on dev2, 472 vs 473 on d1. The preset does not answer more frames.
 - **No wrong answers came from either side.**
-- The frames merged leaves unanswered come back as `fallback_guess`, `flat_guard` or `coarse_guess`. Why they lose their fine match under the preset was not investigated.
+- **The frames merged leaves unanswered are all deadline timeouts.**
+  - Under the preset they end at 26.8–31.1 s and fall back to `fallback_guess`, `flat_guard` or `coarse_guess`.
+  - Without it, the same frames are answered, with total times of 24.6–27.3 s: close to the limit themselves.
+  - On faster hardware these frames would likely be answered either way. On the Orin, more frames would fall on the wrong side of the limit.
 
 ### 2.4 The final pick: this config against the simplest one
 
@@ -132,6 +141,8 @@ Jobs 815269 / 815270. Read with `eh_read.py`; rules fixed before the runs.
 | dev2 | +0.0000, identical on all 500 | 0 / 0 | 0 | 4 vs 4 |
 | d1 | +0.0008 [+0.0000, +0.0024] | 1 / 0 | 0 | 1 vs 1 |
 
+The d1 baseline ran on 27 Nov on the original d1 store; the reset run used the store rebuilt on 1 Dec. That 499 of 500 frames are identical also checks the rebuild. The one frame that differs may come from the rebuild rather than the reset.
+
 **B. Yaw / pitch / roll given as −180..180 instead of 0..360:** passes. Every answered frame is identical (status, and position within 0.01 m) on dev2 and d1. The only 3 differing frames (2 dev2, 1 d1) were unanswered in both runs: `fallback_guess` at the 26–27 s deadline, 0 points either way. Only the unscored guess position moved.
 
 **C. SRTM 30 m instead of GLO-30** (the organisers computed `alt_takeoff_pt_dem` with SRTM): **both rejected, GLO-30 stays.**
@@ -149,10 +160,10 @@ Jobs 815269 / 815270. Read with `eh_read.py`; rules fixed before the runs.
 | `g20_tiltsel_hs_f150_s1500` (our previous current best) | 0.8914 | 0.9476 |
 | `g20_tiltsel` (s250 everywhere) | 0.8798 | 0.9388 |
 
-The numbers in 2.1–2.4 are lower in absolute terms. They come from a different preprocessed store per set (dev2 rebuilt from the raw tile; d1 rebuilt on 1 Dec) and from slower GPUs, so more frames reach the 30 s limit. **Only paired differences on one setup are comparable.**
+The numbers in 2.1–2.4 are lower in absolute terms. They come from a different preprocessed store per set (dev2 rebuilt from the raw tile; d1 rebuilt on 1 Dec) and from slower GPUs. **On the L4, 17–49 frames per set run past 26 s, against 1–4 on PARAM's A100**, so the absolute scores are held down by the time limit. **Only paired differences on one setup are comparable**, and any difference that comes from time (as with the abstention preset) depends on the hardware.
 
 ## 3. Caveats
 
 - **d1 and dev2 are evaluation-only.** Nothing was tuned on them in this round. W's `last_answer_z 6.1` was chosen by MVP_Orin on runs that included them, so W's numbers are report-only.
-- **No Orin NX timing yet** for this config. The L4 already shows a few frames over 30 s on dev2.
+- **No Orin NX timing yet** for this config. The L4, which is faster than the Orin, already sends 17–49 frames per set past 26 s (29 on d1 even without the abstention preset), so time is the main risk on the target.
 - **Not run on PARAM.** All numbers come from Modal L4 and the laptop. Harness and readers: `current_best/engine/tools/modal/` (`w_modal.py`, `read_pair.py`, `read_pooled.py`, and the raw result text files).
