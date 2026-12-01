@@ -13,9 +13,11 @@ import numpy as np
 
 class GroundHeight:
     def __init__(self, root):
+        """root: a folder of *.tif tiles, or one GeoTIFF (nadirx/dem.py writes <preprocess>/dem/dem.tif, already cut to the map)."""
         import rasterio
         self.tiles = []
-        for p in sorted(Path(root).glob("*.tif")):
+        root = Path(root)
+        for p in ([root] if root.is_file() else sorted(root.glob("*.tif"))):
             with rasterio.open(p) as s:
                 a = s.read(1).astype(np.float32)
                 nod = s.nodata
@@ -30,9 +32,9 @@ class GroundHeight:
         for b, t, a in self.tiles:
             if b.left <= lon <= b.right and b.bottom <= lat <= b.top:
                 col, row = ~t * (lon, lat)
-                c0, r0 = int(np.floor(col - 0.5)), int(np.floor(row - 0.5))
-                fx, fy = col - 0.5 - c0, row - 0.5 - r0
-                c0, r0 = min(max(c0, 0), a.shape[1] - 2), min(max(r0, 0), a.shape[0] - 2)
+                x, y = col - 0.5, row - 0.5      # cell centres sit at half-integer (col, row)
+                c0, r0 = min(max(int(np.floor(x)), 0), a.shape[1] - 2), min(max(int(np.floor(y)), 0), a.shape[0] - 2)
+                fx, fy = min(max(x - c0, 0.0), 1.0), min(max(y - r0, 0.0), 1.0)    # weights from the clamped corner: within the outer half cell, the edge value
                 q = a[r0:r0 + 2, c0:c0 + 2]
                 if not np.isfinite(q).all():
                     return None

@@ -172,6 +172,8 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
         def run(self, rec, spots_latlon, remaining, emit):
             """The whole chain on these spots. -> best-ship's result dict, with the last matched proposal kept unless revoked (as best-ship's runner)."""
             self._lcs0 = self.last_candidate_s     # Stage 1 exhaustive log: the deadline state this frame started with (it carries over between frames)
+            if os.environ.get("NADIR_LCS_PER_FRAME"):   # 1 Dec end-term rule (default off): no state from one image to the next; the candidate-time estimate starts at its start-up value every frame
+                self.last_candidate_s = self._lcs0 = 1.0
             self.cands = self.centres(rec, spots_latlon)
             em = []
 

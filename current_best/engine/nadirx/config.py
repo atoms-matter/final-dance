@@ -66,7 +66,29 @@ def load(path=None):
     return c
 
 
+def model_path(c, name):
+    """A model file named in the config (1 Dec, portable arms): an absolute path or one with a folder is used as given; a bare file name
+    (e.g. "cs250_d2ns_s1500.ckpt") is looked up in the models folder, so one arm runs on PARAM, the laptop and the Orin."""
+    p = Path(str(name))
+    return str(p if p.is_absolute() or len(p.parts) > 1 else Path(c["models"]) / p)
+
+
 def models(c):
-    """Absolute weight paths; a key given in the config (e.g. "boq_ckpt": "/x/y.pt") wins over models/<default name>."""
+    """Absolute weight paths; a key given in the config (e.g. "boq_ckpt": "/x/y.pt", or a bare name inside models/) wins over models/<default name>."""
     root = Path(c["models"])
-    return {k: str(c.get(k) or (root / v)) for k, v in MODEL_FILES.items()}
+    return {k: (model_path(c, c[k]) if c.get(k) and str(c[k]).lower() != "none" else str(c.get(k) or (root / v))) for k, v in MODEL_FILES.items()}
+
+
+SWAP_BASE_PARAM = "/scratch/yashm.iitp/full_v/weights/minima_loftr_ft_s250.ckpt"   # fine_bs/scripts/match_minima.py's default for NADIR_SWAP_BASE
+
+
+def swap_base(c):
+    """The frozen s250 under an adapter checkpoint in the s250 slot (env NADIR_SWAP_BASE, read by match_minima.py), as an absolute path or None.
+    Set: a bare name is looked up in the models folder. Unset: match_minima's PARAM default if it exists here, else models/<s250 name>."""
+    v = os.environ.get("NADIR_SWAP_BASE")
+    if v:
+        return model_path(c, v)
+    if os.path.exists(SWAP_BASE_PARAM):
+        return None
+    p = Path(c["models"]) / MODEL_FILES["s250"]
+    return str(p) if p.exists() else None

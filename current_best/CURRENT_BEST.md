@@ -1,3 +1,9 @@
+# End-term best (1 Dec 2026): `endterm_best.json`
+
+Our current best `g20_tiltsel_hs_f150_s1500` + per-frame reset + the MVP_Orin abstention preset + coarse adapter W (on by request; **it failed its rule: dev2 + d1 pooled +0.0057 [-0.0038, +0.0188]**). d1 0.9412, dev2 0.8730 on Modal L4 (paired; not comparable with the PARAM numbers below). Everything: `ENDTERM_BEST.md`. The rest of this file is the 23 Nov record.
+
+---
+
 # Branch `current-best-1123`: g20_tiltsel
 
 | Set | Score | Wrong | 95 % cluster CI vs previous best (gate20) |

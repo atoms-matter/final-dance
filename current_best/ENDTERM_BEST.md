@@ -1,0 +1,85 @@
+# End-term best (1 Dec 2026)
+
+Branch `endterm-best`, built on MVP_Orin `dem-integration` @ 8ffb519, which includes `mvp_endterm` / `final-dance`.
+
+**Config:** `current_best/engine/tools/param/arms/endterm_best.json`. It is our current best `g20_tiltsel_hs_f150_s1500` with two of MVP_Orin's additions switched on: their **abstention preset** and **coarse adapter W**.
+
+> **W is ON in this config, but it did not earn its place.** On dev2 + d1 pooled it gains +0.0057 [−0.0038, +0.0188] (24 frames better, 18 worse, 0 new wrong). The lower end of the interval misses the rule fixed before the runs (CI low > −0.002), so W is **not a demonstrated improvement**. It is not a demonstrated loss either. W also needs the stock DINOv2 token store at preprocessing time, which is extra preprocess time and storage. To ship without it, use `endterm_best_w_off.json`.
+
+## 1. What is in it
+
+| Part | Source | Setting |
+|---|---|---|
+| Pose layer: 3D tilt on GLO-30 without the gate, per-frame fusion weight, DEM-vs-plane selection, 20 m height gate, DEM height on the ray | ours (`g20_tiltsel`) | unchanged |
+| Matcher: MINIMA-LoFTR adapter `cs250_d2ns` s1500 below 1 km, frozen s250 at and above | ours | `s250` slot = `cs250_d2ns_s1500.ckpt`, `NADIR_ADAPTER_MAX_ALT=1000` |
+| Accept bars ×1.50 below 1 km, and the second-pass bar fix | ours | `NADIR_LOWALT_THR=1.50:1000` |
+| Per-frame reset of the candidate-time estimate (end-term rule: no state from one frame to the next) | ours | `NADIR_LCS_PER_FRAME=1` |
+| Abstention preset: corro_safe rescue, second rescue, coarse consensus, ivw4 position (`configs/switch_v4.json`) | MVP_Orin `mvp_endterm` | on |
+| Coarse adapter W: photo-side DINOv2 LoRA on the stock token store | MVP_Orin `mvp_endterm` | **on** (`coarse_photo_lora` 3d2b9e4a, `maplora: none`, `last_answer_z` 6.1) |
+| Offline DEM: `tools/dem_fetch.py` → `models/dem` → preprocess `dem/` stage → found at start-up | MVP_Orin `dem-integration` | no `dem_dir` in the arm |
+| Portable model paths: a bare file name resolves to `models/`; the adapter's base is checked to be s250 | this branch | `NADIR_SWAP_BASE=minima_loftr_ft_s250.ckpt` |
+
+**Code changes on top of `dem-integration`:** 6 files, +91 / −3, all switches default off.
+
+| File | Change |
+|---|---|
+| `fine_bs/nadir/ir_engine.py` | 1 km adapter switch; second-pass bar fix |
+| `fine_bs/scripts/swap_bb.py` | `BYPASS` flag |
+| `nadirx/fine.py` | per-frame reset |
+| `nadirx/config.py` | `model_path` / `swap_base` |
+| `nadirx/pipeline.py` | s250 hash check on the adapter base |
+| `tests/test_model_paths.py` | tests for the path fix |
+
+**Models needed in `models/`:** `cs250_d2ns_s1500.ckpt` (sha256 8c0406dc…) and `minima_loftr_ft_s250.ckpt` (ea5c4b05…), plus the usual coarse weights. W ships in `engine/weights/coarse_photo_lora.pt`. **Preprocess** with `--tokens-variants maplora,stock`, because W reads the stock store.
+
+## 2. Results on d1 and dev2
+
+**Setup:** all runs on Modal L4 GPUs, 500 frames per set, 27 s budget, paired on identical frames and stores.
+- **dev2:** prior drawn up to 5 km from the truth. Store `full_v/eval/maps_extra/dev2_stock`, built from the organisers' tile.
+- **d1:** its own `lat_sc` priors. Store rebuilt on 1 Dec with this engine from the original d1 0.5 m map (sha256 41e3375c…), because the PARAM copy had been emptied.
+- **Intervals:** 1 km-cell cluster bootstrap, 4,000 resamples.
+
+### 2.1 This config, and W on vs off
+
+| Set | `endterm_best` (W on) | W off | Difference [95 % CI] | Better / worse | Wrong (on / off) |
+|---|---|---|---|---|---|
+| dev2 | **0.8730** | 0.8712 | +0.0018 [−0.0078, +0.0114] | 16 / 13 | 0 / 0 |
+| dev2 below 1 km | 0.9243 | 0.9191 | +0.0052 [+0.0000, +0.0074] | 4 / 0 | 0 / 0 |
+| dev2 at or above 1 km | 0.7901 | 0.7937 | −0.0037 [−0.0263, +0.0213] | 12 / 13 | 0 / 0 |
+| d1 | **0.9412** | 0.9316 | +0.0096 [−0.0044, +0.0325] | 8 / 5 | 0 / 1 |
+| **dev2 + d1 pooled** | | | **+0.0057 [−0.0038, +0.0188]** | 24 / 18 | 0 new wrong |
+
+**W verdict: FAIL** (rule: gain > 0, CI low > −0.002, 0 new wrong).
+- **Speed:** median 6.9 s with W vs 7.5 s without on dev2, and 8.1 s for both on d1. Frames over 30 s on the L4: 2 vs 6 (dev2), 0 vs 0 (d1).
+
+### 2.2 Our matcher side vs MVP_Orin's
+
+Laptop RTX 4060, dev2 500 frames, the audit dev2 store, W off for both.
+
+| | Merged (this config, W off) | MVP_Orin `g20_best` (s250 everywhere, no switch, no per-frame reset) | Difference [95 % CI] |
+|---|---|---|---|
+| all | 0.8814 | 0.8788 | +0.0026 [−0.0027, +0.0093] |
+| below 1 km | 0.9159 | 0.9149 | +0.0010 [−0.0082, +0.0068] |
+| at or above 1 km | 0.8257 | 0.8204 | +0.0052 [+0.0000, +0.0183] |
+
+- 0 wrong in both. 7 frames better, 5 worse.
+- The adapter's earlier below-1 km gain (+0.0116 on PARAM, measured without the abstention preset) mostly disappears once their rescue rules are on.
+
+### 2.3 With vs without the abstention preset
+
+**Pending:** `endterm_ours_no_abstention.json` is running on Modal (dev2 + d1). Its result will be added here.
+
+### 2.4 Earlier reference numbers (PARAM A100, not paired with the above)
+
+| Config | dev2 | d1 |
+|---|---|---|
+| `g20_tiltsel_hs_f150_s1500` (our previous current best) | 0.8914 | 0.9476 |
+| `g20_tiltsel` (s250 everywhere) | 0.8798 | 0.9388 |
+
+The numbers in 2.1 are lower in absolute terms. They come from a different preprocessed store per set (dev2 rebuilt from the raw tile; d1 rebuilt on 1 Dec) and from slower GPUs, so more frames reach the 30 s limit. **Only paired differences on one setup are comparable.**
+
+## 3. Caveats
+
+- **d1 and dev2 are evaluation-only.** Nothing was tuned on them in this round. W's `last_answer_z 6.1` was chosen by MVP_Orin on runs that included them, so W's numbers are report-only.
+- **No Orin NX timing yet** for this config. The L4 already shows a few frames over 30 s on dev2.
+- **Not run on PARAM.** All numbers come from Modal L4 and the laptop. Harness and readers: `current_best/engine/tools/modal/` (`w_modal.py`, `read_pair.py`, `read_pooled.py`, and the raw result text files).

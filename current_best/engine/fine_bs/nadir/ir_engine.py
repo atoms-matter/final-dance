@@ -415,6 +415,10 @@ class Engine:
                 if g_ is None or abs(g_ - elev) < float(gate):
                     return h_take * self._hmult
             h = self.dem.height_above_ground(lat, lon, h_take, elev, mf)
+        mc = self.cfg.get("dem_min_change")
+        if mc:      # dem_min_change: a correction too small to matter only re-renders the query; keep the metadata height
+            from nadirx.dem import gate_height
+            h = gate_height(h, h_take, mc)
         return h * self._hmult
 
     def _tile_alt(self, ti):
@@ -752,6 +756,11 @@ class Engine:
         stage = lambda name, t0: dbg["stages"].__setitem__(name, round(time.perf_counter() - t0, 3))
         rec = query
         self._alt = rec["height_agl_m"]
+        _ma = os.environ.get("NADIR_ADAPTER_MAX_ALT")   # 25 Nov height switch (default off): the swap adapter is bypassed (= the frozen base, s250) at and above this altitude
+        if _ma:
+            import swap_bb as _sb
+            _sb.BYPASS = float(rec["height_agl_m"]) >= float(_ma)
+            print("ADAPTER_BYPASS", int(_sb.BYPASS), rec.get("name"), file=sys.stderr, flush=True)
         # audit 19 Nov: no take-off elevation (optional column) -> no DEM per candidate
         te_ok = takeoff_elev_usable(rec.get("takeoff_elev_m"), self.cfg.get("takeoff_elev_check_m"))
         self._dem_ctx = None if (self.dem is None or not te_ok) else (float(rec.get("height_takeoff_m", rec["height_agl_m"])), float(rec["takeoff_elev_m"]) if rec.get("takeoff_elev_m") is not None else float(self.cfg.get("takeoff_elev_m") or 0.0), float(rec["height_agl_m"]))
@@ -960,7 +969,7 @@ class Engine:
             info["h_scale"], info["h_rot"] = (round(v, 3) for v in homography_similarity(res["H"], w, h))
             if self.cfg.get("log_shadow"):
                 info.update(self.shadow(res, near["tile"], gray.shape, rec, qshape), ok=bool(homography_ok(res["H"], w, h, gray.shape[1], gray.shape[0]) and self.gate_ok(res["H"], w, h)))
-            if homography_ok(res["H"], w, h, gray.shape[1], gray.shape[0]) and self.gate_ok(res["H"], w, h, alt=self._tile_alt(near["ti"]) if "ti" in near else None) and res["inliers"] >= self.cfg["accept_thr"]:
+            if homography_ok(res["H"], w, h, gray.shape[1], gray.shape[0]) and self.gate_ok(res["H"], w, h, alt=self._tile_alt(near["ti"]) if "ti" in near else None) and res["inliers"] >= self.thr_of(near["rank"], "top5"):  # 26 Nov fix: the second pass uses the candidate's own bar (x1.50 below 1 km with NADIR_LOWALT_THR)
                 best = dict(inl=res["inliers"], res=res, tile=near["tile"], shape=gray.shape, rank=near["rank"], stage="two_pass", policy="grid", tile_id=self.tid[int(top[near["rank"] - 1])], gray=near["gray"])
                 info["accepted"] = True
                 emit(self.result(best, rec, qshape, dbg))
