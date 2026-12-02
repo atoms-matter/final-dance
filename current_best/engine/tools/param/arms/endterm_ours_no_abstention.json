@@ -56,8 +56,8 @@
   "ambiguity_min_sigma": 8.0
  },
  "fine_cuda_graph": false,
- "corr_batch": 2,
- "fft_cache": false,
+ "corr_batch": 8,
+ "fft_cache": true,
  "mag_declination": true,
  "no_desc": true,
  "s250": "cs250_d2ns_s1500.ckpt"
