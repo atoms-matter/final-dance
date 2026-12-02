@@ -268,7 +268,7 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             T0 = _t.perf_counter()
             keys = ("accept_thr", "fallback_accept_thr", "centre_accept_thr", "early_exit", "topk", "fallback_ranks", "centre_ranks", "centre_fallback",
                     "two_pass", "two_pass_min", "two_pass_margin", "gsd_retry", "verify_accept", "revoke_weak", "rot_override", "geom_gate", "deep_accept",
-                    "weak_defer", "ambiguity_rho", "early_stop_inl", "stage_order", "second_looks", "dense_windows")
+                    "weak_defer", "ambiguity_rho", "early_stop_inl", "stage_order", "second_looks", "dense_windows", "verify_mid", "verify_reserve_s", "cand_wall_budget")
             out = dict(v=1, lcs0=getattr(self, "_lcs0", None), stages=fd.get("stages"), total_s=fd.get("total_s"),
                        coarse_dec={k: coarse_dec.get(k) for k in ("status", "lat", "lon", "why")}, cfg={k: cfg.get(k) for k in keys},
                        lowalt=os.environ.get("NADIR_LOWALT_THR"), g={}, runs=[], two_pass=[])

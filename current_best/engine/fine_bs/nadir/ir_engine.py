@@ -924,6 +924,7 @@ class Engine:
                 if remaining() < need:
                     dbg.setdefault("crop_skipped", []).append([stage_name, rank, round(remaining(), 2), round(need, 2)])
                     return False
+            tc0, lcs0 = time.perf_counter(), self.last_candidate_s  # cfg cand_wall_budget (below)
             t0 = time.perf_counter()
             gray, tile = fut.result()
             cw = time.perf_counter() - t0
@@ -982,6 +983,9 @@ class Engine:
                     emit(self.result(best, rec, qshape, dbg))  # a verified proposal: kept if the deadline hits
             elif stage_name == "top5" and ok and self.cfg["two_pass_min"] <= res["inliers"] < thr and res["inliers"] > near["inl"]:
                 near.update(inl=res["inliers"], res=res, tile=tile, gray=gray, q=q_use, rank=rank, ti=ti)  # a near miss: its H places the footprint for the second pass
+            if self.cfg.get("cand_wall_budget"):  # cfg cand_wall_budget (default off): the next-candidate guard uses this candidate's whole wall time (crop wait, matcher,
+                # logging hook, verify bookkeeping), not the matcher time only, and a matcher-cache hit (< 0.05 s) leaves the estimate as it was instead of halving it
+                self.last_candidate_s = lcs0 if dt < 0.05 else max(min(time.perf_counter() - tc0, 8.0), 0.5 * lcs0)
             return ok
 
         def second_pass():
@@ -1019,6 +1023,7 @@ class Engine:
                 info["accepted"] = True
                 emit(self.result(best, rec, qshape, dbg))
 
+        mid = [False]       # cfg verify_mid: True while the dense / regsd retries run
         late = [False]      # set once the top-5 stage is done: the stages after it keep cfg verify_reserve_s for verify (below)
 
         def can_continue():
@@ -1030,7 +1035,39 @@ class Engine:
             vr = float(self.cfg.get("verify_reserve_s") or 0)     # cfg verify_reserve_s (default 0 = off): after the top-5 stage, start a candidate only if
             if late[0] and vr > 0 and self.cfg.get("verify_accept"):  # it can finish and still leave vr s, so verify (needs > 3 s) runs; on the Orin NX the
                 return r > 1.5 * self.last_candidate_s + 0.5 + vr      # late stages used to eat the clock and verify never ran
+            vm = float(self.cfg.get("verify_mid") or 0)          # cfg verify_mid (default 0 = off): reserve (s) kept only while dense / regsd run; verify then runs
+            if mid[0] and vm > 0 and self.cfg.get("verify_accept"):  # right after regsd (before fallback / centre), which then use all time left
+                return r > 1.5 * self.last_candidate_s + 0.5 + vm
             return r > 1.5 * self.last_candidate_s + 0.5
+
+        def run_verify(key):
+            """verify_z on the 8 highest-inlier candidates so far; answers the frame if one passes cfg verify_accept. key: the debug field (verify / verify_mid)."""
+            nonlocal best
+            va = self.cfg.get("verify_accept")
+            t0 = time.perf_counter()
+            vtop = sorted(vcands, key=lambda c: -c[0])[:8]
+            vt = int(self.cfg.get("verify_threads") or 1)  # orin_speed_ups: the z calls at once (CPU work in OpenCV / numpy, which release the GIL); same values, same order; 1 = as best-ship
+            if vt > 1:
+                with ThreadPoolExecutor(vt) as ex:
+                    zs = list(ex.map(lambda c: verify_z(c[9], c[8], c[2]), vtop))
+            else:
+                zs = [verify_z(c[9], c[8], c[2]) for c in vtop]
+            da_ = self.cfg.get("deep_accept")  # [min_rank, thr] (default off): a candidate at rank >= min_rank needs at least thr inliers
+            ok_i = [i for i, c in enumerate(vtop) if c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
+            info = dict(z=[None if not np.isfinite(z) else round(z, 2) for z in zs], inliers=[c[0] for c in vtop], accepted=False,
+                        cands=[[int(c[3]), c[4], c[5]] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
+            if ok_i:
+                b = max(ok_i, key=lambda i: zs[i])
+                cen = lambda ti: ((self.T.lat_min.values[ti] + self.T.lat_max.values[ti]) / 2, (self.T.lon_min.values[ti] + self.T.lon_max.values[ti]) / 2)
+                la0, lo0 = cen(vtop[b][1])
+                far = max([zs[i] for i, c in enumerate(vtop) if np.isfinite(zs[i]) and np.hypot((cen(c[1])[0] - la0) * 111320.0, (cen(c[1])[1] - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0] + [-9.0])
+                if zs[b] >= va[1] and zs[b] >= far + va[2]:
+                    c = vtop[b]
+                    best = dict(inl=c[0], res=c[6], tile=c[7], shape=c[8].shape, rq=c[10], g=c[11], rank=c[3], stage="verify", policy="grid", tile_id=self.tid[c[1]], gray=c[8])
+                    info.update(accepted=True, rank=c[3], stage=c[4], look=c[5], far=round(far, 2))
+            info["s"] = round(time.perf_counter() - t0, 3)
+            dbg[key] = info
+            return bool(info["accepted"])
 
         def run_stages(stages=("top5", "fallback", "centre")):
             nonlocal q05, qshape
@@ -1045,6 +1082,7 @@ class Engine:
                 late[0] = True
                 if best["inl"] < 0 and self.cfg["two_pass"] and near["inl"] >= 0 and can_continue():
                     second_pass()
+                mid[0] = True
                 if best["inl"] < 0 and self.cfg.get("dense_windows"):  # cfg dense_windows (default off): the top-5 again with a denser window grid
                     me.STARTS_DENSITY = float(self.cfg["dense_windows"])
                     try:
@@ -1077,6 +1115,10 @@ class Engine:
                             qshape = q05.shape
                             futures.clear()
                             want(1, k)
+                mid[0] = False
+                if best["inl"] < 0 and self.cfg.get("verify_mid") and self.cfg.get("verify_accept") and vcands and remaining() > 3.0:
+                    if run_verify("verify_mid"):   # answered before the late stages: emit now so a deadline keeps it
+                        emit(self.result(best, rec, qshape, dbg))
             for st in (self.cfg.get("stage_order") or ("fallback", "centre")):  # cfg stage_order (default fallback then centre): the order of the two late stages (G3 budget probe)
                 if st == "fallback" and "fallback" in stages and best["inl"] < max(0, self.cfg.get("weak_defer") or 0):  # nothing accepted, or (weak_defer) only a weak accept: the best top-5 candidate is under the accept threshold / the confidence bar
                     lo, hi = self.cfg["fallback_ranks"]
@@ -1117,35 +1159,13 @@ class Engine:
         dbg["candidates_matched"] = len(entries)
         dbg["total_s"] = round(time.perf_counter() - t_start, 3)
         dbg["stage_reached"] = entries[-1][0] if entries else "none"
-        if best["inl"] >= 0 and ambiguous(best):
+        if best["inl"] >= 0 and best.get("stage") != "verify" and ambiguous(best):  # a verify_mid answer is not re-checked (the end-of-chain verify never was)
             dbg["ambiguous_far"] = best.get("far")
             best = {"inl": -1}
         va = self.cfg.get("verify_accept")  # [min inliers T, z Z, margin m]: a frame left unanswered is answered by its best-verified candidate (>= T inliers, z >= Z and >= m above
         # the best z on a tile > 600 m away), z = verify_z on the 8 highest-inlier candidates (research probe V: TH2 +0.050, 0 new wrong in replay); default None = off
         if best["inl"] < 0 and va and vcands and remaining() > 3.0:
-            t0 = time.perf_counter()
-            vtop = sorted(vcands, key=lambda c: -c[0])[:8]
-            vt = int(self.cfg.get("verify_threads") or 1)  # orin_speed_ups: the z calls at once (CPU work in OpenCV / numpy, which release the GIL); same values, same order; 1 = as best-ship
-            if vt > 1:
-                with ThreadPoolExecutor(vt) as ex:
-                    zs = list(ex.map(lambda c: verify_z(c[9], c[8], c[2]), vtop))
-            else:
-                zs = [verify_z(c[9], c[8], c[2]) for c in vtop]
-            da_ = self.cfg.get("deep_accept")  # [min_rank, thr] (default off): a candidate at rank >= min_rank needs at least thr inliers
-            ok_i = [i for i, c in enumerate(vtop) if c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
-            info = dict(z=[None if not np.isfinite(z) else round(z, 2) for z in zs], inliers=[c[0] for c in vtop], accepted=False,
-                        cands=[[int(c[3]), c[4], c[5]] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
-            if ok_i:
-                b = max(ok_i, key=lambda i: zs[i])
-                cen = lambda ti: ((self.T.lat_min.values[ti] + self.T.lat_max.values[ti]) / 2, (self.T.lon_min.values[ti] + self.T.lon_max.values[ti]) / 2)
-                la0, lo0 = cen(vtop[b][1])
-                far = max([zs[i] for i, c in enumerate(vtop) if np.isfinite(zs[i]) and np.hypot((cen(c[1])[0] - la0) * 111320.0, (cen(c[1])[1] - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0] + [-9.0])
-                if zs[b] >= va[1] and zs[b] >= far + va[2]:
-                    c = vtop[b]
-                    best = dict(inl=c[0], res=c[6], tile=c[7], shape=c[8].shape, rq=c[10], g=c[11], rank=c[3], stage="verify", policy="grid", tile_id=self.tid[c[1]], gray=c[8])
-                    info.update(accepted=True, rank=c[3], stage=c[4], look=c[5], far=round(far, 2))
-            info["s"] = round(time.perf_counter() - t0, 3)
-            dbg["verify"] = info
+            run_verify("verify")
         ca = self.cfg.get("cons_accept")  # [Z, d, R]: still unanswered -> two INDEPENDENT translation searches (research probe CONS): MINIMA backbone-feature correlation over the first
         # cons_tiles crops picks the tile with the highest peak z (z >= Z and >= d above any tile > 600 m away); accepted only if a CFOG masked-NCC search on that crop peaks within R m
         if best["inl"] < 0 and ca and remaining() > 8.0:
