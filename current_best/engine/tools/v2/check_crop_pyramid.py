@@ -15,7 +15,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "fine_bs"))
 from nadir import thermal  # noqa: E402
-from nadir.geo import utm_to_latlon  # noqa: E402
+utm_to_latlon = thermal.utm_to_latlon
 
 CASES = [(0.5, 600.0), (1.0, 1200.0), (2.0, 2000.0), (3.0, 2500.0), (4.0, 3000.0), (6.0, 3500.0), (8.0, 4000.0)]     # (matching gsd m/px, crop side m)
 
