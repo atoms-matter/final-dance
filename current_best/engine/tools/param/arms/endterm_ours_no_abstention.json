@@ -50,7 +50,10 @@
     5.736
    ]
   },
-  "image_tilt_dem_select": true
+  "image_tilt_dem_select": true,
+  "ambiguity_rho": 0.5,
+  "ambiguity_pos": true,
+  "ambiguity_min_sigma": 8.0
  },
  "fine_cuda_graph": false,
  "corr_batch": 2,

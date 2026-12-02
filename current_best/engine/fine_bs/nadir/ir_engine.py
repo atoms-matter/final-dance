@@ -877,6 +877,18 @@ class Engine:
             if not hasattr(self, "_ixa"):
                 self._ixa = {t: i for i, t in enumerate(self.tid)}
             ix = self._ixa
+            if self.cfg.get("ambiguity_pos"):   # TM6 (2 Dec, default off): rivals by MATCHED ground position (any candidate with a homography, valid or not), > k sigma away
+                cam = rec["camera"]; sg = float(np.hypot(8.0, 3.0 * max(float(rec["height_agl_m"]), 100.0) / float(cam["f_px"])))
+                dmin = float(self.cfg.get("ambiguity_min_sigma", 8.0)) * sg
+                la0, lo0 = uav_position.ground_point(b["res"]["H"], qshape, b["tile"], b["shape"])
+                far = 0
+                for c in dbg.get("candidates", []):
+                    if c.get("glat") is None:
+                        continue
+                    if np.hypot((c["glat"] - la0) * 111320.0, (c["glon"] - lo0) * 111320.0 * np.cos(np.radians(la0))) > dmin:
+                        far = max(far, c["inliers"])
+                b["far"] = far
+                return far >= rho * b["inl"]
             la0, lo0 = (self.T.lat_min.values[ix[b["tile_id"]]] + self.T.lat_max.values[ix[b["tile_id"]]]) / 2, (self.T.lon_min.values[ix[b["tile_id"]]] + self.T.lon_max.values[ix[b["tile_id"]]]) / 2
             far = 0
             for c in dbg.get("candidates", []):
@@ -928,7 +940,13 @@ class Engine:
                 am_runs.append(self._am_windows(res, tile, gray.shape, qshape, ti, rec, stage_name, rank, policy))
             if self.cfg.get("verify_accept") and res["H"] is not None and res["inliers"] >= 12:
                 vcands.append((res["inliers"], ti, np.asarray(res["H"], np.float64), rank, stage_name, look[0], res, tile, g_raw, q_raw, rq_raw, gm_raw))
-            dbg.setdefault("candidates", []).append(dict(stage=stage_name, rank=rank, **({} if look[0] is None else dict(look=look[0])), tile=self.tid[ti], inliers=res["inliers"], ok=bool(ok), s=round(dt, 3),
+            gpos = {}
+            if self.cfg.get("ambiguity_pos") and res["H"] is not None:   # TM6: this candidate's matched ground point, for the ambiguity check (cheap: no pose)
+                try:
+                    _g = uav_position.ground_point(res["H"], qshape, tile, gray.shape); gpos = dict(glat=round(float(_g[0]), 7), glon=round(float(_g[1]), 7))
+                except Exception:
+                    gpos = {}
+            dbg.setdefault("candidates", []).append(dict(stage=stage_name, rank=rank, **({} if look[0] is None else dict(look=look[0])), tile=self.tid[ti], inliers=res["inliers"], ok=bool(ok), s=round(dt, 3), **gpos,
                                                          **({} if sim is None else dict(h_scale=round(sim[0], 3), h_rot=round(sim[1], 1))), **({} if res.get("pooled_inl") is None else dict(pooled=res["pooled_inl"])), **({} if res.get("nwin") is None else dict(nwin=res["nwin"])), **self._match_feats(res, qshape),
                                                          **(self.shadow(res, tile, gray.shape, rec, qshape) if self.cfg.get("log_shadow") else {})))
             wk, mg = self.cfg.get("weak_defer") or 0, self.cfg.get("weak_defer_margin") or 0
@@ -1191,6 +1209,9 @@ class Engine:
                 return dict(status="matched", latitude=lat, longitude=lon, confidence=float(cr_["z"]), debug=dbg)
         if best["inl"] < 0:
             dbg["answer"] = None
+            if self.cfg.get("ambiguity_pos") and dbg.get("ambiguous_far") is not None and _em["conf"] is not None:   # TM7 fix (2 Dec): the final ambiguity refusal also withdraws a proposal already emitted (else the runner keeps it)
+                dbg["revoked"] = _em["conf"]
+                return dict(status="no_match", revoke=True, debug=dbg)
             rw = self.cfg.get("revoke_weak")  # [B] the final decision is no_match but a weak proposal (< rw inliers) was emitted earlier (an ambiguity found later, e.g. a far rival tile):
             if rw is not None and _em["conf"] is not None and _em["conf"] < rw:  # revoke it (the runner otherwise keeps the last matched proposal). Logged; a strong proposal is never revoked.
                 dbg["revoked"] = _em["conf"]
