@@ -1,0 +1,91 @@
+{
+ "_comment": "IDEA-523 (1 Dec): g20_best_w_dev2 with {'no_desc': False, 'rank1_fusion_below_z': 4.0}. Fair-comparison arm set: every arm desc ON (BoQ/MegaLoc), base g20_best_w_dev2_desc; g20_best_w_dev2 (desc off, as shipped) is the reference.",
+ "env": {
+  "NADIR_COARSE_ONLY": "1",
+  "NADIR_RANSAC_PX": "8",
+  "HIF_ALLOW_CKPT": "1",
+  "NADIR_SEED_RANSAC": "1",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+ },
+ "fine_over": {
+  "loftr_thr": 0.0,
+  "accept_thr": 145,
+  "fallback_accept_thr": 188,
+  "centre_accept_thr": 188,
+  "early_exit": 322,
+  "match_canvas": "fit",
+  "dem_height": true,
+  "dem_dir": "/scratch/yashm.iitp/audit_1121/dev2/dem",
+  "rot_turn_min_deg": 7.0,
+  "image_tilt_weight": 0.25,
+  "rot_roll_slope": -0.16,
+  "rot_guard_max_roll": 30.0,
+  "image_tilt_refine": true,
+  "image_tilt_dem": true,
+  "image_tilt_quality_pct": 40.0,
+  "scale_consistency_max": 0.2,
+  "takeoff_elev_check_m": 30.0,
+  "image_tilt_max_deg": 3.0,
+  "dem_gate_m": 20.0,
+  "image_tilt_dem_nogate": true,
+  "image_tilt_weight_frame": {
+   "bands": [
+    350,
+    1000,
+    1500
+   ],
+   "s_imu": [
+    1.7,
+    0.77,
+    0.75,
+    0.89
+   ],
+   "cal": [
+    94.7,
+    15.36,
+    5.406,
+    5.736
+   ]
+  },
+  "image_tilt_dem_select": true
+ },
+ "fine_cuda_graph": false,
+ "corr_batch": 2,
+ "fft_cache": false,
+ "mag_declination": true,
+ "no_desc": false,
+ "final_rules": true,
+ "corroborate_t": 0.98,
+ "corro_safe": true,
+ "corro_reach_z": "off",
+ "corro_require": [
+  "margin"
+ ],
+ "corro_checks": [
+  "margin",
+  "ratio",
+  "vz",
+  "geom",
+  "hull"
+ ],
+ "corro_need": 2,
+ "corro_margin": 2.0,
+ "corro_vz_family": 2.5,
+ "corro_n_min": 3,
+ "corro_inl_min": 20,
+ "corro_hull_min": 0.06,
+ "corro_consensus": true,
+ "switch_model": "configs/switch_v4.json",
+ "second_rescue": {
+  "t": 1.652,
+  "rule": {
+   "families": 2,
+   "lookalike": 0.7
+  }
+ },
+ "position_rule": "ivw4",
+ "maplora": "none",
+ "coarse_photo_lora": "coarse_photo_lora.pt",
+ "last_answer_z": 6.1,
+ "rank1_fusion_below_z": 4.0
+}
