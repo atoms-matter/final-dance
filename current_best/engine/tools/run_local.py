@@ -22,6 +22,18 @@ def haversine(a, b, c, d):
     return 2 * 6371008.8 * math.asin(math.sqrt(h))
 
 
+def _rss_gb():
+    """Resident memory of this process in GB; Linux reads /proc, elsewhere (Windows, macOS) psutil if installed, else -1."""
+    try:
+        return int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e9
+    except (OSError, AttributeError, ValueError):
+        try:
+            import psutil
+            return psutil.Process().memory_info().rss / 1e9
+        except ImportError:
+            return -1.0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config"); ap.add_argument("--metadata", required=True); ap.add_argument("--images", required=True); ap.add_argument("--out", required=True)
@@ -85,7 +97,7 @@ def main():
                                   meta_err=err, debug=dbg), default=float) + "\n"); out.flush()
         print(f"{i + 1}/{len(rows)} {k[:12]} alt {m['alt']:.0f} {d['status']} {d['why']} err {e if e is None else round(e, 1)} pts {p} {dt:.1f}s | "
               f"acc {tot / 10 / (i + 1):.4f} answered {n_ans} wrong {n_wrong}"
-              + (f" | mem gpu_reserved {torch.cuda.memory_reserved() / 1e9:.2f} GB rss {int(open('/proc/self/statm').read().split()[1]) * os.sysconf('SC_PAGE_SIZE') / 1e9:.2f} GB" if torch.cuda.is_available() else ""), flush=True)   # audit 19 Nov: memory growth per frame
+              + (f" | mem gpu_reserved {torch.cuda.memory_reserved() / 1e9:.2f} GB rss {_rss_gb():.2f} GB" if torch.cuda.is_available() else ""), flush=True)   # audit 19 Nov: memory growth per frame
     print(json.dumps(dict(frames=len(rows), accuracy=tot / 10 / max(1, len(rows)), answered=n_ans, wrong=n_wrong)))
 
 
