@@ -976,8 +976,14 @@ class Engine:
                 info["accepted"] = True
                 emit(self.result(best, rec, qshape, dbg))
 
+        late = [False]      # set once the top-5 stage is done: the stages after it keep cfg verify_reserve_s for verify (below)
+
         def can_continue():
-            return remaining() > 1.5 * self.last_candidate_s + 0.5
+            r = remaining()
+            vr = float(self.cfg.get("verify_reserve_s") or 0)     # cfg verify_reserve_s (default 0 = off): after the top-5 stage, start a candidate only if
+            if late[0] and vr > 0 and self.cfg.get("verify_accept"):  # it can finish and still leave vr s, so verify (needs > 3 s) runs; on the Orin NX the
+                return r > 1.5 * self.last_candidate_s + 0.5 + vr      # late stages used to eat the clock and verify never ran
+            return r > 1.5 * self.last_candidate_s + 0.5
 
         def run_stages(stages=("top5", "fallback", "centre")):
             nonlocal q05, qshape
@@ -989,6 +995,7 @@ class Engine:
                     candidate(rank, "grid", "top5")
                     if self.cfg.get("early_stop_inl") and best["inl"] >= self.cfg["early_stop_inl"]:
                         break  # cfg early_stop_inl (default off): a valid candidate this strong ends the top-5 stage
+                late[0] = True
                 if best["inl"] < 0 and self.cfg["two_pass"] and near["inl"] >= 0 and can_continue():
                     second_pass()
                 if best["inl"] < 0 and self.cfg.get("dense_windows"):  # cfg dense_windows (default off): the top-5 again with a denser window grid
