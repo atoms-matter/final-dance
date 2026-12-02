@@ -23,7 +23,17 @@ from abstain import corroborate as C
 from abstain.place import places
 
 DEFAULTS = dict(final_rules=False, pose_veto=None, answer_z_min=None, corroborate_t=None, pose_scale_max=0.25, corro_safe=False, switch_model=None,
-                second_rescue=None, swap_vote_max=None, position_rule=None)
+                second_rescue=None, swap_vote_max=None, position_rule=None, position_min_alt=None)
+
+
+def _position_alt_ok(cfg, frec):
+    """2 Dec: position_min_alt (m) set -> the position rule runs only at or above that height above ground (the height the matcher switch
+    NADIR_ADAPTER_MAX_ALT uses): where the frozen s250 matched, the matcher switch_v4 was fitted on. Unset -> every height."""
+    m = cfg.get("position_min_alt")
+    if m is None:
+        return True
+    h = frec.get("height_agl_m")
+    return float(h if h is not None else frec.get("alt") or 0.0) >= float(m)
 SWITCH_WHY = ("fine", "corroborate", "corro_safe")      # answers sent from a fine match; coarse answers (last_answer, consensus) have no members
 _SWITCH = {}
 
@@ -188,8 +198,15 @@ def _strongest(frec, p):
 def apply(cfg, final, frec, to_xy, to_ll, guess_ll=None):
     """final: the pipeline's decision so far (dict status / lat / lon / conf / why). frec: abstain_rec.build record (map coordinates).
     -> (decision, info). The decision is `final` itself when no rule fires."""
-    info = dict(veto=None, rescue=None, score=None)
+    info = dict(veto=None, rescue=None, score=None, t={})
     excl = None
+    import time as _time
+    _t = [_time.perf_counter()]
+
+    def lap(k):     # 2 Dec timing: time of each step since the previous lap, in info["t"] (milliseconds)
+        n = _time.perf_counter()
+        info["t"][k] = round(1000.0 * (n - _t[0]), 3)
+        _t[0] = n
     if final["status"] == "match" and final.get("why") == "fine":
         ans = to_xy(final["lat"], final["lon"])
         why = veto_reason(cfg, frec, ans)
@@ -197,6 +214,7 @@ def apply(cfg, final, frec, to_xy, to_ll, guess_ll=None):
             info["veto"], excl = why, ans
             final = dict(status="no_match", lat=None if guess_ll is None else float(guess_ll[0]), lon=None if guess_ll is None else float(guess_ll[1]),
                          conf=None, why=f"{why}_veto")
+    lap("veto")
     if cfg.get("swap_vote_max") is not None and cfg.get("second_rescue") and final["status"] == "match" and final.get("why") == "fine":
         # abstention v5 swap: the gate sent a fine answer that no coarse ranker supports (its place's corroboration score below
         # swap_vote_max) while another place passes the v1.1 rescue rule (scored with the answer's place left out): send that place.
@@ -209,9 +227,11 @@ def apply(cfg, final, frec, to_xy, to_ll, guess_ll=None):
                 ll = to_ll(*alt["pos"])
                 final = dict(final, lat=float(ll[0]), lon=float(ll[1]), why="fine")
                 info["swap"] = dict(vote_was=round(s_ans, 3), inliers=int(alt["inliers"]))
+    lap("swap")
     if final["status"] != "match":
         chk = {}
         p, s = rescue(cfg, frec, excl, chk)
+        lap("rescue")
         info["score"] = None if s is None else round(float(s), 3)
         if chk:
             info["safe"] = chk                 # logged on every frame that reached the vote threshold, for the read-out
@@ -221,6 +241,7 @@ def apply(cfg, final, frec, to_xy, to_ll, guess_ll=None):
             p, why = rescue_v11(cfg["second_rescue"], frec, excl), "corroborate"
             if p is not None:
                 info["second_rescue"] = True
+        lap("rescue2")
         if p is not None:
             ll = to_ll(*p["pos"])
             final = dict(status="match", lat=float(ll[0]), lon=float(ll[1]), conf=0.3, why=why)
@@ -236,16 +257,22 @@ def apply(cfg, final, frec, to_xy, to_ll, guess_ll=None):
                 ll = to_ll(*q1[0])
                 final = dict(status="match", lat=float(ll[0]), lon=float(ll[1]), conf=0.1, why="corro_consensus")
                 info["consensus"] = k
-    if cfg.get("switch_model") and cfg.get("position_rule") and final["status"] == "match" and final.get("why") in SWITCH_WHY:
+        lap("consensus")
+    if cfg.get("switch_model") and cfg.get("position_rule") and final["status"] == "match" and final.get("why") in SWITCH_WHY \
+            and _position_alt_ok(cfg, frec):
         # abstention v5: send the inverse-variance mean of the answered place's members (variance from the switch model), abstain/position.py
         from abstain import position as PO
         ans = to_xy(final["lat"], final["lon"])
+        if frec.get("_fill_jack"):     # 2 Dec lazy hook: the jackknife now, only for the members the rule averages
+            from abstain import switch as SW
+            R = float(str(cfg["position_rule"]).lstrip("abcdefghijklmnopqrstuvwxyz") or 8.0)
+            frec["_fill_jack"](SW.members(frec["fine"]["cands"], ans, frec["sig"], R))
         p = PO.position(cfg["position_rule"], _switch_model(cfg["switch_model"]), frec["fine"]["cands"], ans, frec["sig"])
         if _dist(p, ans) > 1e-6:
             ll = to_ll(*p)
             final = dict(final, lat=float(ll[0]), lon=float(ll[1]))
             info["position"] = dict(rule=cfg["position_rule"], moved_m=round(_dist(p, ans), 2))
-    elif cfg.get("switch_model") and final["status"] == "match" and final.get("why") in SWITCH_WHY:
+    elif cfg.get("switch_model") and not cfg.get("position_rule") and final["status"] == "match" and final.get("why") in SWITCH_WHY:
         # abstention v4: the frame is answered from a fine match; send the member of the same place the switch model predicts most precise
         from abstain import switch as SW
         c, gain = SW.pick(_switch_model(cfg["switch_model"]), frec["fine"]["cands"], to_xy(final["lat"], final["lon"]), frec["sig"])
@@ -253,6 +280,7 @@ def apply(cfg, final, frec, to_xy, to_ll, guess_ll=None):
             ll = to_ll(*c["pos"])
             final = dict(final, lat=float(ll[0]), lon=float(ll[1]))
             info["switch"] = dict(gain=round(float(gain), 3), inliers=int(c["inliers"]), stage=c.get("stage"), rank=c.get("rank"))
+    lap("position")
     return final, info
 
 

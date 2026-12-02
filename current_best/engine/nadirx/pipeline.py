@@ -74,6 +74,10 @@ class Pipeline:
         hook = {"abstain_hook": True} if (self.ev is not None or self.alog is not None or cfg.get("final_rules")) else {}     # final_rules (MVP_Orin abstention-best, 16 Nov) needs each candidate position
         if cfg.get("final_rules") and cfg.get("answer_z_min") is not None:
             hook["log_answer_z"] = True
+        if hook and cfg.get("abstain_hook_lite") and self.ev is None and self.alog is None and not cfg.get("switch_model"):
+            hook["abstain_hook_lite"] = True     # 2 Dec: rescue-only arms skip the jackknife and window positions (switch / ivw4 / logging need them)
+        if hook and cfg.get("abstain_hook_lazy") and self.ev is None and self.alog is None:
+            hook["abstain_hook_lazy"] = True     # 2 Dec: no window positions; the jackknife only for ivw4's members, after the answer (final_rules _fill_jack)
         fo = dict(cfg.get("fine_over") or {})
         self.dem_dir = None
         if fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl"):     # nadirx/dem.py: a machine-specific dem_dir that is not here falls back to <preprocess>/dem
@@ -293,6 +297,7 @@ class Pipeline:
             t1 = time.time()
             out = self.fine.run(rec, q1_ll, remaining, emit)
             dbg["t_fine"] = time.time() - t1
+            dbg["t_hook"] = getattr(self.fine, "t_hook", None)     # 2 Dec timing: seconds of this frame's fine stage spent in the abstain hook
             fd = out.get("debug") or {}
             dbg["fine"] = dict(status=out.get("status"), answer=fd.get("answer"), stage_reached=fd.get("stage_reached"), revoked=fd.get("revoked"),
                                kept_proposal=out.get("kept_proposal", False), oom=fd.get("oom"),
@@ -311,8 +316,18 @@ class Pipeline:
                 def to_xy(la, lo):
                     x, y = sc.to_map([la], [lo])
                     return (float(x[0]), float(y[0]))
+                tr0 = time.time()
                 frec = AR.build(m, f, c, out, sc, self.cfg, timed_out=t_fine_end is not None and t_fine_end < 1.5, image=img)
+                frec["height_agl_m"] = rec.get("height_agl_m")     # 2 Dec: the height the matcher switch (NADIR_ADAPTER_MAX_ALT) used; final_rules position_min_alt reads it
+                if self.cfg.get("abstain_hook_lazy"):
+                    def fill_jack(cs):
+                        for c_ in cs:
+                            if c_.get("jack_m") is None and c_.get("_ll"):
+                                c_["jack_m"] = self.fine.jack_at(*c_["_ll"])
+                    frec["_fill_jack"] = fill_jack
+                tr1 = time.time()
                 nf, info = FRU.apply(self.cfg, final, frec, to_xy, sc.to_ll, q1_ll[0] if q1_ll else None)
+                dbg["t_rules_build"], dbg["t_rules_apply"] = tr1 - tr0, time.time() - tr1     # 2 Dec timing
                 dbg["final_rules"] = info
                 if nf is not final:
                     final = nf

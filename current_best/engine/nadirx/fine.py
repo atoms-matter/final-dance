@@ -150,6 +150,8 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             if not self.cfg.get("abstain_hook") or "lat" not in d:
                 return d
             from abstain import cand_feats as CFT
+            import time as _time
+            _th0 = _time.perf_counter()
             try:
                 def pos(H, inl):
                     o = self.result(dict(inl=inl, res=dict(res, H=np.asarray(H, np.float64).tolist()), tile=tile, shape=shape, rank=0, stage="shadow",
@@ -159,18 +161,48 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
                 d.update(elong=CFT.elongation(pts), res_p90=CFT.res_p90(res["H"], pts))
                 if res.get("mk") is not None:
                     d["magsac"] = CFT.magsac_support(res["H"], *res["mk"])
-                self._tl.no_tilt = True       # the extra positions only feed spreads: skip the image-tilt fit (5x the fine time on the final arm)
-                try:
-                    d["jack_m"] = CFT.spread_m([pos(H, res["inliers"]) for H in CFT.half_fits(pts)])
-                    d["wins"] = [[int(w[0]), int(w[1]), *pos(w[2], w[1])] for w in (res.get("wins") or []) if w[2] is not None and w[1] >= 8]
-                finally:
-                    self._tl.no_tilt = False
+                if self.cfg.get("abstain_hook_lazy"):     # 2 Dec lazy hook: keep what the jackknife needs; jack_at() computes it later, only for ivw4's members
+                    self._jctx[(round(float(d["lat"]), 7), round(float(d["lon"]), 7))] = (res, tile, shape, rec, qshape, pts)
+                elif not self.cfg.get("abstain_hook_lite"):     # 2 Dec lite hook: the rescue (corro_safe) reads neither; only switch / ivw4 / logging do
+                    self._tl.no_tilt = True       # the extra positions only feed spreads: skip the image-tilt fit (5x the fine time on the final arm)
+                    try:
+                        d["jack_m"] = CFT.spread_m([pos(H, res["inliers"]) for H in CFT.half_fits(pts)])
+                        d["wins"] = [[int(w[0]), int(w[1]), *pos(w[2], w[1])] for w in (res.get("wins") or []) if w[2] is not None and w[1] >= 8]
+                    finally:
+                        self._tl.no_tilt = False
             except Exception as exc:
                 d["hook_err"] = f"{type(exc).__name__}: {exc}"[:120]
+            self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - _th0)     # 2 Dec timing: abstain-hook seconds this frame
             return d
+
+        def jack_at(self, lat, lon):
+            """2 Dec lazy hook: the jackknife spread (m) of the candidate whose position is (lat, lon) in this frame, computed now from what
+            shadow() kept; None if that candidate was not kept or the fit fails. Counted in t_hook."""
+            ctx = getattr(self, "_jctx", {}).get((round(float(lat), 7), round(float(lon), 7)))
+            if ctx is None:
+                return None
+            from abstain import cand_feats as CFT
+            import time as _time
+            res, tile, shape, rec, qshape, pts = ctx
+            t0 = _time.perf_counter()
+
+            def pos(H, inl):
+                o = self.result(dict(inl=inl, res=dict(res, H=np.asarray(H, np.float64).tolist()), tile=tile, shape=shape, rank=0, stage="shadow",
+                                     policy="grid"), rec, qshape, {}, final=False)
+                return [round(float(o["latitude"]), 7), round(float(o["longitude"]), 7)]
+            self._tl.no_tilt = True
+            try:
+                return CFT.spread_m([pos(H, res["inliers"]) for H in CFT.half_fits(pts)])
+            except Exception:
+                return None
+            finally:
+                self._tl.no_tilt = False
+                self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - t0)
 
         def run(self, rec, spots_latlon, remaining, emit):
             """The whole chain on these spots. -> best-ship's result dict, with the last matched proposal kept unless revoked (as best-ship's runner)."""
+            self.t_hook = 0.0                      # 2 Dec timing: abstain-hook seconds in this frame (read by pipeline.py)
+            self._jctx = {}                        # 2 Dec lazy hook: this frame's jackknife inputs, by candidate position (never carried to the next frame)
             self._lcs0 = self.last_candidate_s     # Stage 1 exhaustive log: the deadline state this frame started with (it carries over between frames)
             if os.environ.get("NADIR_LCS_PER_FRAME"):   # 1 Dec end-term rule (default off): no state from one image to the next; the candidate-time estimate starts at its start-up value every frame
                 self.last_candidate_s = self._lcs0 = 1.0
