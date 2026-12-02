@@ -16,6 +16,7 @@ J
 cd "$E"
 export PYTHONPATH="$E:$E/fine_bs:$E/fine_bs/scripts" PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/tmp/pyc HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1
 export TORCH_HOME="$M/torch" OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 GDAL_CACHEMAX=512
-echo "arm $ARM, n $N, budget $BUDGET s, map $MAP_NAME, $(date -u)" | tee /out/info.txt
-python3 tools/run_local.py --config /tmp/cfg.json --arm "tools/param/arms/$ARM.json" --metadata /data/set/metadata.csv \
+echo "arm $ARM, n $N, budget $BUDGET s, map $MAP_NAME, keys ${KEYS:-all}, $(date -u)" | tee /out/info.txt
+KEYARG=""; [ -n "${KEYS:-}" ] && KEYARG="--keys $KEYS"   # optional KEYS=<file of image file names>: run only these frames of the set
+python3 tools/run_local.py $KEYARG --config /tmp/cfg.json --arm "tools/param/arms/$ARM.json" --metadata /data/set/metadata.csv \
   --images /data/set/images --out /out/run.jsonl --prior-sc --n "$N" --budget "$BUDGET" 2> /out/stderr.log | tee /out/summary.txt
