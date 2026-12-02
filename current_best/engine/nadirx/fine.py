@@ -238,7 +238,9 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             self._jctx = {}                        # 2 Dec lazy hook: this frame's jackknife inputs, by candidate position (never carried to the next frame)
             self._sctx, self._spos = [], {}        # 2 Dec deferred positions: this frame's unsolved candidates and the solved ones (per frame only)
             self._lcs0 = self.last_candidate_s     # Stage 1 exhaustive log: the deadline state this frame started with (it carries over between frames)
-            if os.environ.get("NADIR_LCS_PER_FRAME"):   # 1 Dec end-term rule (default off): no state from one image to the next; the candidate-time estimate starts at its start-up value every frame
+            if not os.environ.get("NADIR_LCS_CARRY"):   # end-term rule: no state from one image to the next. The candidate-time estimate starts at its
+                # start-up value every frame (3 Dec: the default; was opt-in via NADIR_LCS_PER_FRAME, so a config without it carried the previous
+                # frame's timing). NADIR_LCS_CARRY=1 restores the old carry-over, for replaying pre-1 Dec research logs only.
                 self.last_candidate_s = self._lcs0 = 1.0
                 self.last_crop_wait_s = self.last_crop_read_s = 0.0   # crop-aware budget: no carry-over between images either
             self.cands = self.centres(rec, spots_latlon)
