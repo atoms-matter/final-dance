@@ -411,7 +411,7 @@ class Coarse:
             torch.cuda.empty_cache()
         t1 = time.time()
         answers = {}
-        if self.cfg.get("no_desc"):     # audit 19 Nov (default off): no BoQ / MegaLoc bank rankers (the banks are ~118 GB of ~278 GB at 100 x 100 km; alone they add the truth to the top 5 on 2 of 500 dev2 frames)
+        if self.cfg.get("no_desc") or self.cfg.get("desc_off"):     # desc_off (speed_v2 name) = no_desc. audit 19 Nov (default off): no BoQ / MegaLoc bank rankers (the banks are ~118 GB of ~278 GB at 100 x 100 km; alone they add the truth to the top 5 on 2 of 500 dev2 frames)
             for name in ("boq", "megaloc", "desc"):
                 answers[name], out[f"z_{name}"] = [], 0.0
         else:
@@ -419,8 +419,14 @@ class Coarse:
                 answers[name], out[f"z_{name}"] = spots, z
         out["t"]["desc"] = time.time() - t1
         t2 = time.time()
-        for name, (spots, z) in self.cf.locate(f, self.scene, self.cfog_dir, px, py, err_cfg).items():
-            answers[name], out[f"z_{name}"] = spots, z
+        zskip = self.cfg.get("cfog_skip_z")
+        if zskip is not None and z_sweep >= float(zskip):      # speed_v2 (default off): token search already confident, CFOG / structural not run
+            for name in EDGE:
+                answers[name], out[f"z_{name}"] = [], 0.0
+            out["cfog_skipped"] = True
+        else:
+            for name, (spots, z) in self.cf.locate(f, self.scene, self.cfog_dir, px, py, err_cfg).items():
+                answers[name], out[f"z_{name}"] = spots, z
         out["t"]["cfog"] = time.time() - t2
         side = DS.Descriptors.side_of(f)
         shadow = {}

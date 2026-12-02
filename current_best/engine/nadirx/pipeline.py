@@ -110,6 +110,8 @@ class Pipeline:
         self.fine = FN.make(str(pre / "fine"), mdl["s250"], mdl["minima_repo"], over={**fo, **hook},
                             speed={k: v for k, v in cfg.items() if k.startswith("fine_") and k != "fine_over"}, log=log)
         self.scratch = os.environ.get("TMPDIR", "/tmp") + "/nadirx_frames"
+        from nadirx import speed_v2      # speed_v2 stage versions from the v2_* settings (nadirx/speed_v2.py); the defaults switch nothing on
+        self.speed_v2 = speed_v2.install(self, cfg, log)
 
     def warm(self):
         """Run every GPU stage once on stand-in inputs at start-up (untimed), so the first photo does not pay for CUDA's lazy kernel loading,
@@ -334,7 +336,7 @@ class Pipeline:
             except Exception as exc:          # the layer never costs a row: the current decision stands
                 dbg["abstain_err"] = f"{type(exc).__name__}: {exc}"[:200]
         logging = arec is not None and self.alog is not None
-        if (final["status"] != "match" or logging) and self.cfg.get("fallback", True) and remaining() > 0.5:
+        if (final["status"] != "match" or logging) and self.cfg.get("fallback", True) and remaining() > float(self.cfg.get("fallback_min_s", 0.5)):
             t2 = time.time()
             if mask:
                 self.coarse.mask_xy = (float(tx[0]), float(ty[0]), float(mask[2]))

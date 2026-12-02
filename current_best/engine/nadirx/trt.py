@@ -115,14 +115,85 @@ def _trt():
     return trt
 
 
-def plan_path(cache, name):
+# ONNX ops kept in fp32 inside an otherwise fp16 engine ("norm" = the layers that overflow / lose precision in fp16 on DINOv2: the
+# LayerNorm, the attention Softmax, the GELU's Erf, and the Div / Pow / Sqrt / ReduceMean a decomposed norm would use).
+NORM_FP32 = frozenset({"LayerNormalization", "Softmax", "Erf", "Pow", "Sqrt", "Div", "ReduceMean"})
+
+
+def fp32_set(spec):
+    """None / "" / "none" -> None; "norm" -> NORM_FP32; a list or set of ONNX op names -> that set."""
+    if not spec or spec == "none":
+        return None
+    if spec == "norm":
+        return NORM_FP32
+    return frozenset([spec] if isinstance(spec, str) else spec)
+
+
+def fp32_tag(ops):
+    """Plan-name tag so a plain fp16 plan is never reused for an fp32-pinned build ('' when ops is None)."""
+    if not ops:
+        return ""
+    return "__fp32norm" if frozenset(ops) == NORM_FP32 else "__fp32" + "".join(sorted(o[:3] for o in ops))
+
+
+def plan_path(cache, name, tag=""):
     trt = _trt()
     dev = torch.cuda.get_device_name(0).replace(" ", "_")
-    return Path(cache) / f"{name}__trt{trt.__version__}__{dev}.plan"
+    return Path(cache) / f"{name}__trt{trt.__version__}__{dev}{tag}.plan"
 
 
-def build(onnx, plan, profile=None, fp16=True, workspace_gb=2.0, opt_level=3, log=print):
-    """ONNX -> serialized fp16 engine. profile: {input name: (min shape, opt shape, max shape)} for dynamic inputs."""
+def _pin_fp32(trt, network, ops, log):
+    """Set precision / output type float32 on every layer that implements one of the ONNX ops `ops`. Matches by layer type (the ONNX parser
+    turns LayerNormalization into NORMALIZATION, Softmax into SOFTMAX, Erf / Sqrt into UNARY, Div / Pow into ELEMENTWISE, ReduceMean into
+    REDUCE), not by name. Returns the number of layers pinned."""
+    LT = trt.LayerType
+    want = {}                                  # layer type -> sub-op names wanted (None = any)
+
+    def add(lt, sub=None):
+        lt = getattr(LT, lt, None)
+        if lt is not None:
+            want.setdefault(lt, set() if sub else None)
+            if sub and want[lt] is not None:
+                want[lt].add(sub)
+    for o in ops:
+        if o == "LayerNormalization":
+            add("NORMALIZATION")
+        elif o == "Softmax":
+            add("SOFTMAX")
+        elif o in ("Erf", "Sqrt", "Exp", "Log", "Tanh", "Sigmoid"):
+            add("UNARY", o.upper())
+        elif o in ("Div", "Pow", "Mul", "Add", "Sub"):
+            add("ELEMENTWISE", o.upper())
+        elif o in ("ReduceMean", "ReduceSum"):
+            add("REDUCE")
+    floats = (trt.float32, trt.float16)
+    n = 0
+    for i in range(network.num_layers):
+        try:
+            layer = network.get_layer(i)
+            subs = want.get(layer.type, False)
+            if subs is False:
+                continue
+            if subs is not None:                       # UNARY / ELEMENTWISE: check the operation
+                opn = getattr(layer, "op", None)
+                if opn is None or opn.name not in subs:
+                    continue
+            outs = [j for j in range(layer.num_outputs) if layer.get_output(j).dtype in floats]
+            if not outs:
+                continue
+            layer.precision = trt.float32
+            for j in outs:
+                layer.set_output_type(j, trt.float32)
+            n += 1
+        except Exception as e:                         # never let one odd layer kill the build
+            log(f"trt: could not pin layer {i} to fp32 ({type(e).__name__}: {e})")
+    return n
+
+
+def build(onnx, plan, profile=None, fp16=True, workspace_gb=2.0, opt_level=3, log=print, fp32_layers=None):
+    """ONNX -> serialized fp16 engine. profile: {input name: (min shape, opt shape, max shape)} for dynamic inputs.
+    fp32_layers: None (all layers free to be fp16) or a set of ONNX op names (e.g. NORM_FP32) whose layers are pinned to fp32 while the rest
+    stays fp16 (OBEY_PRECISION_CONSTRAINTS, else PREFER_PRECISION_CONSTRAINTS). Use the same set in fp32_tag() for the plan name."""
     trt = _trt()
     t = time.time()
     logger = trt.Logger(trt.Logger.WARNING)
@@ -138,6 +209,14 @@ def build(onnx, plan, profile=None, fp16=True, workspace_gb=2.0, opt_level=3, lo
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, int(workspace_gb * 2 ** 30))
     if fp16:
         config.set_flag(trt.BuilderFlag.FP16)
+    if fp32_layers:
+        flag = next((getattr(trt.BuilderFlag, n) for n in ("OBEY_PRECISION_CONSTRAINTS", "PREFER_PRECISION_CONSTRAINTS")
+                     if hasattr(trt.BuilderFlag, n)), None)
+        if flag is None:
+            log("trt: no precision-constraint builder flag in this TensorRT; fp32 layers are only a hint")
+        else:
+            config.set_flag(flag)
+        log(f"trt: {_pin_fp32(trt, network, frozenset(fp32_layers), log)} layers pinned to fp32 ({getattr(flag, 'name', flag)})")
     if hasattr(config, "builder_optimization_level"):
         config.builder_optimization_level = int(opt_level)      # lower = faster build on the board, maybe slower engine
     if profile:
@@ -191,17 +270,20 @@ PROFILES = dict(
 )
 
 
-def build_all(onnx_dir, cache, parts=PARTS, log=print, opt_level=3):
-    """Build every missing plan of `parts` whose ONNX file exists. -> {part: plan path}."""
+def build_all(onnx_dir, cache, parts=PARTS, log=print, opt_level=3, fp32=None):
+    """Build every missing plan of `parts` whose ONNX file exists. -> {part: plan path}.
+    fp32: {part: "norm" | list of ONNX op names} = parts built fp16 with those layers pinned to fp32 (config trt_fp32)."""
+    fp32 = fp32 or {}
     out = {}
     for p in parts:
         onnx = Path(onnx_dir) / f"{p}.onnx"
         if not onnx.exists():
             log(f"trt: no {onnx}, {p} stays in PyTorch")
             continue
-        plan = plan_path(cache, p)
+        ops = fp32_set(fp32.get(p))
+        plan = plan_path(cache, p, fp32_tag(ops))
         if not plan.exists():
-            build(onnx, plan, PROFILES.get(p), log=log, opt_level=opt_level)
+            build(onnx, plan, PROFILES.get(p), log=log, opt_level=opt_level, fp32_layers=ops)
         out[p] = plan
     return out
 
@@ -239,7 +321,7 @@ def install(pipeline, cfg, log=print):
     try:
         mdl = Path(cfg.get("trt_onnx") or Path(cfg["models"]) / "onnx")
         plans = build_all(mdl, cfg.get("trt_cache") or os.environ.get("TMPDIR", "/tmp") + "/nadirx_trt", cfg.get("trt_parts") or PARTS, log,
-                          int(cfg.get("trt_opt_level", 3)))
+                          int(cfg.get("trt_opt_level", 3)), cfg.get("trt_fp32"))
     except Exception as e:
         log(f"trt: off ({type(e).__name__}: {e})")
         return done

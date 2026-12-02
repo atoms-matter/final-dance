@@ -24,6 +24,9 @@ DEFAULTS = dict(
     # TensorRT (nadirx/trt.py): off until tests/check_trt.py passes on the board. Plans are built at start-up from <models>/onnx
     # (tools/export_onnx.py) into trt_cache. fp16 engines change values slightly, so they also need the accuracy A/B.
     trt=False, trt_parts=["dino", "desc", "minima_backbone", "minima_coarse"], trt_onnx=None, trt_cache=None, trt_opt_level=3,
+    # trt_fp32: {part: "norm" or list of ONNX op names} = build that part's engine fp16 but pin those layers (LayerNorm, Softmax, Erf, ...)
+    # to fp32 ("norm" = nadirx.trt.NORM_FP32). None = plain fp16. Needed for dino, whose plain fp16 engine failed the board fidelity check.
+    trt_fp32=None,
     # answer rules (decision 10; the user, 9 Nov)
     last_answer_z=6.0,                            # on the sweep's z (Q1 rank 1). 9 Nov, user's choice after the truth-masked sweep (looks=top): 6 over 7 = +0.014 d1raw, +0.022 HN120raw, +0.001 held out; 6 vs 3 false accepts in 620 masked frames
     looks="top", looks_m=160.0,                   # 9 Nov looks test (results/LOOKS_REPORT.md): held out 0.599 -> 0.625 (p 0.005), wrong 7 -> 4, masked false accepts unchanged
@@ -32,6 +35,9 @@ DEFAULTS = dict(
     answer_s=27.0, kill_after_s=10.0, startup_s=600.0,
     # fallback (decided 9 Nov): 86-version search after the main chain, no time gate; its spot is only the no_match guess until rescue passes
     fallback=True, rescue=False,
+    fallback_min_s=0.5,                           # the fallback starts only with this many seconds left (one 86-version pass at low altitude takes several s on the NX)
+    cfog_skip_z=None,                             # number: skip CFOG / structural when the token sweep's z is at least this (None = always run)
+    desc_off=False,                               # True: skip BoQ / MegaLoc in coarse (empty lists, z 0), as the final pipeline runs on the board; no bank needed
     # abstention layer (MVP_Orin abstain/, docs/handoff/abstention-integration.md): off until a model fitted on this pipeline's own logs
     # passes the section 9 rules. abstain_model: path of its ev.json (None = off: answers exactly as without it). rescue (above) lets it
     # answer frames the engine and the last-answer rule leave unanswered; without rescue it can only veto. abstain_log: a JSONL path that
@@ -47,6 +53,11 @@ DEFAULTS = dict(
                                                                                                          # matches windows past an early exit (job 801821)
     fine_cuda_graph=True,                         # CUDA graphs of MINIMA's CNN and coarse transformer (fixed 480 x 640 windows). bench/fine_bench.py
                                                   # (r15a, 9 Nov): same fit on all rows; A100 1.26-1.55x, MPS 5% no loss (launch cost matters more on Orin's CPU)
+    # speed_v2 (nadirx/speed_v2.py, docs/speed_v2/): new versions of each stage, NOT YET RUN ON A GPU. Defaults = the code above, unchanged.
+    # Exact versions: v2_corr planar, v2_rerank fused, v2_cfog lean / lean_rank / lean_num, v2_loftr * (fp32), v2_verify torch / fused, v2_fine exact, v2_search exact, v2_dino trim.
+    # Result-changing (need the real-data A/B): v2_corr planar_tf32 / half / half_bf16, v2_cfog ssd / ssd_zm / cascade* / lean_stride,
+    # v2_loftr under fp16 autocast.
+    v2_corr="bmm", v2_rerank="torch", v2_cfog="orig", v2_cfog_opts=None, v2_loftr="orig", v2_verify="cpu", v2_fine="orig", v2_search="orig", v2_dino="orig",
 )
 
 MODEL_FILES = dict(
