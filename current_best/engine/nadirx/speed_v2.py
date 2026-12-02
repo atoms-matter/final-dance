@@ -268,6 +268,12 @@ def install(pipe, cfg, log=print):
         pipe.speed_v2_kernels = st
         for m, s in st.items():
             log(f"speed_v2 kernels {m}: {s}" + ("" if s == "ok" else " -> that stage runs its torch fallback"))
+    if __import__("os").environ.get("FINE_PROFILE") and getattr(pipe, "fine", None) is not None:      # where the fine stage's time goes (nadirx/fine_profile.py)
+        try:
+            from nadirx import fine_profile
+            fine_profile.install(pipe.fine, log)
+        except Exception as e:
+            log(f"fine_profile: off ({type(e).__name__}: {e})")
     return done
 
 
