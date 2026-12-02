@@ -1,5 +1,5 @@
 {
- "_comment": "3 Dec shipping candidate (endterm_f3cap): main's default arm endterm_ours_no_abstention (with the matched-position veto) + the F3 + cap rescue: on a frame the fine stage declined, the best-voted place (vote >= 0.98) needs inliers >= 2x any place > 340 m away and >= 2 of {ratio rescue agrees, verify z >= 2.5, >= 3 agreeing matches or >= 20 inliers}; no rescue at or above 1500 m (metadata altitude); no v1.1 second rescue, no coarse consensus, no ivw4. Deferred positions (abstain_hook_defer) with the deadline check (defer_min_left_s 1.5). Evidence: rescue_fix/design (rounds 1-3), PARAM 2 Dec rs_f3cap. Not yet run end to end with the veto on.",
+ "_comment": "3 Dec shipping candidate (endterm_f3cap): main's default arm endterm_ours_no_abstention (with the matched-position veto) + the F3 + cap rescue: on a frame the fine stage declined, the best-voted place (vote >= 0.98) needs inliers >= 2x any place > 340 m away and >= 2 of {ratio rescue agrees, verify z >= 2.5, >= 3 agreeing matches or >= 20 inliers}; no rescue at or above 1500 m ABOVE THE DEM GROUND under the rescued place (corro_high_alt_ref agl; metadata altitude if no DEM / take-off elevation). ivw4 position averaging at or above 1000 m (the matcher switch's height). No v1.1 second rescue, no coarse consensus. Deferred positions WITHOUT the deadline check (defer_min_left_s 0, by request): deferred solves may run past the budget on unanswered frames. Not yet run end to end.",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -82,5 +82,10 @@
  "corro_hull_min": 0.06,
  "corro_high_alt_m": 1500,
  "corro_high_vz": 1000000000.0,
- "abstain_hook_defer": true
+ "abstain_hook_defer": true,
+ "defer_min_left_s": 0,
+ "switch_model": "configs/switch_v4.json",
+ "position_rule": "ivw4",
+ "position_min_alt": 1000,
+ "corro_high_alt_ref": "agl"
 }

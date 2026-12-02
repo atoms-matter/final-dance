@@ -184,9 +184,12 @@ def safe_checks(cfg, frec, p, allp, score):
     vmin = _c(cfg, "corro_vz_min")
     vz_ok = vmin is None or (vz is not None and vz >= float(vmin))
     ha = _c(cfg, "corro_high_alt_m")
-    alt_ok = ha is None or float(frec.get("alt") or 0.0) < float(ha) or (vz is not None and vz >= float(_c(cfg, "corro_high_vz")))
+    h_cap = float(frec.get("alt") or 0.0)     # metadata altitude above take-off (default)
+    if ha is not None and cfg.get("corro_high_alt_ref") == "agl" and frec.get("_agl_at") is not None:
+        h_cap = float(frec["_agl_at"](*p["pos"]))     # 3 Dec: height above the DEM ground under this place (pipeline.py sets _agl_at)
+    alt_ok = ha is None or h_cap < float(ha) or (vz is not None and vz >= float(_c(cfg, "corro_high_vz")))
     ok = reach and vz_ok and alt_ok and req_ok and (strong or n >= int(_c(cfg, "corro_need")))
-    return ok, dict(reach=reach, strong=strong, vz_ok=vz_ok, alt_ok=alt_ok, passed=ok, **fam)
+    return ok, dict(reach=reach, strong=strong, vz_ok=vz_ok, alt_ok=alt_ok, h_cap=round(h_cap, 1), passed=ok, **fam)
 
 
 def _strongest(frec, p):

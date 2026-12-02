@@ -371,6 +371,16 @@ class Pipeline:
                     self._fill_positions(out, final, rec, m, remaining)
                 frec = AR.build(m, f, c, out, sc, self.cfg, timed_out=t_fine_end is not None and t_fine_end < 1.5, image=img)
                 frec["height_agl_m"] = rec.get("height_agl_m")     # 2 Dec: the height the matcher switch (NADIR_ADAPTER_MAX_ALT) used; final_rules position_min_alt reads it
+                dem_ = self._dem_obj() if self.cfg.get("corro_high_alt_ref") == "agl" else None
+                if dem_ is not None and not m.get("_takeoff_missing") and m.get("alt_takeoff_pt_dem") not in (None, ""):
+                    # 3 Dec: the rescue's altitude cap (corro_high_alt_m) measured above the DEM ground under the rescued place:
+                    # metadata alt (above take-off) + take-off elevation - ground there. Without a DEM or take-off elevation the cap reads alt.
+                    h_take_, e_take_ = float(m["alt"]), float(m["alt_takeoff_pt_dem"])
+                    def agl_at(x_, y_):
+                        import numpy as np
+                        la_, lo_ =(float(np.asarray(v).ravel()[0]) for v in sc.to_ll(x_, y_))
+                        return dem_.height_above_ground(la_, lo_, h_take_, e_take_)
+                    frec["_agl_at"] = agl_at
                 if self.cfg.get("abstain_hook_lazy") or self.cfg.get("abstain_hook_defer"):
                     def fill_jack(cs):
                         for c_ in cs:
