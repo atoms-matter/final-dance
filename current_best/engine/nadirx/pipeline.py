@@ -281,7 +281,7 @@ class Pipeline:
         if os.environ.get("NADIR_ORACLE_OFF_M") is not None:     # hif_fine_v1 benchmark copy, ORACLE test only: one crop at the truth moved by OFF m (0 = the true crop)
             tx, ty = sc.to_map([m["lat_gtruth"]], [m["lon_gtruth"]]); off = float(os.environ["NADIR_ORACLE_OFF_M"]); th = 2 * math.pi * FR.u01(key, "oracle")
             c["q1"] = [(float(tx[0]) + off * math.sin(th), float(ty[0]) + off * math.cos(th))]; c["z_sweep"] = None     # no coarse answer: only the fine stage can answer
-        q1_ll = [sc.to_ll(x, y) for x, y in c["q1"]]
+        q1_ll = sc.to_ll_many(c["q1"])
         guess = q1_ll[0] if q1_ll else None
         tau = self.cfg.get("flat_tau")
         guard_ok = tau is None or c.get("info_frac", 1.0) >= float(self.cfg.get("flat_min_frac", 0.0))
@@ -397,7 +397,7 @@ class Pipeline:
                 rec["height_takeoff_m"] = self._alt_take * (rec["height_agl_m"] / float(m["alt"])) if m["alt"] else self._alt_take
             for arm, q in c["shadow"].items():
                 ts, h0, m0 = time.time(), self.fine.mstats["hits"], self.fine.mstats["misses"]
-                ll = [sc.to_ll(x, y) for x, y in q]
+                ll = sc.to_ll_many(q)
                 if q == c["q1"]:
                     d = dict(final) if final["why"] != "fallback_guess" else dict(coarse_dec)
                     same = True

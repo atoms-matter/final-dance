@@ -22,7 +22,7 @@ import torch.nn.functional as F
 import cuda_ops
 from coarse.common import HIT_M, PRIOR_M
 from coarse.photo import canvas_of, load_frame
-from coarse.rankers.dino_tokens import peaks
+from coarse.rankers.dino_tokens import peak_coordinates, peaks
 
 LADDER = (2.0, 4.0, 8.0, 16.0, 32.0)    # fine scales, m per pixel
 BINS, SIGMA = 9, 1.0
@@ -272,7 +272,7 @@ class Cfog:
             return [], -1e9
         ix, iy, v = peaks(ncc, allow, max(1, int(HIT_M / gsd)), N_OUT)
         z = float((v[0] - ncc[allow].mean()) / ncc[allow].std().clamp(min=1e-9))
-        return [(float(xx[b, a]), float(yy[b, a])) for a, b in zip(ix.tolist(), iy.tolist())], z
+        return peak_coordinates(xx, yy, ix, iy), z
 
     def locate(self, f, scene, folder, px, py, err_cfg=None, dyaw=0.0, dscale=1.0):
         """One photo, one check at a time to keep memory low. -> {"cfog_fine" | "cfog_coarse" | "struct": (spots best first, z)}.

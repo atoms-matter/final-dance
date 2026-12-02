@@ -41,9 +41,15 @@ class MapPan(Pan):
         self.b, self.crs, self.res = s.bounds, s.crs, abs(s.res[0])
 
     def to_ll(self, x, y):
+        return self.to_ll_many([(x, y)])[0]
+
+    def to_ll_many(self, points):
         from rasterio.warp import transform
-        lon, lat = transform(self.crs, "EPSG:4326", [float(x)], [float(y)])
-        return float(lat[0]), float(lon[0])
+        if not points:
+            return []
+        xs, ys = zip(*points)
+        lon, lat = transform(self.crs, "EPSG:4326", list(map(float, xs)), list(map(float, ys)))
+        return list(zip(lat, lon))
 
 
 def load_crop(d, px, py, radius, dev, threads=4):
@@ -565,7 +571,7 @@ def _search_stoppable(loc, f, scene, st, px, py, err_cfg, level, remaining, marg
             return [], -1e9
         ix, iy, z = r
         k = self.cfg["n_out"]
-        return [(float(xx[b, a]), float(yy[b, a])) for a, b in zip(ix[:k].tolist(), iy[:k].tolist())], z
+        return PL.peak_coordinates(xx, yy, ix[:k], iy[:k]), z
 
     P, mk = embed([(*canvas(), False)])[0]
     reported = score(P, mk)
