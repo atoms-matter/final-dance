@@ -59,16 +59,17 @@ def load_crop(d, px, py, radius, dev, threads=4):
     if r1 < r0 or c1 < c0:
         return None
     h, w = min((r1 + 1) * k, m["H"]) - r0 * k, min((c1 + 1) * k, m["W"]) - c0 * k
-    M = torch.empty((m["C"], h, w), dtype=torch.float16, device=dev)
+    C = min(int(m["C"]), int(PL.DEFAULTS["dims"]))     # a store built with more PCA channels (128) than the photo side now uses (64): its first
+    M = torch.empty((C, h, w), dtype=torch.float16, device=dev)     # C channels are that projection (PCA directions are ordered by spread)
     V = torch.empty((h, w), dtype=torch.float32, device=dev)
     ij = [(i, j) for i in range(r0, r1 + 1) for j in range(c0, c1 + 1)]
     read = lambda t: (t, np.load(d / f"m_{t[0]}_{t[1]}.npy"), np.load(d / f"v_{t[0]}_{t[1]}.npy"))
     with ThreadPoolExecutor(threads) as ex:
         for (i, j), a, v in ex.map(read, ij):
             y, x = (i - r0) * k, (j - c0) * k
-            M[:, y:y + a.shape[1], x:x + a.shape[2]] = torch.from_numpy(a).to(dev).float().div_(PL.INT8_SCALE).half()
+            M[:, y:y + a.shape[1], x:x + a.shape[2]] = torch.from_numpy(a[:C]).to(dev).float().div_(PL.INT8_SCALE).half()
             V[y:y + v.shape[0], x:x + v.shape[1]] = torch.from_numpy(v).to(dev)
-    return PL.Store(M, V[None], m["x0"] + c0 * k * s, m["y0"] - r0 * k * s, s, torch.tensor(m["mean"]), torch.tensor(m["std"]))
+    return PL.Store(M, V[None], m["x0"] + c0 * k * s, m["y0"] - r0 * k * s, s, torch.tensor(m["mean"][:C]), torch.tensor(m["std"][:C]))
 
 
 class Desc(DS.Descriptors):
@@ -346,6 +347,9 @@ class Coarse:
             pp = sorted(self.store.glob("L*/pca.pt"))
             assert pp, f"no stock token store (pca.pt) under {self.store}"
             pcas[self.facet] = PL.Store.load_pca(pp[0].parent, dev)
+            mu_, V_ = pcas[self.facet][0], pcas[self.facet][1]
+            if V_ is not None and V_.shape[1] > PL.DEFAULTS["dims"]:     # a 128-channel stock store with the 64-number PCA: keep its first dims (as load_crop)
+                pcas[self.facet] = (mu_, V_[:, :PL.DEFAULTS["dims"]].contiguous()) + tuple(pcas[self.facet][2:])
         speed = dict(corr_batch=int(cfg.get("corr_batch", PL.DEFAULTS["corr_batch"])), drop_blank=cfg.get("drop_blank"),
                      fft_cache=bool(cfg.get("fft_cache", PL.DEFAULTS["fft_cache"])))     # audit 19 Nov (as FoggyMIND fb1b50a): memory only (8 GB laptop GPU); default unchanged
         self.loc_sweep = PL.Locator(self.ext, pcas, self.facet, dev, {**SWEEP, **speed, "polarity_from": cfg.get("sweep_polarity", "all")})
