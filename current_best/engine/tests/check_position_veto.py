@@ -61,7 +61,7 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02):
     def result(best, _rec, _shape, dbg, final=False):
         return dict(status="matched", confidence=best["inl"], stage=best["stage"], debug=dbg)
 
-    engine.crop = None
+    engine._crop_geometry = lambda tile, *_: (tile,)
     engine.pool = SimpleNamespace(submit=submit)
     engine.mm = SimpleNamespace(match_candidate=match)
     engine.result = result

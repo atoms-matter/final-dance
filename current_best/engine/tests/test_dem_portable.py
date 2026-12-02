@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -160,7 +161,11 @@ class DemTests(unittest.TestCase):
         self.assertTrue(71.45 < b[0] < 71.5 < b[2] < 71.55 and 27.45 < b[1] < 27.5 < b[3] < 27.55, b)
         out = self.d / "pre"
         out.mkdir()
-        self.assertIsNone(PP.dem_stage(self.d / "map.tif", out, dict(dem_src=str(self.d / "none")), lambda m: None))
+        logs = []
+        self.assertIsNone(PP.dem_stage(self.d / "map.tif", out, dict(dem_src=str(self.d / "none")), logs.append))
+        self.assertTrue(any("ERROR" in line and "DEM OFF" in line for line in logs))
+        with self.assertRaisesRegex(FileNotFoundError, "DEM source tiles missing"):
+            PP.dem_stage(self.d / "map.tif", out, {"require_dem": True}, lambda m: None)
         src = self.d / "tiles"
         src.mkdir()
         write_tile(src / "a.tif", 27, 71)
@@ -169,6 +174,66 @@ class DemTests(unittest.TestCase):
         self.assertTrue((out / "dem" / "dem.tif.done").exists())
         self.assertAlmostEqual(GroundHeight(out / "dem").ground(27.5, 71.5), plane(27.5, 71.5), delta=0.05)
         self.assertEqual(json.load(open(out / "dem" / "dem.json"))["sha256"], DM.sha256(out / "dem" / "dem.tif"))
+        write_tile(src / "a.tif", 27, 71, hole=(slice(None), slice(None)))
+        invalid = self.d / "invalid"
+        with self.assertRaisesRegex(ValueError, "no usable coverage"):
+            PP.dem_stage(self.d / "map.tif", invalid, {"dem_src": str(src), "require_dem": True}, lambda m: None)
+        self.assertFalse((invalid / "dem" / "dem.tif.done").exists())
+        self.assertIsNone(PP.dem_stage(self.d / "map.tif", invalid, {"dem_src": str(src)}, logs.append))
+        self.assertIn("DEM OFF", logs[-1])
+        write_tile(src / "a.tif", 10, 10)
+        self.assertIsNone(PP.dem_stage(self.d / "map.tif", invalid, {"dem_src": str(src)}, logs.append))
+        self.assertIn("overlaps the map", logs[-1])
+
+    def test_candidate_loads_preprocessed_dem(self):
+        from nadirx import coarse, config, fine, pipeline, preprocess
+        from nadir import ir_engine
+        import match_minima
+
+        cfg = config.load(ENG / "tools/param/arms/endterm_ours_no_abstention.json")
+        pre = self.d / "pre"
+        ref = pre / "fine" / "reference_map" / "contest" / "ref.tif"
+        ref.parent.mkdir(parents=True)
+        write_utm_map(ref, 27.5, 71.5)
+        cfg.update(preprocess=str(pre), map=str(ref), stock_matcher=True)
+        logs = []
+        with patch.dict(os.environ), patch.object(config, "swap_base", return_value=None), \
+             patch.object(coarse, "Coarse"), patch.object(ir_engine.thermal, "ThermalMap"), \
+             patch.object(match_minima, "load_matcher"), patch.object(match_minima, "autocast_fp16"), \
+             patch.object(match_minima, "minima_pairs"), patch.object(fine.FS, "install", return_value=[]), \
+             patch.object(fine.tempfile, "mkdtemp", return_value=str(self.d / "scratch")):
+            with self.assertRaisesRegex(FileNotFoundError, "DEM missing"):
+                pipeline.Pipeline({**cfg, "require_dem": True}, dev="cpu", log=logs.append)
+
+            def assert_dem_off():
+                pipe = pipeline.Pipeline(dict(cfg), dev="cpu", log=logs.append)
+                try:
+                    self.assertIsNone(pipe.fine.dem)
+                    self.assertTrue(any("ERROR" in line and "DEM OFF" in line for line in logs))
+                finally:
+                    pipe.fine.pool.shutdown()
+                    logs.clear()
+
+            assert_dem_off()
+
+            tiles = self.d / "models" / "dem"
+            tiles.mkdir(parents=True)
+            write_tile(tiles / "source.tif", 27, 71, hole=(slice(None), slice(None)))
+            self.assertIsNone(preprocess.dem_stage(ref, pre, {"dem_src": str(tiles)}, logs.append))
+            logs.clear()
+            assert_dem_off()
+            write_tile(tiles / "source.tif", 27, 71)
+            rep = preprocess.dem_stage(ref, pre, {"require_dem": True, "dem_src": str(tiles)}, logs.append)
+            self.assertEqual(rep["coverage_map"], 1.0)
+            pipe = pipeline.Pipeline(cfg, dev="cpu", log=logs.append)
+            try:
+                self.assertEqual(pipe.dem_dir, str(pre / "dem"))
+                self.assertEqual(len(pipe.fine.dem.tiles), 1)
+                self.assertAlmostEqual(pipe.fine.dem.ground(27.5, 71.5), plane(27.5, 71.5), delta=0.05)
+                self.assertTrue(any("dem_height on: 1 DEM tile(s)" in line for line in logs))
+                self.assertFalse(any("DEM OFF" in line for line in logs))
+            finally:
+                pipe.fine.pool.shutdown()
 
 
 if __name__ == "__main__":

@@ -98,6 +98,9 @@ class QueryCacheMinima:
     def _image(self, a):
         return self.torch.from_numpy(np.ascontiguousarray(a))[None, None].to(self.dev).float() / 255.0
 
+    def reset_query(self):
+        self._qkey = self._qobj = self._qfeat = None
+
     def _query(self, qc):
         """(coarse, fine) CNN features of the query canvas, recomputed only when the canvas changes."""
         if self._qobj is not qc and (self._qkey is None or self._qkey.shape != qc.shape or not np.array_equal(self._qkey, qc)):
