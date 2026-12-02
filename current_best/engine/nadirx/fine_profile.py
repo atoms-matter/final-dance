@@ -8,6 +8,11 @@ install(chain, log) wraps, with a CUDA sync before and after each call so the GP
   coarse_mt  model.coarse_matching      dual softmax + mutual nearest neighbours
   fit        match_minima.me.fit        RANSAC homography on the CPU
   pairs      match_minima.minima_pairs  the matcher call as match_candidate makes it
+  views      me.views                   cutting / resizing the map windows (timed per window, inside the generator)
+  homog      ir_engine.homography_ok    the homography sanity check per window
+  gate       Engine.gate_ok             the candidate gate per window
+  result     Engine.result              building the answer dict of a candidate (positions)
+  verify     ir_engine.verify_z         photometric verify of a placement (CPU)
 The syncs slow the GPU path a little, so the totals are an upper bound; the shares are what matter. A summary line "FINE_PROFILE" is written to
 the log every `every` windows and at exit: calls, total s, mean ms per call, share of match + fit.
 """
@@ -42,7 +47,7 @@ def _wrap(obj, name, key, sync):
 def summary():
     base = (T.get("match", [0, 0.0])[1] + T.get("fit", [0, 0.0])[1]) or 1e-9
     parts = []
-    for k in ("match", "backbone", "query", "coarse_tr", "coarse_mt", "fit", "pairs"):
+    for k in ("match", "backbone", "query", "coarse_tr", "coarse_mt", "fit", "pairs", "views", "homog", "gate", "result", "verify"):
         if k in T:
             n, s = T[k]
             parts.append(f"{k} n={n} {s:.1f}s {1000 * s / max(n, 1):.0f}ms {100 * s / base:.0f}%")
@@ -90,6 +95,37 @@ def install(chain, log=print, every=40):
             done.append("fit")
         if _wrap(mm, "minima_pairs", "pairs", sync):
             done.append("pairs")
+    IE = sys.modules.get("nadir.ir_engine")
+    if IE is not None:
+        for k, n in (("homog", "homography_ok"), ("verify", "verify_z")):
+            if _wrap(IE, n, k, lambda: None):
+                done.append(k)
+        eng = type(chain)
+        for k, n in (("gate", "gate_ok"), ("result", "result")):
+            if _wrap(eng, n, k, lambda: None):
+                done.append(k)
+    if mm is not None and getattr(mm, "me", None) is not None and not getattr(mm.me.views, "_fine_profile", False):
+        orig_views = mm.me.views
+
+        def views(*a, **k):
+            it = iter(orig_views(*a, **k))
+            while True:
+                t = time.perf_counter()
+                try:
+                    v = next(it)
+                except StopIteration:
+                    c = T.setdefault("views", [0, 0.0]); c[1] += time.perf_counter() - t
+                    return
+                c = T.setdefault("views", [0, 0.0]); c[0] += 1; c[1] += time.perf_counter() - t
+                yield v
+        views._fine_profile = True
+        mm.me.views = views
+        done.append("views")
     atexit.register(lambda: print(summary(), file=sys.stderr, flush=True))
+    try:
+        from coarse.rankers import dino_tokens as PL
+        log(f"fine_profile: PCA dims {PL.DEFAULTS['dims']}")      # the run's own record of the token size
+    except Exception:
+        pass
     log("fine_profile: " + ", ".join(done))
     return done
