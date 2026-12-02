@@ -24,6 +24,12 @@ TORCH_TRACE="2,5" (frame numbers, from 1): those frames also run under torch.pro
 to TRACE_DIR (default /out) as trace_frame<k>.json: open in https://ui.perfetto.dev or chrome://tracing. Needs CUPTI in the image; if the
 profiler cannot start, the frame runs without it and a line says why.
 NVTX ranges named after the parts are pushed around every wrapped call, so an `nsys profile -t cuda,nvtx` run shows the stages on its timeline.
+
+PROFILE_FRAMES="1-20" (window mode, for a full scored run): only those frames are profiled. Outside the window every wrapper passes straight
+through (no sync, no timing, no NVTX), so the other frames run at full speed and their scores stay clean. In window mode the fine parts are
+timed here (fine.backbone / fine.coarse_tr / fine.coarse_mt / fine.fit, NVTX-labelled) instead of by fine_profile (whose syncs would hit
+every frame), and cudaProfilerStart / Stop are called at the window's edges, so `nsys profile --capture-range=cudaProfilerApi
+--capture-range-end=stop` records only the window (tools/orin/profile_run.sh with NSYS_RANGE=1).
 """
 import atexit
 import collections
@@ -34,7 +40,7 @@ import time
 
 T = collections.defaultdict(lambda: [0, 0.0])
 FRAMES = []
-_state = dict(frame=0, log=print)
+_state = dict(frame=0, log=print, active=True)
 
 
 def _sync_fn():
@@ -65,6 +71,8 @@ def _wrap(owner, name, key, sync, instance=False):
     push, pop = _nvtx()
 
     def w(*a, **k):
+        if not _state["active"]:
+            return f(*a, **k)
         sync()
         push(key)
         t = time.perf_counter()
@@ -165,14 +173,34 @@ def install(pipe, log=print):
                 with_sections._pipe_profile = True
                 cf.locate = with_sections
                 done.append("cfog")
-    # fine stage: per-window parts
+    # fine stage: per-window parts (window mode: here, gated; otherwise fine_profile, every frame)
+    win = _window()
     if getattr(pipe, "fine", None) is not None:
-        try:
-            from nadirx import fine_profile as FP
-            FP.install(pipe.fine, log)
-            done.append("fine")
-        except Exception as e:
-            log(f"pipe_profile: fine part off ({type(e).__name__}: {e})")
+        if win is not None:
+            ch = pipe.fine
+            m = getattr(ch, "match", None)
+            if m is not None and hasattr(m, "_cnn"):
+                if _wrap(m, "_cnn", "fine.backbone", sync):
+                    done.append("fine.backbone")
+                model = getattr(m, "model", None)
+                if model is not None:
+                    if _wrap(model.loftr_coarse, "forward", "fine.coarse_tr", sync):
+                        done.append("fine.coarse_tr")
+                    if _wrap(model.coarse_matching, "forward", "fine.coarse_mt", sync):
+                        done.append("fine.coarse_mt")
+                if _wrap(type(m), "__call__", "fine.window", sync):
+                    done.append("fine.window")
+            mm = sys.modules.get("match_minima") or getattr(ch, "mm", None)
+            me = getattr(mm, "me", None) if mm is not None else None
+            if me is not None and _wrap(me, "fit", "fine.fit", lambda: None):
+                done.append("fine.fit")
+        else:
+            try:
+                from nadirx import fine_profile as FP
+                FP.install(pipe.fine, log)
+                done.append("fine")
+            except Exception as e:
+                log(f"pipe_profile: fine part off ({type(e).__name__}: {e})")
     # the whole frame, per-frame rows and the optional torch.profiler traces
     cls = type(pipe)
     if hasattr(cls, "run") and not getattr(cls.run, "_pipe_profile", False):
@@ -183,6 +211,14 @@ def install(pipe, log=print):
         def run(self, *a, **k):
             _state["frame"] += 1
             i = _state["frame"]
+            if win is not None:
+                _state["active"] = i in win
+                if i == min(win):
+                    log(f"pipe_profile: window starts at frame {i}" + (" (cudaProfilerStart)" if _cuda_profiler(True) else ""))
+                if not _state["active"]:
+                    if i == max(win) + 1:
+                        log(f"pipe_profile: window ended before frame {i}" + (" (cudaProfilerStop)" if _cuda_profiler(False) else ""))
+                    return orig(self, *a, **k)
             before = _snapshot()
             try:
                 from nadirx import fine_profile as FP
@@ -229,3 +265,28 @@ def install(pipe, log=print):
     atexit.register(_write)
     log("pipe_profile: " + ", ".join(done))
     return done
+
+
+def _window():
+    """PROFILE_FRAMES "a-b" or "a,b,c" -> set of frame numbers (from 1), or None (profile every frame)."""
+    v = os.environ.get("PROFILE_FRAMES", "").replace(" ", "")
+    if not v:
+        return None
+    out = set()
+    for part in v.split(","):
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.update(range(int(a), int(b) + 1))
+        elif part.isdigit():
+            out.add(int(part))
+    return out
+
+
+def _cuda_profiler(on):
+    try:
+        import torch
+        rt = torch.cuda.cudart()
+        (rt.cudaProfilerStart if on else rt.cudaProfilerStop)()
+        return True
+    except Exception:
+        return False
