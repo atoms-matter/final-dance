@@ -143,15 +143,16 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             abstain_hook setting, the abstention layer's signals (abstain.cand_feats): elongation, worst-case residual, MAGSAC support, the
             jackknife spread of the position (m) and every window with 8+ inliers as [index, inliers, lat, lon]. Every extra position
             goes through best-ship's own result(), so all are UAV positions. Never changes an answer; a failure is logged, not raised."""
+            import time as _time
+            _th0 = _time.perf_counter()     # 2 Dec timing: from here, so t_hook includes best-ship's shadow position (log_shadow) as well
             d = super().shadow(res, tile, shape, rec, qshape)
             # best-ship builds the candidate as dict(..., **_match_feats, **shadow): both return "spread", which would raise TypeError.
             # _match_feats' spread (hull area / query area) is the one the layer uses; shadow keeps its own as "hull"-only.
             d.pop("spread", None)
             if not self.cfg.get("abstain_hook") or "lat" not in d:
+                self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - _th0)
                 return d
             from abstain import cand_feats as CFT
-            import time as _time
-            _th0 = _time.perf_counter()
             try:
                 def pos(H, inl):
                     o = self.result(dict(inl=inl, res=dict(res, H=np.asarray(H, np.float64).tolist()), tile=tile, shape=shape, rank=0, stage="shadow",
