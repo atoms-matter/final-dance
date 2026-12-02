@@ -165,13 +165,14 @@ def fine_copy(src, dst, gsd=0.5, block_rows=512, limits=None):
         prof = dict(driver="GTiff", count=1, dtype="uint8", width=W, height=H, crs=s.crs, transform=Affine(gsd, 0, s.bounds.left, 0, -gsd, s.bounds.top),
                     nodata=0, tiled=True, blockxsize=256, blockysize=256, compress="deflate", predictor=2,
                     BIGTIFF="IF_SAFER")      # over 4 GB (a 100 km map) needs BigTIFF; small maps stay classic TIFF, byte-identical
-        bi = band_indexes(s)
+        bi = [1] if s.count == 1 else band_indexes(s)     # audit-dec01: one band read on a single-band map (band_indexes repeats band 1 three times; the result is the same)
         with rasterio.open(dst, "w", **prof) as d:
+            block_rows = max(1, min(block_rows, (8 << 20) // (len(bi) * W)))     # audit-dec01: bound the float working array on the largest maps
             for r0 in range(0, H, block_rows):
                 n = min(block_rows, H - r0)
-                a = s.read(bi, window=Window(0, r0 * k, W * k, n * k), out_shape=(3, n, W), resampling=Resampling.average).astype(np.float32)
+                a = s.read(bi, window=Window(0, r0 * k, W * k, n * k), out_shape=(len(bi), n, W), resampling=Resampling.average).astype(np.float32)
                 valid = a.min(0) > 0
-                u = np.clip((a[0] - lo) / (hi - lo) * 254 + 1, 1, 255).astype(np.uint8) * valid
+                u = np.clip((a[0] - lo) / max(hi - lo, 1e-6) * 254 + 1, 1, 255).astype(np.uint8) * valid
                 d.write(u, 1, window=Window(0, r0, W, n))
     Path(str(dst) + ".json").write_text(json.dumps(dict(src=str(src), src_rel=os.path.relpath(Path(src).resolve(), Path(dst).resolve().parent), gsd=gsd,
                                                         lo=lo, hi=hi, width=W, height=H)))     # src_rel: found again when the folders move together
@@ -201,13 +202,22 @@ def dem_stage(src, out, cfg, log):
     from nadirx import dem as DM
     dsrc = cfg.get("dem_src")
     dst = out / "dem"
-    if not dsrc or not Path(dsrc).is_dir() or not any(Path(dsrc).glob("*.tif")):
-        log(f"dem: no DEM tiles at {dsrc!r}: skipped (DEM features will be off)")
-        return None
-    if _done(dst / DM.OUT_NAME):
-        return json.load(open(dst / "dem.json"))
     t = time.time()
-    rep = DM.build(dsrc, DM.map_bounds_ll(src, 0.0), dst, float(cfg.get("dem_margin_m", DM.MARGIN_M)), log)
+    done = _done(dst / DM.OUT_NAME)
+    try:
+        if not dsrc or not Path(dsrc).is_dir() or not any(Path(dsrc).glob("*.tif")):
+            raise FileNotFoundError(f"DEM source tiles missing at {dsrc!r}")
+        rep = (json.loads((dst / "dem.json").read_text()) if done else
+               DM.build(dsrc, DM.map_bounds_ll(src, 0.0), dst, float(cfg.get("dem_margin_m", DM.MARGIN_M)), log))
+        if not rep["coverage_map"]:
+            raise DM.DemCoverageError(f"DEM has no usable coverage over the map: {dst}")
+    except (FileNotFoundError, DM.DemCoverageError) as exc:
+        if cfg.get("require_dem"):
+            raise
+        log(f"ERROR {exc}: DEM OFF, continuing preprocessing")
+        return None
+    if done:
+        return rep
     g = Path(dsrc) / "geoid" / DM.GEOID_NAME
     if g.exists():      # only read with cfg takeoff_datum "ellipsoid"
         import shutil
@@ -424,6 +434,8 @@ if __name__ == "__main__":
     c = C.load(a.config)
     pc = dict(c.get("preprocess_cfg", {}))
     pc.setdefault("dem_src", str(Path(c["models"]) / "dem"))      # declared DEM tiles ship inside models/ (tools/dem_fetch.py)
+    if c.get("require_dem"):
+        pc["require_dem"] = True
     if a.tokens_variants:
         pc["tokens_variants"] = a.tokens_variants.split(",")
     pc["bank"] = (not c.get("no_desc", False)) if a.bank == "auto" else a.bank == "on"

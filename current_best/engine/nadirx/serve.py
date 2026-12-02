@@ -21,6 +21,10 @@ def log(m):
 
 
 def _worker(conn, cfg):
+    # 1 Dec: the worker's stdout goes to stderr. Loaders print to stdout (match_minima.py: MATCHER_CKPT, SWAP_LOADED), and the serve test saw
+    # MATCHER_CKPT as the first stdout line instead of READY. Only the supervisor writes the protocol (READY / RESULT) to the real stdout.
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
     try:
         import torch
         import importlib

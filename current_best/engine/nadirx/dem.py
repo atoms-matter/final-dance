@@ -29,6 +29,10 @@ ATTRIBUTION = ("Copernicus DEM GLO-30 / GLO-90: produced using Copernicus WorldD
 OUT_NAME = "dem.tif"
 
 
+class DemCoverageError(ValueError):
+    """The submitted DEM has no usable coverage of the map."""
+
+
 def tile_name(lat, lon, product="glo30"):
     """SW corner (integer degrees) -> the AWS tile id, e.g. Copernicus_DSM_COG_10_N27_00_E071_00_DEM."""
     res = PRODUCTS[product][1]
@@ -139,7 +143,7 @@ def build(src_dir, b_map, dst_dir, margin_m=MARGIN_M, log=print):
     try:
         keep = [d for d in ds if not (d.bounds.right <= b[0] or d.bounds.left >= b[2] or d.bounds.top <= b[1] or d.bounds.bottom >= b[3])]
         if not keep:
-            raise ValueError(f"no DEM tile in {src_dir} overlaps the map {tuple(round(x, 4) for x in b_map)}")
+            raise DemCoverageError(f"no DEM tile in {src_dir} overlaps the map {tuple(round(x, 4) for x in b_map)}")
         for d in keep:
             assert d.crs is not None and d.crs.to_epsg() == 4326, f"{d.name}: DEM tiles must be EPSG:4326 (GLO-30 is), not {d.crs}"
         res = min(abs(d.res[0]) for d in keep), min(abs(d.res[1]) for d in keep)

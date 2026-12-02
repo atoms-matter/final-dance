@@ -59,6 +59,24 @@ class Pipeline:
             else:
                 assert h == C.S250_SHA256, f"{mdl['s250']}: sha256 {h[:16]} is not s250 (ea5c4b0541d8d364); several files on PARAM share its name"
         pre = Path(cfg["preprocess"])
+        fo = dict(cfg.get("fine_over") or {})
+        dem_path = None
+        dem_report = {}
+        dem_error = None
+        if cfg.get("require_dem") or fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl"):
+            from nadirx import dem as DM
+            dem_agl = cfg.get("dem_agl")
+            dem_path = DM.resolve(fo.get("dem_dir") or (dem_agl if isinstance(dem_agl, str) and dem_agl != "auto" else None), pre)
+            if dem_path is None:
+                dem_error = FileNotFoundError(f"DEM missing: expected {pre / 'dem'} or a configured DEM path")
+            else:
+                info = dem_path / "dem.json" if dem_path.is_dir() else dem_path.parent / "dem.json"
+                dem_report = json.loads(info.read_text()) if info.exists() else {}
+                if dem_report.get("coverage_map") == 0:
+                    dem_error = DM.DemCoverageError(f"DEM has no usable coverage over the map: {dem_path}")
+                    dem_path = None
+            if dem_error and cfg.get("require_dem"):
+                raise dem_error
         man = json.load(open(pre / "manifest.json")) if (pre / "manifest.json").exists() else {}
         self.map = cfg.get("map") or man.get("source")
         if not cfg.get("map") and self.map and not Path(self.map).exists() and man.get("source_rel"):
@@ -81,13 +99,11 @@ class Pipeline:
             hook["abstain_hook_defer"] = True    # 2 Dec: positions solved after the answer, only where the rules read them (_fill_positions)
         if hook and cfg.get("abstain_hook_lazy") and self.ev is None and self.alog is None:
             hook["abstain_hook_lazy"] = True     # 2 Dec: no window positions; the jackknife only for ivw4's members, after the answer (final_rules _fill_jack)
-        fo = dict(cfg.get("fine_over") or {})
         self.dem_dir = None
         if fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl"):     # nadirx/dem.py: a machine-specific dem_dir that is not here falls back to <preprocess>/dem
-            from nadirx import dem as DM
-            d = DM.resolve(fo.get("dem_dir") or (cfg["dem_agl"] if isinstance(cfg.get("dem_agl"), str) and cfg["dem_agl"] != "auto" else None), pre)
+            d = dem_path
             if d is None:
-                log(f"WARNING DEM features requested but no DEM (fine_over dem_dir {fo.get('dem_dir')!r}, {pre / 'dem'}): DEM OFF, heights stay above take-off")
+                log(f"ERROR {dem_error}: DEM OFF, heights stay above take-off")
                 fo.update(dem_height=False, image_tilt_dem=False)
                 cfg["dem_agl"] = None
             else:
@@ -96,10 +112,9 @@ class Pipeline:
                     fo["dem_dir"] = str(d)
                 if cfg.get("dem_agl"):
                     cfg["dem_agl"] = str(d)
-                info = d / "dem.json" if d.is_dir() else d.parent / "dem.json"
-                rep = json.load(open(info)) if info.exists() else {}
+                rep = dem_report
                 log(f"DEM {d} (map coverage {rep.get('coverage_map', '?')}, {rep.get('min_m', '?')} .. {rep.get('max_m', '?')} m)")
-        self._geoid, self._dems, self._dem_rng = None, {}, {}
+        self._geoid, self._dems = None, {}
         self.takeoff_datum = cfg.get("takeoff_datum", "orthometric")
         if self.takeoff_datum not in (None, "orthometric", "ellipsoid", "auto"):
             raise ValueError(f"takeoff_datum: orthometric | ellipsoid | auto, not {self.takeoff_datum!r}")
@@ -116,7 +131,7 @@ class Pipeline:
         self.takeoff_datum = self.takeoff_datum or "orthometric"
         self.fine = FN.make(str(pre / "fine"), mdl["s250"], mdl["minima_repo"], over={**fo, **hook},
                             speed={k: v for k, v in cfg.items() if k.startswith("fine_") and k != "fine_over"}, log=log)
-        self.scratch = os.environ.get("TMPDIR", "/tmp") + "/nadirx_frames"
+        self.scratch = self.fine.tmp
         from nadirx import speed_v2      # speed_v2 stage versions from the v2_* settings (nadirx/speed_v2.py); the defaults switch nothing on
         self.speed_v2 = speed_v2.install(self, cfg, log)
 
@@ -209,16 +224,16 @@ class Pipeline:
         return self._dems[path]
 
     def _dem_range(self, lat, lon):
-        """min/max DEM height within 10 km of (lat, lon), sampled 21 x 21, cached per ~2 km cell; None if the DEM is absent or the area is
-        mostly no-data. Used only by takeoff_datum "auto": the range a plausible take-off elevation must lie in."""
-        if self._dem_obj() is None:
+        """Sample the map around the current prior for the optional datum check."""
+        dem = self._dem_obj()
+        if dem is None:
             return None
-        k = (round(lat / 0.02), round(lon / 0.02))
-        if k not in self._dem_rng:
-            hs = [g for g in (self._dem_obj().ground(lat + dn / 111320.0, lon + de / (111320.0 * max(0.05, math.cos(math.radians(lat)))))
-                              for dn in (-10000, -5000, -2000, 0, 2000, 5000, 10000) for de in (-10000, -5000, -2000, 0, 2000, 5000, 10000)) if g is not None]
-            self._dem_rng[k] = (min(hs), max(hs)) if len(hs) >= 20 else None
-        return self._dem_rng[k]
+        offsets = (-10000, -5000, -2000, 0, 2000, 5000, 10000)
+        lon_scale = 111320.0 * max(0.05, math.cos(math.radians(lat)))
+        heights = [dem.ground(lat + dn / 111320.0, lon + de / lon_scale)
+                   for dn in offsets for de in offsets]
+        valid = [h for h in heights if h is not None]
+        return (min(valid), max(valid)) if len(valid) >= 20 else None
 
     def run(self, row, remaining, send, err=None, key=None, prior_xy=None, image=None, mask=None, truth_xy=None, negative=False):
         """row: metadata dict (strings or floats). err: test-only metadata errors. prior_xy: test-only search centre in map coordinates
@@ -258,6 +273,8 @@ class Pipeline:
             px, py = float(x[0]), float(y[0])
         else:
             px, py = prior_xy
+            prior_lat, prior_lon = sc.to_ll(px, py)
+            m = dict(m, lat_sc=prior_lat, lon_sc=prior_lon)
         self._alt_take = None
         if self.cfg.get("mag_declination"):     # audit 19 Nov (default off): the CSV yaw is magnetic (dev2 heading bias +1.5-1.9 deg = WMM declination there); true heading = yaw + declination
             if not hasattr(self, "_wmm"):
