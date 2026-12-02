@@ -145,11 +145,25 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             goes through best-ship's own result(), so all are UAV positions. Never changes an answer; a failure is logged, not raised."""
             import time as _time
             _th0 = _time.perf_counter()     # 2 Dec timing: from here, so t_hook includes best-ship's shadow position (log_shadow) as well
-            d = super().shadow(res, tile, shape, rec, qshape)
+            defer = bool(self.cfg.get("abstain_hook") and self.cfg.get("abstain_hook_defer"))
+            if defer:
+                # 2 Dec deferred positions: best-ship's shadow() runs the full position solve (result(): tilt fit, DEM, PnP) for EVERY
+                # candidate, ~4 s a frame on a 3050. Keep what it needs and solve later (position_of), only for the candidates the rules
+                # read (pipeline.py _fill_positions). The inlier hull is cheap and the rescue reads it, so it is computed now.
+                if res.get("H") is None:
+                    return {}
+                d = dict(_sid=len(self._sctx))
+                self._sctx.append((res, tile, shape, rec, qshape))
+                q = np.asarray(res.get("inlier_pts", []), float)
+                if len(q) >= 3:
+                    import cv2 as _cv2
+                    d["hull"] = round(float(_cv2.contourArea(_cv2.convexHull(q[:, :2].astype(np.float32))) / (qshape[0] * qshape[1])), 4)
+            else:
+                d = super().shadow(res, tile, shape, rec, qshape)
             # best-ship builds the candidate as dict(..., **_match_feats, **shadow): both return "spread", which would raise TypeError.
             # _match_feats' spread (hull area / query area) is the one the layer uses; shadow keeps its own as "hull"-only.
             d.pop("spread", None)
-            if not self.cfg.get("abstain_hook") or "lat" not in d:
+            if not self.cfg.get("abstain_hook") or ("lat" not in d and "_sid" not in d):
                 self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - _th0)
                 return d
             from abstain import cand_feats as CFT
@@ -162,8 +176,8 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
                 d.update(elong=CFT.elongation(pts), res_p90=CFT.res_p90(res["H"], pts))
                 if res.get("mk") is not None:
                     d["magsac"] = CFT.magsac_support(res["H"], *res["mk"])
-                if self.cfg.get("abstain_hook_lazy"):     # 2 Dec lazy hook: keep what the jackknife needs; jack_at() computes it later, only for ivw4's members
-                    self._jctx[(round(float(d["lat"]), 7), round(float(d["lon"]), 7))] = (res, tile, shape, rec, qshape, pts)
+                if self.cfg.get("abstain_hook_lazy") or defer:     # 2 Dec lazy hook: keep what the jackknife needs; jack_at() computes it later, only for ivw4's members
+                    self._jctx[d["_sid"] if defer else (round(float(d["lat"]), 7), round(float(d["lon"]), 7))] = (res, tile, shape, rec, qshape, pts)
                 elif not self.cfg.get("abstain_hook_lite"):     # 2 Dec lite hook: the rescue (corro_safe) reads neither; only switch / ivw4 / logging do
                     self._tl.no_tilt = True       # the extra positions only feed spreads: skip the image-tilt fit (5x the fine time on the final arm)
                     try:
@@ -176,10 +190,28 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - _th0)     # 2 Dec timing: abstain-hook seconds this frame
             return d
 
-        def jack_at(self, lat, lon):
-            """2 Dec lazy hook: the jackknife spread (m) of the candidate whose position is (lat, lon) in this frame, computed now from what
-            shadow() kept; None if that candidate was not kept or the fit fails. Counted in t_hook."""
-            ctx = getattr(self, "_jctx", {}).get((round(float(lat), 7), round(float(lon), 7)))
+        def position_of(self, sid):
+            """2 Dec deferred positions: (lat, lon) of the candidate shadow() kept as _sid, solved now by best-ship's own result() exactly as
+            its shadow() would have; cached; None if the solve fails. Counted in t_hook."""
+            if sid in self._spos:
+                return self._spos[sid]
+            import time as _time
+            t0 = _time.perf_counter()
+            res, tile, shape, rec, qshape = self._sctx[sid]
+            try:
+                o = self.result(dict(inl=res["inliers"], res=res, tile=tile, shape=shape, rank=0, stage="shadow", policy="grid"), rec, qshape, {}, final=False)
+                ll = (round(o["latitude"], 7), round(o["longitude"], 7))
+            except Exception:
+                ll = None
+            self._spos[sid] = ll
+            self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - t0)
+            return ll
+
+        def jack_at(self, key, lon=None):
+            """2 Dec lazy hook: the jackknife spread (m) of a candidate, computed now from what shadow() kept; key = its _sid (deferred
+            positions) or its (lat, lon) (lat, lon given as two arguments); None if it was not kept or the fit fails. Counted in t_hook."""
+            k = key if lon is None else (round(float(key), 7), round(float(lon), 7))
+            ctx = getattr(self, "_jctx", {}).get(k)
             if ctx is None:
                 return None
             from abstain import cand_feats as CFT
@@ -204,6 +236,7 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             """The whole chain on these spots. -> best-ship's result dict, with the last matched proposal kept unless revoked (as best-ship's runner)."""
             self.t_hook = 0.0                      # 2 Dec timing: abstain-hook seconds in this frame (read by pipeline.py)
             self._jctx = {}                        # 2 Dec lazy hook: this frame's jackknife inputs, by candidate position (never carried to the next frame)
+            self._sctx, self._spos = [], {}        # 2 Dec deferred positions: this frame's unsolved candidates and the solved ones (per frame only)
             self._lcs0 = self.last_candidate_s     # Stage 1 exhaustive log: the deadline state this frame started with (it carries over between frames)
             if os.environ.get("NADIR_LCS_PER_FRAME"):   # 1 Dec end-term rule (default off): no state from one image to the next; the candidate-time estimate starts at its start-up value every frame
                 self.last_candidate_s = self._lcs0 = 1.0

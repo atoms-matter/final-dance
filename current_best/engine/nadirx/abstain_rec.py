@@ -76,6 +76,7 @@ def candidates(fine_out, q1, xy, off):
                  h_scale=d.get("h_scale"), h_rot=d.get("h_rot"))
         if d.get("lat") is not None:
             c["_ll"] = (d["lat"], d["lon"])     # 2 Dec: the candidate's own position, the key of the lazy jackknife (nadirx/fine.py jack_at)
+            c["_jk"] = d["_sid"] if "_sid" in d else c["_ll"]     # deferred positions key it by _sid instead
         if pos is not None and spot is not None:
             c["move_m"] = round(math.hypot(pos[0] - spot[0], pos[1] - spot[1]), 2)
             c["wins"] = [[w[0], w[1], *(a - b for a, b in zip(off(xy(w[2], w[3])), spot))] for w in d.get("wins") or []]

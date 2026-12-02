@@ -76,6 +76,8 @@ class Pipeline:
             hook["log_answer_z"] = True
         if hook and cfg.get("abstain_hook_lite") and self.ev is None and self.alog is None and not cfg.get("switch_model"):
             hook["abstain_hook_lite"] = True     # 2 Dec: rescue-only arms skip the jackknife and window positions (switch / ivw4 / logging need them)
+        if hook and cfg.get("abstain_hook_defer") and self.ev is None and self.alog is None:
+            hook["abstain_hook_defer"] = True    # 2 Dec: positions solved after the answer, only where the rules read them (_fill_positions)
         if hook and cfg.get("abstain_hook_lazy") and self.ev is None and self.alog is None:
             hook["abstain_hook_lazy"] = True     # 2 Dec: no window positions; the jackknife only for ivw4's members, after the answer (final_rules _fill_jack)
         fo = dict(cfg.get("fine_over") or {})
@@ -161,6 +163,32 @@ class Pipeline:
             return dict(coarse_dec, why="abstain_kept")
         ll = sc.to_ll(d["pos"][0] + ox, d["pos"][1] + oy)
         return decision("match", ll, max(0.0, min(1.0, (d.get("ev") or 0.0) / 10.0)), f"abstain_{d['rule']}")
+
+    def _fill_positions(self, out, final, rec, m):
+        """2 Dec deferred positions (cfg abstain_hook_defer): solve the fine candidates' UAV positions now, only where the decision rules
+        will read them, so the rules see exactly what they saw when every position was solved during matching:
+          - the gates left the frame unanswered: every candidate (the rescue groups places and the ratio check reads all of them);
+          - the frame is answered and a rule reads positions of answered frames (ivw4 at this height, veto, swap, switch): the usable
+            candidates (geometry ok, >= 12 inliers), the only ones those rules read;
+          - otherwise none: an answered frame below position_min_alt costs nothing."""
+        from nadirx import final_rules as FRU
+        cfg = self.cfg
+        fd = (out or {}).get("debug") or {}
+        lst = list(fd.get("candidates") or []) + ([fd["two_pass"]] if isinstance(fd.get("two_pass"), dict) else [])
+        answered = final.get("status") == "match"
+        need_all = not answered
+        need_usable = answered and bool(cfg.get("pose_veto") or cfg.get("answer_z_min") is not None or cfg.get("swap_vote_max") is not None
+                                         or (cfg.get("switch_model") and not cfg.get("position_rule"))
+                                         or (cfg.get("position_rule") and FRU._position_alt_ok(cfg, dict(height_agl_m=rec.get("height_agl_m"), alt=m.get("alt")))))
+        if not (need_all or need_usable):
+            return
+        for d in lst:
+            if "_sid" not in d or d.get("lat") is not None:
+                continue
+            if need_all or (d.get("ok") and int(d.get("inliers", d.get("second")) or 0) >= 12):
+                ll = self.fine.position_of(d["_sid"])
+                if ll is not None:
+                    d["lat"], d["lon"] = ll
 
     def _dem_obj(self, path=None):
         """The pipeline's own GroundHeight for a DEM folder/file, cached per path (the fine engine keeps its own); None without one."""
@@ -317,13 +345,16 @@ class Pipeline:
                     x, y = sc.to_map([la], [lo])
                     return (float(x[0]), float(y[0]))
                 tr0 = time.time()
+                if self.cfg.get("abstain_hook_defer") and hasattr(self.fine, "position_of"):
+                    self._fill_positions(out, final, rec, m)
                 frec = AR.build(m, f, c, out, sc, self.cfg, timed_out=t_fine_end is not None and t_fine_end < 1.5, image=img)
                 frec["height_agl_m"] = rec.get("height_agl_m")     # 2 Dec: the height the matcher switch (NADIR_ADAPTER_MAX_ALT) used; final_rules position_min_alt reads it
-                if self.cfg.get("abstain_hook_lazy"):
+                if self.cfg.get("abstain_hook_lazy") or self.cfg.get("abstain_hook_defer"):
                     def fill_jack(cs):
                         for c_ in cs:
-                            if c_.get("jack_m") is None and c_.get("_ll"):
-                                c_["jack_m"] = self.fine.jack_at(*c_["_ll"])
+                            k = c_.get("_jk")
+                            if c_.get("jack_m") is None and k is not None:
+                                c_["jack_m"] = self.fine.jack_at(*k) if isinstance(k, tuple) else self.fine.jack_at(k)
                     frec["_fill_jack"] = fill_jack
                 tr1 = time.time()
                 nf, info = FRU.apply(self.cfg, final, frec, to_xy, sc.to_ll, q1_ll[0] if q1_ll else None)
