@@ -357,7 +357,7 @@ class Pipeline:
                                kept_proposal=out.get("kept_proposal", False), oom=fd.get("oom"),
                                # C2: why each candidate failed (ok=False: geometry gate; ok but few inliers: threshold) and the later checks
                                **{k: fd[k] for k in ("candidates", "candidates_matched", "ambiguous_far", "verify", "answer_z", "veto", "cons",
-                                                     "two_pass", "looks_tried", "accept_model", "vetoed_answer", "pose_verify", "fallback") if k in fd})
+                                                     "two_pass", "looks_tried", "accept_model", "vetoed_answer", "pose_verify", "fallback", "stages", "crop_skipped") if k in fd})
             if out.get("status") == "matched":
                 final = decision("match", (out["latitude"], out["longitude"]), min(float(out.get("confidence") or 0) / 100.0, 1.0), "fine")
             send(final)

@@ -240,6 +240,7 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             self._lcs0 = self.last_candidate_s     # Stage 1 exhaustive log: the deadline state this frame started with (it carries over between frames)
             if os.environ.get("NADIR_LCS_PER_FRAME"):   # 1 Dec end-term rule (default off): no state from one image to the next; the candidate-time estimate starts at its start-up value every frame
                 self.last_candidate_s = self._lcs0 = 1.0
+                self.last_crop_wait_s = self.last_crop_read_s = 0.0   # crop-aware budget: no carry-over between images either
             self.cands = self.centres(rec, spots_latlon)
             em = []
 

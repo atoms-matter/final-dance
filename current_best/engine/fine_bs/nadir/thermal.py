@@ -115,6 +115,25 @@ class ThermalMap:
         # lat/lon bounding box of the (UTM-aligned) map, so build_tiles.cut() can treat this like a visloc.SatMap
         la, lo = utm_to_latlon([self.x0, self.x0 + self.w * self.res_x] * 2, [self.y0] * 2 + [self.y0 - self.h * self.res_y] * 2)
         self.lat_min, self.lat_max, self.lon_min, self.lon_max = float(la.min()), float(la.max()), float(lo.min()), float(lo.max())
+        self.pyr = self._load_pyramid(name)
+
+    def _load_pyramid(self, name):
+        """Crop pyramid (env NADIR_CROP_PYRAMID = a folder from tools/v2/build_crop_pyramid.py; default off): uncompressed grey copies of this map at
+        2^k x its gsd (k = 1, 2, ...). A crop at matching gsd g reads the level just finer than g instead of decompressing and shrinking every
+        native pixel under it: at 2 km altitude ~49 M native pixels per crop become ~1-2 M. Used only if the folder's meta matches this map
+        (name, shape, gsd, corner). -> {k: array} ({} = off)."""
+        d = os.environ.get("NADIR_CROP_PYRAMID")
+        if not d:
+            return {}
+        import json as _json
+        mp = os.path.join(d, name, "meta.json")
+        if not os.path.exists(mp):
+            return {}
+        m = _json.load(open(mp))
+        if (list(m["shape"]) != [self.h, self.w] or abs(m["res"][0] - self.res_x) > 1e-9 or abs(m["res"][1] - self.res_y) > 1e-9
+                or abs(m["x0"] - self.x0) > 1e-6 or abs(m["y0"] - self.y0) > 1e-6):
+            return {}
+        return {int(k): np.load(os.path.join(d, name, f"L{k}.npy"), mmap_mode="r") for k in m["levels"]}
 
     def contains(self, lat, lon):
         E, N = latlon_to_utm(lat, lon)
@@ -128,13 +147,21 @@ class ThermalMap:
         nn = (H / 2 - np.arange(H) - 0.5) * gsd
         la, lo = offset_latlon(lat, lon, e[None, :], nn[:, None])
         E, N = latlon_to_utm(la, lo)
-        col, row = (E - self.x0) / self.res_x - 0.5, (self.y0 - N) / self.res_y - 0.5  # float pixel coords in the map
-        c0, c1 = max(int(np.floor(col.min())) - 2, 0), min(int(np.ceil(col.max())) + 3, self.w)
-        r0, r1 = max(int(np.floor(row.min())) - 2, 0), min(int(np.ceil(row.max())) + 3, self.h)
+        k = 0
+        pyr = getattr(self, "pyr", None) or {}     # subclasses with their own __init__ (StretchedSatMap) have none
+        if pyr:    # crop pyramid: the coarsest level whose gsd is still <= the wanted gsd
+            while (k + 1) in pyr and self.res_x * 2 ** (k + 1) <= gsd + 1e-9:
+                k += 1
+        rx, ry = self.res_x * 2 ** k, self.res_y * 2 ** k
+        Z = pyr[k] if k else self.z
+        h_, w_ = Z.shape[:2]
+        col, row = (E - self.x0) / rx - 0.5, (self.y0 - N) / ry - 0.5  # float pixel coords in the map (level k: pixel centres of 2^k x 2^k native blocks)
+        c0, c1 = max(int(np.floor(col.min())) - 2, 0), min(int(np.ceil(col.max())) + 3, w_)
+        r0, r1 = max(int(np.floor(row.min())) - 2, 0), min(int(np.ceil(row.max())) + 3, h_)
         if c1 <= c0 or r1 <= r0:
             return np.zeros((H, W, 3), np.uint8)
-        win = np.asarray(self.z[r0:r1, c0:c1])
-        sx, sy = max(gsd / self.res_x, 1.0), max(gsd / self.res_y, 1.0)  # block-average first when shrinking (no aliasing)
+        win = np.asarray(Z[r0:r1, c0:c1])
+        sx, sy = max(gsd / rx, 1.0), max(gsd / ry, 1.0)  # block-average first when shrinking (no aliasing)
         small = cv2.resize(win, (max(round(win.shape[1] / sx), 1), max(round(win.shape[0] / sy), 1)), interpolation=cv2.INTER_AREA)
         fx, fy = small.shape[1] / win.shape[1], small.shape[0] / win.shape[0]
         mx = ((col - c0 + 0.5) * fx - 0.5).astype(np.float32)
