@@ -90,5 +90,8 @@
  "s250": "cs250_d2ns_s1500.ckpt",
  "maplora": "none",
  "coarse_photo_lora": "coarse_photo_lora.pt",
- "last_answer_z": 6.1
+ "last_answer_z": 6.1,
+ "rank1_fusion_below_z": 4.0,
+ "looks": "tail",
+ "looks_dirs": [[1, 1], [-1, -1], [-1, 1], [1, -1]]
 }
