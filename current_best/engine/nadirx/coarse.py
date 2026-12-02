@@ -6,6 +6,7 @@ reported heading. The lists are fused into Q1: the sweep's first spot, then 4 wR
 from the same wRRF, every spot more than 128 m from the others. Coordinates are the map's CRS (metres); `to_ll` turns them into lat/lon.
 The 86-version search for the fallback layer is `search86`, which stops on the clock and keeps its best version so far.
 """
+from nadirx import mem_probe as MP      # memory readings (MEM_PROBE, default off)
 import json
 import math
 import time
@@ -410,6 +411,7 @@ class Coarse:
             out["n_versions"] = out.get("n_versions", 0) + (r.get("n_versions") or 0)     # photo versions through DINO, all levels
             del st
         out["t"]["tokens"] = time.time() - t0
+        MP.stage("after_tokens")
         reported = merge_levels(reported_lists) if reported_lists else []
         if self.dev == "cuda":
             torch.cuda.empty_cache()
@@ -432,6 +434,7 @@ class Coarse:
             for name, (spots, z) in self.cf.locate(f, self.scene, self.cfog_dir, px, py, err_cfg).items():
                 answers[name], out[f"z_{name}"] = spots, z
         out["t"]["cfog"] = time.time() - t2
+        MP.stage("after_cfog")
         side = DS.Descriptors.side_of(f)
         shadow = {}
         if "finer_off" in self.shadow and reported_lists:     # Q1 from the closest level's reported list only (rep_levels[0] is the closest)

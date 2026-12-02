@@ -70,6 +70,8 @@ def main():
     pl = Pipeline(cfg, "cuda" if torch.cuda.is_available() else "cpu", lambda m: print(m, file=sys.stderr))
     if not a.no_warm:
         pl.warm()           # as serve does at start-up
+    from nadirx import mem_probe as MP      # MEM_PROBE=<path> (default off): memory readings, nadirx/mem_probe.py
+    MP.sample("after_warmup", 0)
     err = dict(yaw_err_deg=a.err[0], scale_err=a.err[1]) if a.err else dict(yaw_err_deg=10.0, scale_err=0.1) if a.wrong else None
     out, tot, n_ans, n_wrong = open(a.out, "w"), 0.0, 0, 0
     for i, r in enumerate(rows):
@@ -78,9 +80,11 @@ def main():
         rr, th = (5500.0 + 2000.0 * FR.u01(k, "r")) if a.negative else PRIOR_M * math.sqrt(FR.u01(k, "r")), 2 * math.pi * FR.u01(k, "t")
         prior = None if a.prior_sc else (gx + rr * math.sin(th), gy + rr * math.cos(th))     # None: Pipeline.run uses lat_sc / lon_sc
         t0 = time.monotonic(); deadline = t0 + a.budget; msgs = []
+        MP.frame, MP.key = i + 1, k
         final, dbg = pl.run(r, lambda: max(0.0, deadline - time.monotonic()), msgs.append, err=err, key=k, prior_xy=prior,
                            mask=(m["lat_gtruth"], m["lon_gtruth"], a.mask_truth_m) if a.mask_truth_m else None,
                            truth_xy=(gx, gy) if a.abstain_log else None, negative=a.negative)
+        MP.sample("after_run", i + 1, seconds=round(time.monotonic() - t0, 3), why=(final or {}).get("why"))
         dt = dbg.get("t_total", time.monotonic() - t0)       # A4: pipeline time only; job B's shadow arms run after it and must not count
         d = msgs[-1] if dt > a.budget and msgs else final        # what the supervisor would have answered
         e = haversine(d["lat"], d["lon"], m["lat_gtruth"], m["lon_gtruth"]) if d.get("lat") is not None else None

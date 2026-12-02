@@ -12,6 +12,7 @@ P(within 8 sigma) is below p_veto, and with cfg rescue it may answer an unanswer
 search's spot as one more candidate. Off = exactly the answers above.
 Every message is a full decision; the supervisor answers with the latest one ("last decision wins").
 """
+from nadirx import mem_probe as MP      # memory readings (MEM_PROBE, default off)
 import json
 import sys
 import math
@@ -332,6 +333,7 @@ class Pipeline:
             t1 = time.time()
             out = self.fine.run(rec, q1_ll, remaining, emit)
             dbg["t_fine"] = time.time() - t1
+            MP.stage("after_fine")
             dbg["t_hook"] = getattr(self.fine, "t_hook", None)     # 2 Dec timing: seconds of this frame's fine stage spent in the abstain hook
             fd = out.get("debug") or {}
             dbg["fine"] = dict(status=out.get("status"), answer=fd.get("answer"), stage_reached=fd.get("stage_reached"), revoked=fd.get("revoked"),
