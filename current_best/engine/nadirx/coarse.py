@@ -269,7 +269,10 @@ def wrrf(answers, tokens, gsd, side):
     return fusion.fuse({**{m: answers[m] for m in EDGE + ("desc",)}, "tokens": tokens}, *fusion.radii(gsd, side))[0]
 
 
-def add_looks(q, mode, d=160.0):
+LOOK_DIRS = ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))   # (east, north) unit steps: E, N, W, S (the 9 Nov looks test)
+
+
+def add_looks(q, mode, d=160.0, dirs=None):
     """Extra looks at Q1 rank 1 (run-1 analysis: best-ship's top 5 holds 3-4 differently centred crops of the true place, ours one).
     Shifted copies of rank 1 by d metres E, N, W, S (map metres). mode "tail" (arm A): Q1 top 5, then the 4 looks (ranks 6-9, matched only
     if the top 5 give no answer, at the fallback threshold), then Q1 ranks 6+. mode "top" (arm B): rank 1, the E and N looks, Q1 ranks 2-3
@@ -278,15 +281,21 @@ def add_looks(q, mode, d=160.0):
     if not mode or not q:
         return q
     x, y = q[0]
-    lk = [(x + d, y), (x, y + d), (x - d, y), (x, y - d)]
+    dirs = LOOK_DIRS if dirs is None else dirs   # cfg looks_dirs (IDEA-523, from MVP_Orin-FoggyMIND): normalised, every look d metres from rank 1
+    assert len(dirs) == 4, "looks_dirs needs 4 directions"
+    lk = [(x + d * e / math.hypot(e, n), y + d * n / math.hypot(e, n)) for e, n in dirs]
     out = q[:5] + lk + q[5:] if mode == "tail" else [q[0], lk[0], lk[1], *q[1:3], lk[2], lk[3], *q[3:]]
     return out[:30]
 
 
-def q1(sweep, reported, answers, gsd, side):
-    """Q1: the sweep's first spot, then 4 wRRF spots (reported in the token seat), then wRRF to 30."""
+def q1(sweep, reported, answers, gsd, side, z=None, fuse_below=None):
+    """Q1: the sweep's first spot, then 4 wRRF spots (reported in the token seat), then wRRF to 30.
+    IDEA-523 (cfg rank1_fusion_below_z, default off): when the sweep's z is below it, wRRF #1 takes slot 1 and the sweep's spot slot 2."""
     W = wrrf(answers, reported, gsd, side)
-    top = pick([(sweep, 1), (W, 4)])
+    if fuse_below is not None and z is not None and z < float(fuse_below) and W:
+        top = pick([(W, 1), (sweep[:1], 1), (W, 3)])     # only the sweep's first spot: a second sweep spot must not enter when it equals wRRF #1
+    else:
+        top = pick([(sweep, 1), (W, 4)])
     return pick([(top, 5), (W, 30)], 30)
 
 
@@ -330,12 +339,14 @@ class Coarse:
         photo = None if lora else photo_lora_path(cfg, log)       # coarse adapter W (photo-side LoRA on the stock tokens); off unless set
         self.ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev, lora=lora, half=cfg.get("half_weights", True),
                            photo_lora=photo, photo_lora_scale=float(cfg.get("coarse_photo_lora_scale", 1.0)))
-        heads = DS.Heads(self.ext, cfg["heads_dir"], dev)
         self.shadow = list(cfg.get("shadow_arms") or [])
-        stock_desc = bool(cfg.get("photo_stock"))
-        self.desc = Desc(self.ext, heads, dev, cfg["boq_ckpt"], cfg["mega_ckpt"], photo_only=cfg.get("photo_only", True) and not stock_desc,
-                         half=cfg.get("half_weights", True), merge_lora=cfg.get("merge_head_lora", False),
-                         photo_stock=stock_desc, twin_ckpt=cfg.get("mega_twin_ckpt") if "mega_twin" in self.shadow else None)
+        self.desc = None
+        if not cfg.get("no_desc") or "mega_twin" in self.shadow:
+            heads = DS.Heads(self.ext, cfg["heads_dir"], dev)
+            stock_desc = bool(cfg.get("photo_stock"))
+            self.desc = Desc(self.ext, heads, dev, cfg["boq_ckpt"], cfg["mega_ckpt"], photo_only=cfg.get("photo_only", True) and not stock_desc,
+                             half=cfg.get("half_weights", True), merge_lora=cfg.get("merge_head_lora", False),
+                             photo_stock=stock_desc, twin_ckpt=cfg.get("mega_twin_ckpt") if "mega_twin" in self.shadow else None)
         self.cf = CF.Cfog(dev, fused=cfg.get("fused_kernels", False), antialias=cfg.get("cfog_antialias", False))     # 30 Nov council: off until scored
         lohi = json.load(open(Path(cfg["preprocess"]) / "coarse_lohi.json"))
         self.scene = MapPan(cfg["map"], lohi["lo"], lohi["hi"], lohi.get("local"))
@@ -432,7 +443,8 @@ class Coarse:
                 tw[name] = spots
             shadow["mega_twin"] = q1(sweep, reported, tw, f["gsd"], side)
         out["shadow"] = shadow
-        out.update(q1=add_looks(q1(sweep, reported, answers, f["gsd"], side), self.cfg.get("looks"), float(self.cfg.get("looks_m", 160.0))), sweep=sweep, reported=reported, z_sweep=z_sweep, z_reported=z_rep,
+        out.update(q1=add_looks(q1(sweep, reported, answers, f["gsd"], side, z_sweep, self.cfg.get("rank1_fusion_below_z")), self.cfg.get("looks"),
+                                float(self.cfg.get("looks_m", 160.0)), self.cfg.get("looks_dirs")), sweep=sweep, reported=reported, z_sweep=z_sweep, z_reported=z_rep,
                    lists=answers, side=side, level=L, rep_levels=rep_levels)
         tau = self.cfg.get("flat_tau")
         if tau is not None:
@@ -459,7 +471,8 @@ class Coarse:
         S = PL.correlate_many(K, [torch.ones(1, 33, 33, device=dev)] * 2, fft, fv)[0]
         PL.peaks(S, torch.ones_like(S, dtype=torch.bool), 20, 10)
         PL.peaks(S, torch.ones_like(S, dtype=torch.bool), 4, 10)
-        self.desc.embed(torch.full((1, 1, 256, 256), 128, dtype=torch.uint8))
+        if self.desc is not None:
+            self.desc.embed(torch.full((1, 1, 256, 256), 128, dtype=torch.uint8))
         g = torch.from_numpy(np.random.default_rng(0).integers(0, 255, (400, 400), dtype=np.uint8)).to(dev)
         q, mk = g[100:220, 120:260], torch.ones(120, 140, device=dev)
         for feat in (CF.cfog, CF.structural):

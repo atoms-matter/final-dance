@@ -238,7 +238,10 @@ def install(pipeline, cfg, log=print):
     done = []
     try:
         mdl = Path(cfg.get("trt_onnx") or Path(cfg["models"]) / "onnx")
-        plans = build_all(mdl, cfg.get("trt_cache") or os.environ.get("TMPDIR", "/tmp") + "/nadirx_trt", cfg.get("trt_parts") or PARTS, log,
+        parts = cfg.get("trt_parts") or PARTS
+        if pipeline.coarse.desc is None:
+            parts = [part for part in parts if part != "desc"]
+        plans = build_all(mdl, cfg.get("trt_cache") or os.environ.get("TMPDIR", "/tmp") + "/nadirx_trt", parts, log,
                           int(cfg.get("trt_opt_level", 3)))
     except Exception as e:
         log(f"trt: off ({type(e).__name__}: {e})")

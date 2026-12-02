@@ -428,6 +428,9 @@ class Engine:
         return self._tile_h((t.lat_min + t.lat_max) / 2, (t.lon_min + t.lon_max) / 2)
 
     def crop(self, tile_idx, g=None, q_m=None):
+        return self._crop_at(*self._crop_geometry(tile_idx, g, q_m))
+
+    def _crop_geometry(self, tile_idx, g, q_m):
         """(gray crop as the matcher reads it, tile dict of its bounds): the 600 m square around the tile centre at 0.5 m/px, as scripts/build_ir_crops.py cuts it.
         crop_rule "tile_footprint" (needs q_m = the long side of the north-up query in metres): never larger than tile side + q_m x crop_margin, the smallest square that contains the whole
         query footprint for every query centre inside the tile (geometry only, no tuned size)."""
@@ -444,6 +447,9 @@ class Engine:
         if self.cfg.get("crop_rule") == "tile_footprint" and q_m:
             tile_m = (t.lat_max - t.lat_min) * 111320.0
             size = min(size, tile_m + q_m * self.cfg.get("crop_margin", 1.0))
+        return lat, lon, size, gsd
+
+    def _crop_at(self, lat, lon, size, gsd):
         rgb = self._map(fine=bool(self.cfg.get("fine_map_root") or self.cfg.get("fine_map_src")) and gsd < max(self.cfg["crop_gsd"], self.cfg.get("fine_map_max_gsd") or 0.0)).crop(lat, lon, size, size, gsd)  # fine_map_max_gsd (default off): also read crops up to this matching gsd from the native satellite tif instead of the working copy
         la0, lo0 = offset_latlon(lat, lon, -size / 2, -size / 2)
         la1, lo1 = offset_latlon(lat, lon, size / 2, size / 2)
@@ -777,10 +783,12 @@ class Engine:
             self._dem_ctx = None
         chk = self.cfg.get("takeoff_elev_check_m")
         if chk and self._dem_ctx is not None and rec.get("prior_lat") is not None and self._hmult == 1.0:  # audit 19 Nov (default off): a take-off elevation outside the DEM's range within 15 km of the prior (+- chk m) is not credible: treat it as missing
-            gs = [self.dem.ground(*offset_latlon(rec["prior_lat"], rec["prior_lon"], de, dn)) for dn in np.linspace(-15000, 15000, 31) for de in np.linspace(-15000, 15000, 31)]
-            gs = [x for x in gs if x is not None]
+            offsets = np.linspace(-15000, 15000, 31)
+            la, lo = offset_latlon(rec["prior_lat"], rec["prior_lon"], offsets[None, :], offsets[:, None])
+            gs = self.dem.ground_many(la, lo)
+            gs = gs[np.isfinite(gs)]
             el = self._dem_ctx[1]
-            if gs and not (min(gs) - float(chk) <= el <= max(gs) + float(chk)):
+            if gs.size and not (gs.min() - float(chk) <= el <= gs.max() + float(chk)):
                 self._hnote.update(takeoff_elev="implausible", takeoff_elev_m=el, dem_range_m=[round(min(gs), 1), round(max(gs), 1)])
                 self._dem_ctx = None
         t0 = time.perf_counter()
@@ -808,7 +816,9 @@ class Engine:
             for r in range(lo, min(hi, len(top)) + 1):
                 ti = int(top[r - 1])
                 if ti not in futures:
-                    futures[ti] = self.pool.submit(self.crop, ti, self._g, float(max(q05.shape)) * (self._g if self._g is not None else self.cfg["crop_gsd"]))
+                    footprint_m = float(max(q05.shape)) * (self._g if self._g is not None else self.cfg["crop_gsd"])
+                    geometry = self._crop_geometry(ti, self._g, footprint_m)
+                    futures[ti] = self.pool.submit(self._crop_at, *geometry)
         want(1, self.cfg["topk"])
         coarse_pre = None  # coarse-final run early (config coarse_fallback.early_below_m): the frame's answer is still only used if it ends unanswered after the matching stages, at z >= z_min
         if self.coarse is not None and self.coarse.early_below_m is not None and rec["height_agl_m"] < self.coarse.early_below_m and remaining() > self.coarse.min_remaining:
@@ -877,6 +887,18 @@ class Engine:
             if not hasattr(self, "_ixa"):
                 self._ixa = {t: i for i, t in enumerate(self.tid)}
             ix = self._ixa
+            if self.cfg.get("ambiguity_pos"):   # TM6 (2 Dec, default off): rivals by MATCHED ground position (any candidate with a homography, valid or not), > k sigma away
+                cam = rec["camera"]; sg = float(np.hypot(8.0, 3.0 * max(float(rec["height_agl_m"]), 100.0) / float(cam["f_px"])))
+                dmin = float(self.cfg.get("ambiguity_min_sigma", 8.0)) * sg
+                la0, lo0 = uav_position.ground_point(b["res"]["H"], qshape, b["tile"], b["shape"])
+                far = 0
+                for c in dbg.get("candidates", []):
+                    if c.get("glat") is None:
+                        continue
+                    if np.hypot((c["glat"] - la0) * 111320.0, (c["glon"] - lo0) * 111320.0 * np.cos(np.radians(la0))) > dmin:
+                        far = max(far, c["inliers"])
+                b["far"] = far
+                return far >= rho * b["inl"]
             la0, lo0 = (self.T.lat_min.values[ix[b["tile_id"]]] + self.T.lat_max.values[ix[b["tile_id"]]]) / 2, (self.T.lon_min.values[ix[b["tile_id"]]] + self.T.lon_max.values[ix[b["tile_id"]]]) / 2
             far = 0
             for c in dbg.get("candidates", []):
@@ -928,7 +950,13 @@ class Engine:
                 am_runs.append(self._am_windows(res, tile, gray.shape, qshape, ti, rec, stage_name, rank, policy))
             if self.cfg.get("verify_accept") and res["H"] is not None and res["inliers"] >= 12:
                 vcands.append((res["inliers"], ti, np.asarray(res["H"], np.float64), rank, stage_name, look[0], res, tile, g_raw, q_raw, rq_raw, gm_raw))
-            dbg.setdefault("candidates", []).append(dict(stage=stage_name, rank=rank, **({} if look[0] is None else dict(look=look[0])), tile=self.tid[ti], inliers=res["inliers"], ok=bool(ok), s=round(dt, 3),
+            gpos = {}
+            if self.cfg.get("ambiguity_pos") and res["H"] is not None:   # TM6: this candidate's matched ground point, for the ambiguity check (cheap: no pose)
+                try:
+                    _g = uav_position.ground_point(res["H"], qshape, tile, gray.shape); gpos = dict(glat=round(float(_g[0]), 7), glon=round(float(_g[1]), 7))
+                except Exception:
+                    gpos = {}
+            dbg.setdefault("candidates", []).append(dict(stage=stage_name, rank=rank, **({} if look[0] is None else dict(look=look[0])), tile=self.tid[ti], inliers=res["inliers"], ok=bool(ok), s=round(dt, 3), **gpos,
                                                          **({} if sim is None else dict(h_scale=round(sim[0], 3), h_rot=round(sim[1], 1))), **({} if res.get("pooled_inl") is None else dict(pooled=res["pooled_inl"])), **({} if res.get("nwin") is None else dict(nwin=res["nwin"])), **self._match_feats(res, qshape),
                                                          **(self.shadow(res, tile, gray.shape, rec, qshape) if self.cfg.get("log_shadow") else {})))
             wk, mg = self.cfg.get("weak_defer") or 0, self.cfg.get("weak_defer_margin") or 0
@@ -1191,6 +1219,9 @@ class Engine:
                 return dict(status="matched", latitude=lat, longitude=lon, confidence=float(cr_["z"]), debug=dbg)
         if best["inl"] < 0:
             dbg["answer"] = None
+            if self.cfg.get("ambiguity_pos") and dbg.get("ambiguous_far") is not None and _em["conf"] is not None:   # TM7 fix (2 Dec): the final ambiguity refusal also withdraws a proposal already emitted (else the runner keeps it)
+                dbg["revoked"] = _em["conf"]
+                return dict(status="no_match", revoke=True, debug=dbg)
             rw = self.cfg.get("revoke_weak")  # [B] the final decision is no_match but a weak proposal (< rw inliers) was emitted earlier (an ambiguity found later, e.g. a far rival tile):
             if rw is not None and _em["conf"] is not None and _em["conf"] < rw:  # revoke it (the runner otherwise keeps the last matched proposal). Logged; a strong proposal is never revoked.
                 dbg["revoked"] = _em["conf"]
@@ -1400,7 +1431,10 @@ class Engine:
                 self._tilt_dem = GroundHeight(self.cfg["image_tilt_dem_dir"])
             dem_t = getattr(self, "_tilt_dem", None) or self.dem
             g0 = dem_t.ground(clat, clon)
-            gz = None if g0 is None else [-(((dem_t.ground(a_, b_) or g0)) - g0) for a_, b_ in zip(la, lo)]
+            gz = None
+            if g0 is not None:
+                elevations = dem_t.ground_many(la, lo)
+                gz = np.where(np.isfinite(elevations), g0 - elevations, 0.0)
             if gz is not None and self.cfg.get("dem_gate_m") and not self.cfg.get("image_tilt_dem_nogate") and max(abs(v) for v in gz) < float(self.cfg["dem_gate_m"]):  # 23 Nov image_tilt_dem_nogate (default off): the tilt PnP keeps the GLO-30 heights whatever the relief
                 gz = None  # 21 Nov dem_gate_m: relief across the matched points under the gate = surface noise, keep the planar PnP below
             if gz is not None:
@@ -1429,6 +1463,7 @@ class Engine:
                     except Exception:
                         pass
                     return np.degrees(cv2.Rodrigues(rq.R.T @ cv2.Rodrigues(rv3)[0].T)[0].ravel())[:2]
+        obj[:, 2] = 0.0  # a failed terrain fit must also fall back to a plane
         ok, rvs, tvs, _ = cv2.solvePnPGeneric(obj, img, rq.K, None, flags=cv2.SOLVEPNP_IPPE)
         bestp = None
         for rv, tv in zip(rvs or [], tvs or []):

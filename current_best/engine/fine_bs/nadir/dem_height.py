@@ -41,6 +41,25 @@ class GroundHeight:
                 return float(q[0, 0] * (1 - fx) * (1 - fy) + q[0, 1] * fx * (1 - fy) + q[1, 0] * (1 - fx) * fy + q[1, 1] * fx * fy)
         return None
 
+    def ground_many(self, lat, lon):
+        """Bilinear elevations at paired coordinates, NaN outside coverage or on nodata."""
+        lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+        out = np.full(lat.shape, np.nan)
+        pending = np.ones(lat.shape, dtype=bool)
+        for bounds, transform, values in self.tiles:
+            use = pending & (lon >= bounds.left) & (lon <= bounds.right) & (lat >= bounds.bottom) & (lat <= bounds.top)
+            if not np.any(use):
+                continue
+            pending[use] = False  # scalar ground() uses the first covering tile even on nodata
+            col, row = ~transform * (lon[use], lat[use])
+            x, y = col - 0.5, row - 0.5
+            i = np.clip(np.floor(x).astype(int), 0, values.shape[1] - 2)
+            j = np.clip(np.floor(y).astype(int), 0, values.shape[0] - 2)
+            fx, fy = np.clip(x - i, 0., 1.), np.clip(y - j, 0., 1.)
+            out[use] = (values[j, i] * (1-fx) * (1-fy) + values[j, i+1] * fx * (1-fy)
+                        + values[j+1, i] * (1-fx) * fy + values[j+1, i+1] * fx * fy)
+        return out
+
     def height_above_ground(self, lat, lon, h_take, takeoff_elev, min_frac=0.25):
         """agl = h_take + takeoff_elev - ground(lat, lon), at least min_frac x h_take (a DEM / metadata outlier must not collapse the scale); h_take where unknown."""
         g = self.ground(lat, lon)
