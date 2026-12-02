@@ -37,4 +37,12 @@ assert run(e21, "match", 300.0)[0] == [], "rescue-only, answered: nothing to sol
 assert run(ivw, "match", 500.0)[0] == [], "ivw4 below position_min_alt, answered: nothing to solve"
 assert run(ivw, "match", 1500.0)[0] == [0, 3, 4], "ivw4 at or above position_min_alt: only usable candidates (ok, >= 12 inliers)"
 assert run(dict(ivw, position_min_alt=None), "match", 500.0)[0] == [0, 3, 4], "ivw4 without the height gate: usable candidates at any height"
+
+# the frame clock: solving stops once less than defer_min_left_s is left (here the clock runs out after two solves)
+p = types.SimpleNamespace(cfg=dict(e21, defer_min_left_s=1.5), fine=Fine())
+clock = iter([5.0, 3.0, 1.0, 1.0, 1.0])
+cands = [dict(_sid=i, ok=True, inliers=60) for i in range(5)]
+Pipeline._fill_positions(p, dict(debug=dict(candidates=cands)), dict(status="no_match"), dict(height_agl_m=300.0), dict(alt=300.0), lambda: next(clock))
+assert p.fine.asked == [0, 1], p.fine.asked
+assert "lat" not in cands[2], "unsolved candidates stay without a position"
 print("check_defer_positions ok")

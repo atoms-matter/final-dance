@@ -164,13 +164,15 @@ class Pipeline:
         ll = sc.to_ll(d["pos"][0] + ox, d["pos"][1] + oy)
         return decision("match", ll, max(0.0, min(1.0, (d.get("ev") or 0.0) / 10.0)), f"abstain_{d['rule']}")
 
-    def _fill_positions(self, out, final, rec, m):
+    def _fill_positions(self, out, final, rec, m, remaining=None):
         """2 Dec deferred positions (cfg abstain_hook_defer): solve the fine candidates' UAV positions now, only where the decision rules
         will read them, so the rules see exactly what they saw when every position was solved during matching:
           - the gates left the frame unanswered: every candidate (the rescue groups places and the ratio check reads all of them);
           - the frame is answered and a rule reads positions of answered frames (ivw4 at this height, veto, swap, switch): the usable
             candidates (geometry ok, >= 12 inliers), the only ones those rules read;
-          - otherwise none: an answered frame below position_min_alt costs nothing."""
+          - otherwise none: an answered frame below position_min_alt costs nothing.
+        With remaining (the frame clock), it stops once less than cfg defer_min_left_s (default 1.5 s) is left: a solve never pushes
+        the frame past its budget; the rules then see only the positions solved in time (fewer places, never a later answer)."""
         from nadirx import final_rules as FRU
         cfg = self.cfg
         fd = (out or {}).get("debug") or {}
@@ -182,9 +184,12 @@ class Pipeline:
                                          or (cfg.get("position_rule") and FRU._position_alt_ok(cfg, dict(height_agl_m=rec.get("height_agl_m"), alt=m.get("alt")))))
         if not (need_all or need_usable):
             return
+        left = float(cfg.get("defer_min_left_s", 1.5))
         for d in lst:
             if "_sid" not in d or d.get("lat") is not None:
                 continue
+            if remaining is not None and remaining() < left:
+                break
             if need_all or (d.get("ok") and int(d.get("inliers", d.get("second")) or 0) >= 12):
                 ll = self.fine.position_of(d["_sid"])
                 if ll is not None:
@@ -346,12 +351,14 @@ class Pipeline:
                     return (float(x[0]), float(y[0]))
                 tr0 = time.time()
                 if self.cfg.get("abstain_hook_defer") and hasattr(self.fine, "position_of"):
-                    self._fill_positions(out, final, rec, m)
+                    self._fill_positions(out, final, rec, m, remaining)
                 frec = AR.build(m, f, c, out, sc, self.cfg, timed_out=t_fine_end is not None and t_fine_end < 1.5, image=img)
                 frec["height_agl_m"] = rec.get("height_agl_m")     # 2 Dec: the height the matcher switch (NADIR_ADAPTER_MAX_ALT) used; final_rules position_min_alt reads it
                 if self.cfg.get("abstain_hook_lazy") or self.cfg.get("abstain_hook_defer"):
                     def fill_jack(cs):
                         for c_ in cs:
+                            if remaining() < float(self.cfg.get("defer_min_left_s", 1.5)):
+                                break     # 2 Dec: no jackknife solve past the frame's budget
                             k = c_.get("_jk")
                             if c_.get("jack_m") is None and k is not None:
                                 c_["jack_m"] = self.fine.jack_at(*k) if isinstance(k, tuple) else self.fine.jack_at(k)
