@@ -3,7 +3,7 @@
 Part A, once per map                       Part B, per photo
   322 px reads, keep the central 12 x 12     frozen DINOv2-B block 9 value tokens, same PCA
   frozen DINOv2-B block 9 value tokens       centred correlation over the 5 km circle
-  PCA 768 -> 128, fp16, optional disk        robust re-rank of the 200 best spots
+  PCA 768 -> 64, fp16, optional disk         robust re-rank of the 200 best spots
   chunks (Store)                             heading / scale / polarity search (Locator.locate)
 
 Evidence for each choice: Nadir-spider/coarse-final/README.md.
@@ -31,7 +31,7 @@ CELL_VALID, MIN_CELLS = 0.7, 20     # share of a cell that must be real pixels; 
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)     # ImageNet normalisation, as DINOv2 expects
 
 DEFAULTS = dict(
-    hub="dinov2_vitb14", facet="v9", dims=128,
+    hub="dinov2_vitb14", facet="v9", dims=64,    # Dec 2026: 64 PCA numbers per token (was 128). PCA size test (MVP_Orin docs/pca-size-test): 64 = 128 on stock tokens, half the store
     top_robust=200, robust_q=0.5,
     hyp_yaw=[-30, -20, -10, 0, 10, 20, 30], hyp_scale=[0.87, 0.93, 1.0, 1.07, 1.15],
     ref_yaw=[-5, 0, 5], ref_scale=[0.95, 1.0, 1.05], polarity=True,
@@ -130,6 +130,9 @@ class Dino:
             assert ck.get("lora"), f"{lora}: no LoRA weights in this checkpoint"
             self.tnet = merge_lora(self.net, ck["lora"])
             self.fixed_pca = tuple(None if p is None else p.float().to(dev) for p in ck["pca"])
+            mu_, V_ = self.fixed_pca[0], self.fixed_pca[1]
+            if V_ is not None and V_.shape[1] > DEFAULTS["dims"]:     # the checkpoint's PCA has 128 directions, ordered by spread: keep the first dims
+                self.fixed_pca = (mu_, V_[:, :DEFAULTS["dims"]].contiguous()) + tuple(self.fixed_pca[2:])
             self.lora = str(lora)
         elif photo_lora:
             # Coarse adapter W (MVP_Orin coarse_confidence_based_finetuning): a photo-side LoRA. Merged like a map LoRA, but the stock
