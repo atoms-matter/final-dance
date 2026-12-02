@@ -1550,20 +1550,27 @@ class Engine:
             if fire:
                 rot = rot_d
                 ray = OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], k, rot)
-        try:
-            pnp = OB.position_pnp(best["res"].get("inlier_pts", []), rq, best["tile"], best["shape"], ((best["tile"]["lat_max"] - best["tile"]["lat_min"]) * 111320.0 / best["shape"][0]) if self.dem is not None else (best.get("g") or self._g or self.cfg["crop_gsd"]))
-        except Exception:
-            pnp = None
         tilt = float(np.degrees(np.arccos(np.clip(rq.R[2, 2], -1.0, 1.0))))  # camera optical axis vs NED down (rq.R = camera -> NED)
-        use = pnp if pnp is not None and (self.cfg["oblique"] == "c" or tilt >= (self.cfg.get("pnp_min_tilt_deg") or 1e9)) else ray  # cfg pnp_min_tilt_deg: PnP for clearly oblique frames only (planar PnP is ill-conditioned near nadir)
+        can_use_pnp = self.cfg["oblique"] == "c" or tilt >= (self.cfg.get("pnp_min_tilt_deg") or 1e9)
+        pnp = None
+        if final or can_use_pnp:
+            try:
+                crop_gsd = ((best["tile"]["lat_max"] - best["tile"]["lat_min"]) * 111320.0 / best["shape"][0]
+                            if self.dem is not None else (best.get("g") or self._g or self.cfg["crop_gsd"]))
+                pnp = OB.position_pnp(best["res"].get("inlier_pts", []), rq, best["tile"], best["shape"], crop_gsd)
+            except Exception:
+                pass
+        use = pnp if can_use_pnp and pnp is not None else ray
         lat, lon = (use["lat"], use["lon"]) if use is pnp else self.boresight(use["lat"], use["lon"], rec)
         lat, lon = self.map_shift(lat, lon)
         out = dict(status="matched", latitude=lat, longitude=lon, confidence=float(best["inl"]))
         if final:
             hm = self.height_variants(best["res"]["H"], (2 * rq.centre[1], 2 * rq.centre[0]), rec)
             if hm is not None:  # the position under the given and the matched height, whichever one is reported
-                hm["ray_given"] = {c: OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], 1.0)[c] for c in ("lat", "lon")}
-                hm["ray_matched"] = {c: OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], hm["ray_scale_raw"])[c] for c in ("lat", "lon")}
+                given = OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], 1.0)
+                matched = OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], hm["ray_scale_raw"])
+                hm["ray_given"] = {c: given[c] for c in ("lat", "lon")}
+                hm["ray_matched"] = {c: matched[c] for c in ("lat", "lon")}
             out["debug"] = dict(dbg, answer=dict(rank=best["rank"], stage=best["stage"], policy=best["policy"], inliers=best["inl"], height_match=dict(applied=bool(self.cfg.get("height_match")), ray_scale=round(k, 4), **(hm or {})), ray=ray, pnp=pnp, pnp_fallback=pnp is None, tilt_deg=round(tilt, 2), rot_guard=rot_log, height_notes=dict(self._hnote, hmult=self._hmult), used="pnp" if use is pnp else "ray",
                                                 valid_fraction=rq.valid_fraction, ground_lat=ray["ground_lat"], ground_lon=ray["ground_lon"]))
         return out
