@@ -242,15 +242,24 @@ class Cfog:
             out[r1 - r0:r2 - r0, c1 - c0:c2 - c0] = a[r1:r2, c1:c2]
         return out, m["x0"] + c0 * gsd, m["y0"] - r0 * gsd
 
-    def one(self, f, img, north, folder, gsd, px, py, err_cfg, feat=cfog, dyaw=0.0, dscale=1.0):
-        """One photo at one scale. -> (spots best first, z). A spot is the photo's centre."""
-        dev = self.dev
+    def _prepare(self, f, img, north, folder, gsd, px, py, err_cfg, dyaw, dscale):
         canvas, mask = canvas_of(f, img, north, gsd, CELL, err_cfg, dyaw, dscale, antialias=self.antialias)
         mask = cv2.erode((mask > 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
-        hq, wq = canvas.shape
-        half = PRIOR_M + hq * gsd / 2
+        half = PRIOR_M + canvas.shape[0] * gsd / 2
         n = int(math.ceil(2 * half / gsd))
         crop, wx0, wy0 = self.crop(folder, gsd, px - half, py + half, n)
+        return canvas, mask, crop, wx0, wy0
+
+    def one(self, f, img, north, folder, gsd, px, py, err_cfg, feat=cfog, dyaw=0.0, dscale=1.0):
+        """One photo at one scale. -> (spots best first, z). A spot is the photo's centre."""
+        prepared = self._prepare(f, img, north, folder, gsd, px, py, err_cfg, dyaw, dscale)
+        return self._rank(prepared, feat, gsd, px, py)
+
+    def _rank(self, prepared, feat, gsd, px, py):
+        dev = self.dev
+        canvas, mask, crop, wx0, wy0 = prepared
+        hq, wq = canvas.shape
+        n = crop.shape[0]
         fused = self.fused and feat in FUSED
         if fused:
             fm, sq = FUSED[feat](torch.from_numpy(crop).to(dev), True)
@@ -281,8 +290,14 @@ class Cfog:
         north = scene.north_az(float(f["lat"]), float(f["lon"]))
         out = {}
         fine, coarse = band_of(f["gsd"])
+        err_cfg = err_cfg or {}
+        # Both fine-scale rankers read the same pixels. Share only CPU arrays within this call.
+        prepared_fine = self._prepare(f, img, north, folder, fine, px, py, err_cfg, dyaw, dscale)
         for name, gsd, feat in (("cfog_fine", fine, cfog), ("cfog_coarse", coarse, cfog), ("struct", fine, structural)):
-            out[name] = self.one(f, img, north, folder, gsd, px, py, err_cfg or {}, feat, dyaw, dscale)
+            if gsd == fine:
+                out[name] = self._rank(prepared_fine, feat, gsd, px, py)
+            else:
+                out[name] = self.one(f, img, north, folder, gsd, px, py, err_cfg, feat, dyaw, dscale)
             if self.dev == "cuda":
                 torch.cuda.empty_cache()
         return out
