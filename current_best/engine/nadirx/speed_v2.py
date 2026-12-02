@@ -274,6 +274,12 @@ def install(pipe, cfg, log=print):
             fine_profile.install(pipe.fine, log)
         except Exception as e:
             log(f"fine_profile: off ({type(e).__name__}: {e})")
+    if __import__("os").environ.get("PIPE_PROFILE"):      # whole-pipeline profile + optional torch.profiler traces (nadirx/pipe_profile.py)
+        try:
+            from nadirx import pipe_profile
+            pipe_profile.install(pipe, log)
+        except Exception as e:
+            log(f"pipe_profile: off ({type(e).__name__}: {e})")
     return done
 
 
