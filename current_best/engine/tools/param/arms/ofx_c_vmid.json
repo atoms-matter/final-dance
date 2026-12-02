@@ -1,0 +1,103 @@
+{
+ "_comment": "ofx_c_vmid = endterm_abst_fast_v2 + verify_mid 3.5 (3.5 s reserve kept only while dense / regsd run; verify runs right after regsd; fallback / centre then use all time left; the end-of-chain verify stays). Plan C.",
+ "env": {
+  "NADIR_COARSE_ONLY": "1",
+  "NADIR_RANSAC_PX": "8",
+  "HIF_ALLOW_CKPT": "1",
+  "NADIR_SEED_RANSAC": "1",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+  "NADIR_SWAP_BASE": "minima_loftr_ft_s250.ckpt",
+  "NADIR_ADAPTER_MAX_ALT": "1000",
+  "NADIR_LOWALT_THR": "1.50:1000",
+  "NADIR_LCS_PER_FRAME": "1"
+ },
+ "fine_over": {
+  "loftr_thr": 0.0,
+  "accept_thr": 145,
+  "fallback_accept_thr": 188,
+  "centre_accept_thr": 188,
+  "early_exit": 322,
+  "match_canvas": "fit",
+  "dem_height": true,
+  "rot_turn_min_deg": 7.0,
+  "image_tilt_weight": 0.25,
+  "rot_roll_slope": -0.16,
+  "rot_guard_max_roll": 30.0,
+  "image_tilt_refine": true,
+  "image_tilt_dem": true,
+  "image_tilt_quality_pct": 40.0,
+  "scale_consistency_max": 0.2,
+  "takeoff_elev_check_m": 30.0,
+  "image_tilt_max_deg": 3.0,
+  "dem_gate_m": 20.0,
+  "image_tilt_dem_nogate": true,
+  "image_tilt_weight_frame": {
+   "bands": [
+    350,
+    1000,
+    1500
+   ],
+   "s_imu": [
+    1.7,
+    0.77,
+    0.75,
+    0.89
+   ],
+   "cal": [
+    94.7,
+    15.36,
+    5.406,
+    5.736
+   ]
+  },
+  "image_tilt_dem_select": true,
+  "verify_mid": 3.5
+ },
+ "fine_cuda_graph": false,
+ "corr_batch": 8,
+ "fft_cache": true,
+ "mag_declination": true,
+ "no_desc": true,
+ "final_rules": true,
+ "corroborate_t": 0.98,
+ "corro_safe": true,
+ "corro_reach_z": "off",
+ "corro_require": [
+  "margin"
+ ],
+ "corro_checks": [
+  "margin",
+  "ratio",
+  "vz",
+  "geom",
+  "hull"
+ ],
+ "corro_need": 2,
+ "corro_margin": 2.0,
+ "corro_vz_family": 2.5,
+ "corro_n_min": 3,
+ "corro_inl_min": 20,
+ "corro_hull_min": 0.06,
+ "corro_consensus": true,
+ "switch_model": "configs/switch_v4.json",
+ "second_rescue": {
+  "t": 1.652,
+  "rule": {
+   "families": 2,
+   "lookalike": 0.7
+  }
+ },
+ "position_rule": "ivw4",
+ "s250": "cs250_d2ns_s1500.ckpt",
+ "position_min_alt": 1000,
+ "abstain_hook_lazy": true,
+ "abstain_hook_defer": true,
+ "v2_corr": "half_bf16",
+ "v2_rerank": "fused",
+ "v2_cfog": "lean_num",
+ "v2_cfog_opts": {
+  "ncc": "auto"
+ },
+ "v2_verify": "fused",
+ "v2_search": "exact"
+}
