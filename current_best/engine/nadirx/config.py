@@ -25,7 +25,7 @@ DEFAULTS = dict(
     # (tools/export_onnx.py) into trt_cache. fp16 engines change values slightly, so they also need the accuracy A/B.
     trt=False, trt_parts=["dino", "desc", "minima_backbone", "minima_coarse"], trt_onnx=None, trt_cache=None, trt_opt_level=3,
     # answer rules (decision 10; the user, 9 Nov)
-    last_answer_z=5.76,                           # Dec 2026, PCA 64: re-fitted so truth-hidden false accepts match 128 at 6.0 (HyTES choose flights, 440 photos: 10.0 %); 64 scores z ~0.2-0.3 lower. Before: 6.0                            # on the sweep's z (Q1 rank 1). 9 Nov, user's choice after the truth-masked sweep (looks=top): 6 over 7 = +0.014 d1raw, +0.022 HN120raw, +0.001 held out; 6 vs 3 false accepts in 620 masked frames
+    last_answer_z=6.0,                            # on the sweep's z (Q1 rank 1). 9 Nov, user's choice after the truth-masked sweep (looks=top): 6 over 7 = +0.014 d1raw, +0.022 HN120raw, +0.001 held out; 6 vs 3 false accepts in 620 masked frames
     looks="top", looks_m=160.0,                   # 9 Nov looks test (results/LOOKS_REPORT.md): held out 0.599 -> 0.625 (p 0.005), wrong 7 -> 4, masked false accepts unchanged
     coarse_conf=0.1,                              # fixed confidence of coarse-only answers (not scored)
     # deadline (decision 7)
