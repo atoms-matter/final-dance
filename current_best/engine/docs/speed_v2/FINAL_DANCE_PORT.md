@@ -139,3 +139,10 @@ The frames are the 60 slowest of the 500-frame d1 run of `endterm_ours_no_absten
 - `fd_fast_board`: final-dance + `fft_cache` + `corr_batch 8`.
 - `mvp_base_board`, `mvp_ar7_board`, `mvp_ar7_tiled_board`: the MVP_Orin engine with the speed_v2 versions, descriptors off, on its own d1 store.
 - `mvp_ar7_tiled_fdstore_board`: the same on the final-dance d1 store.
+
+## Update 3 Dec 2026: back to PCA 128
+`dims` is 128 again and `last_answer_z` is 6.0 (the value tuned for 128), reverting the PCA-64 change of PR #5 on this branch.
+- **Why:** on the 60 slow d1 frames, PCA 64 gave the only wrong answer in all our board runs (`ce780223`, -20): its coarse confidence rose to z 6.21 on a spot 3 km off, above even the old 6.0 threshold, so the threshold change was not the cause.
+- **What 64 gave:** token search 4.9 -> 3.4 s and half the token store, but 272 against 282 points on those frames, and the saved coarse time did not turn into points.
+- **The 128 -> 64 store loader** (first 64 channels of a 128 store) stays: it only acts when a store has more channels than `dims`.
+- **Board numbers above:** every run in this document up to 2 Dec 20:00 used PCA 128 except those marked PCA 64 (`J0024`, `J0025`, `J0027`, `J0029`).
