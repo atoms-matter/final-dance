@@ -339,12 +339,14 @@ class Coarse:
         photo = None if lora else photo_lora_path(cfg, log)       # coarse adapter W (photo-side LoRA on the stock tokens); off unless set
         self.ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev, lora=lora, half=cfg.get("half_weights", True),
                            photo_lora=photo, photo_lora_scale=float(cfg.get("coarse_photo_lora_scale", 1.0)))
-        heads = DS.Heads(self.ext, cfg["heads_dir"], dev)
         self.shadow = list(cfg.get("shadow_arms") or [])
-        stock_desc = bool(cfg.get("photo_stock"))
-        self.desc = Desc(self.ext, heads, dev, cfg["boq_ckpt"], cfg["mega_ckpt"], photo_only=cfg.get("photo_only", True) and not stock_desc,
-                         half=cfg.get("half_weights", True), merge_lora=cfg.get("merge_head_lora", False),
-                         photo_stock=stock_desc, twin_ckpt=cfg.get("mega_twin_ckpt") if "mega_twin" in self.shadow else None)
+        self.desc = None
+        if not cfg.get("no_desc") or "mega_twin" in self.shadow:
+            heads = DS.Heads(self.ext, cfg["heads_dir"], dev)
+            stock_desc = bool(cfg.get("photo_stock"))
+            self.desc = Desc(self.ext, heads, dev, cfg["boq_ckpt"], cfg["mega_ckpt"], photo_only=cfg.get("photo_only", True) and not stock_desc,
+                             half=cfg.get("half_weights", True), merge_lora=cfg.get("merge_head_lora", False),
+                             photo_stock=stock_desc, twin_ckpt=cfg.get("mega_twin_ckpt") if "mega_twin" in self.shadow else None)
         self.cf = CF.Cfog(dev, fused=cfg.get("fused_kernels", False), antialias=cfg.get("cfog_antialias", False))     # 30 Nov council: off until scored
         lohi = json.load(open(Path(cfg["preprocess"]) / "coarse_lohi.json"))
         self.scene = MapPan(cfg["map"], lohi["lo"], lohi["hi"], lohi.get("local"))
@@ -469,7 +471,8 @@ class Coarse:
         S = PL.correlate_many(K, [torch.ones(1, 33, 33, device=dev)] * 2, fft, fv)[0]
         PL.peaks(S, torch.ones_like(S, dtype=torch.bool), 20, 10)
         PL.peaks(S, torch.ones_like(S, dtype=torch.bool), 4, 10)
-        self.desc.embed(torch.full((1, 1, 256, 256), 128, dtype=torch.uint8))
+        if self.desc is not None:
+            self.desc.embed(torch.full((1, 1, 256, 256), 128, dtype=torch.uint8))
         g = torch.from_numpy(np.random.default_rng(0).integers(0, 255, (400, 400), dtype=np.uint8)).to(dev)
         q, mk = g[100:220, 120:260], torch.ones(120, 140, device=dev)
         for feat in (CF.cfog, CF.structural):

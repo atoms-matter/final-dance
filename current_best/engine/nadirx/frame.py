@@ -57,14 +57,15 @@ def fine_record(m, image_path, scratch, key=None, err=None):
             raw = _np.where(nz, int(raw[nz].max()) + int(raw[nz].min()) - raw.astype(_np.int64), 0).astype(raw.dtype)
     und, Kn = D1.undistort(raw, K, dist)
     os.makedirs(scratch, exist_ok=True)
-    p = os.path.join(scratch, os.path.basename(str(image_path)))
-    cv2.imwrite(p, und)
+    p = os.path.join(scratch, "undistorted.png")
+    if not cv2.imwrite(p, und):
+        raise OSError(f"could not write undistorted frame to {p}")
     y, h = float(m["yaw"]), float(m["alt"])
     if err:
         y += float(err.get("yaw_err_deg", 0)) * (1 if u01(key, "ys") < 0.5 else -1)
         h *= 1 + float(err.get("scale_err", 0)) * (1 if u01(key, "ss") < 0.5 else -1)
     stem = os.path.splitext(os.path.basename(str(image_path)))[0]
-    return dict(name=stem, image=p, camera=dict(width=int(und.shape[1]), height=int(und.shape[0]), f_px=float(Kn[0, 0]), cx=float(Kn[0, 2]),
+    return dict(name=stem, image=p, prior_lat=m["lat_sc"], prior_lon=m["lon_sc"], camera=dict(width=int(und.shape[1]), height=int(und.shape[0]), f_px=float(Kn[0, 0]), cx=float(Kn[0, 2]),
                                                 cy=float(Kn[1, 2]), dist=None),
                 attitude_deg=dict(yaw=y, pitch=float(m["pitch"]), roll=float(m["roll"])), height_takeoff_m=h, height_agl_m=h,
                 takeoff_elev_m=(None if m.get("_takeoff_missing") else float(m.get("alt_takeoff_pt_dem") or 0.0)))  # audit 19 Nov: None = column missing / empty (0 is a real value only with the engine's plausibility check)

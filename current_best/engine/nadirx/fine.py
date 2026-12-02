@@ -398,6 +398,8 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
         return v
 
     def cache_frame(key):
+        if isinstance(e.match, FS.QueryCacheMinima):
+            e.match.reset_query()
         e.mcache.clear()
         e.mkey = key
         e.mstats.update(hits=0, misses=0)
