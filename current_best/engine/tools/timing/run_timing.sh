@@ -10,7 +10,7 @@ set -u
 CFG=$1; META=$2; IMG=$3; OUT=$4; N=${5:-40}
 cd "$(dirname "$0")/../.." || exit 1
 mkdir -p "$OUT"
-for arm in ${ARMS:-tim_ctl tim_e21_lite tim_e21_ivw1k tim_preset tim_allon}; do
+for arm in ${ARMS:-tim_ctl tim_e21_lite tim_e21_ivw1k tim_preset tim_preset_fix tim_allon}; do
   for mode in ${MODES:-exact masked wrong}; do
     case $mode in exact) X="";; masked) X="--mask-truth-m ${MASK_M:-1000}";; wrong) X="--wrong";; esac
     f="$OUT/${arm}__${mode}.jsonl"
