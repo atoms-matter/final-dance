@@ -74,9 +74,59 @@ def veto_reason(cfg, frec, ans_xy):
     return None
 
 
+FAMILY_DEFAULT = dict(families=dict(token=["reported", "searched"], edge=["cfog_fine", "cfog_coarse", "struct"]),
+                      require=["token", "edge"], unique=True)
+
+
+def family_backing(frec, p, families):
+    """3 Dec family rule: the families (name -> ranker keys of the record) that BACK place p: at least one of the family's rankers has its
+    top-1 spot within the vote radius (abstain.corroborate.radius = max(128 m, 8 sigma)) of the place. "searched" is the token sweep's list."""
+    rad = C.radius(frec)
+    out = []
+    for name, keys in families.items():
+        for k in keys:
+            lst = frec.get(k) or []
+            if lst and _dist(lst[0], p["pos"]) <= rad:
+                out.append(name)
+                break
+    return out
+
+
+def rescue_family(cfg, frec, exclude=None, out=None):
+    """3 Dec family rule (cfg corro_family_rule, default off): instead of a summed vote and a threshold, each ranker FAMILY counts once.
+    The places backed by every family in `require` are the candidates; with `unique` on, more than one such place declines the frame
+    (ambiguous); otherwise the one with the most inliers. The place must then pass safe_checks as corro_safe does (margin, the
+    "n of" confirmations, the altitude cap). -> (place, number of families backing it) or (None, that number or None)."""
+    rule = {**FAMILY_DEFAULT, **(cfg.get("corro_family_rule") or {})}
+    allp = places(frec)
+    ps = allp
+    if exclude is not None:
+        ps = [p for p in ps if _dist(p["pos"], exclude) > EXCLUDE_SIGMA * frec["sig"]]
+    if not ps:
+        return None, None
+    back = [family_backing(frec, p, rule["families"]) for p in ps]
+    cand = [i for i, b in enumerate(back) if all(f in b for f in rule["require"])]
+    if out is not None:
+        out["family_candidates"] = len(cand)
+    if not cand:
+        return None, max((len(b) for b in back), default=0)
+    if rule.get("unique") and len(cand) > 1:
+        if out is not None:
+            out["family_ambiguous"] = True
+        return None, len(back[cand[0]])
+    i = max(cand, key=lambda j: ps[j]["inliers"])
+    ok, chk = safe_checks(cfg, frec, ps[i], allp, float(len(back[i])))
+    if out is not None:
+        out.update(chk, families=back[i])
+    return (ps[i], len(back[i])) if ok else (None, len(back[i]))
+
+
 def rescue(cfg, frec, exclude=None, out=None):
     """-> (place, score) of the best corroborated place reaching corroborate_t, else (None, score or None).
-    With corro_safe on, the place must also pass safe_checks (out, if given, receives which checks passed)."""
+    With corro_safe on, the place must also pass safe_checks (out, if given, receives which checks passed).
+    With corro_family_rule set, rescue_family decides instead (no vote score, no corroborate_t)."""
+    if cfg.get("corro_family_rule"):
+        return rescue_family(cfg, frec, exclude, out)
     t = cfg.get("corroborate_t")
     if t is None:
         return None, None

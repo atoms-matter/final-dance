@@ -1,0 +1,108 @@
+{
+ "_comment": "3 Dec (endterm_fam_both_agl1500): endterm_f3cap with the family rescue rule (corro_family_rule): on a frame the fine stage declined, a place is a candidate only if BOTH families (token = reported or sweep; edge = cfog_fine, cfog_coarse or struct) back it (a family backs a place when one of its rankers' top-1 spot is within max(128 m, 8 sigma)); more than one candidate place declines the frame (unique); then margin (>= 2x any place > 340 m away) and >= 2 of {ratio, verify z >= 2.5, geom}. No vote score, no corroborate_t. No rescue at or above 1500 m above the DEM ground under the place (corro_high_alt_ref agl). Round 4 offline (rescue_fix/design, both families): safe but kept 7 of F3+cap's 22 test rescues. Not run end to end.",
+ "env": {
+  "NADIR_COARSE_ONLY": "1",
+  "NADIR_RANSAC_PX": "8",
+  "HIF_ALLOW_CKPT": "1",
+  "NADIR_SEED_RANSAC": "1",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+  "NADIR_SWAP_BASE": "minima_loftr_ft_s250.ckpt",
+  "NADIR_ADAPTER_MAX_ALT": "1000",
+  "NADIR_LOWALT_THR": "1.50:1000",
+  "NADIR_LCS_PER_FRAME": "1"
+ },
+ "fine_over": {
+  "loftr_thr": 0.0,
+  "accept_thr": 145,
+  "fallback_accept_thr": 188,
+  "centre_accept_thr": 188,
+  "early_exit": 322,
+  "match_canvas": "fit",
+  "dem_height": true,
+  "rot_turn_min_deg": 7.0,
+  "image_tilt_weight": 0.25,
+  "rot_roll_slope": -0.16,
+  "rot_guard_max_roll": 30.0,
+  "image_tilt_refine": true,
+  "image_tilt_dem": true,
+  "image_tilt_quality_pct": 40.0,
+  "scale_consistency_max": 0.2,
+  "takeoff_elev_check_m": 30.0,
+  "image_tilt_max_deg": 3.0,
+  "dem_gate_m": 20.0,
+  "image_tilt_dem_nogate": true,
+  "image_tilt_weight_frame": {
+   "bands": [
+    350,
+    1000,
+    1500
+   ],
+   "s_imu": [
+    1.7,
+    0.77,
+    0.75,
+    0.89
+   ],
+   "cal": [
+    94.7,
+    15.36,
+    5.406,
+    5.736
+   ]
+  },
+  "image_tilt_dem_select": true,
+  "ambiguity_rho": 0.5,
+  "ambiguity_pos": true,
+  "ambiguity_min_sigma": 8.0
+ },
+ "fine_cuda_graph": false,
+ "corr_batch": 2,
+ "fft_cache": false,
+ "mag_declination": true,
+ "no_desc": true,
+ "s250": "cs250_d2ns_s1500.ckpt",
+ "final_rules": true,
+ "corro_safe": true,
+ "corro_reach_z": "off",
+ "corro_require": [
+  "margin"
+ ],
+ "corro_checks": [
+  "margin",
+  "ratio",
+  "vz",
+  "geom"
+ ],
+ "corro_need": 2,
+ "corro_margin": 2.0,
+ "corro_vz_family": 2.5,
+ "corro_n_min": 3,
+ "corro_inl_min": 20,
+ "corro_hull_min": 0.06,
+ "abstain_hook_defer": true,
+ "defer_min_left_s": 0,
+ "switch_model": "configs/switch_v4.json",
+ "position_rule": "ivw4",
+ "position_min_alt": 1000,
+ "corro_high_alt_ref": "agl",
+ "corro_family_rule": {
+  "families": {
+   "token": [
+    "reported",
+    "searched"
+   ],
+   "edge": [
+    "cfog_fine",
+    "cfog_coarse",
+    "struct"
+   ]
+  },
+  "require": [
+   "token",
+   "edge"
+  ],
+  "unique": true
+ },
+ "corro_high_alt_m": 1500,
+ "corro_high_vz": 1000000000.0
+}
