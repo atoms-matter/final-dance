@@ -58,6 +58,7 @@
  "fine_cuda_graph": false,
  "corr_batch": 8,
  "fft_cache": true,
+ "fine_skip_fpn": true,
  "mag_declination": true,
  "no_desc": true,
  "s250": "cs250_d2ns_s1500.ckpt"
