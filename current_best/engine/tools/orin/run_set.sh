@@ -7,6 +7,8 @@
 set -eu
 E=/code/current_best/engine
 ARM=${1:-endterm_ours_no_abstention}; N=${2:-1000000}; MAP_NAME=${MAP_NAME:-d1}
+OUTDIR=${OUTDIR:-/out}
+mkdir -p "$OUTDIR"
 M=/tmp/models; mkdir -p "$M"
 for f in /opt/nadir/models/* /data/models_extra/*; do ln -sfn "$f" "$M/$(basename "$f")"; done
 cat > /tmp/cfg.json <<J
@@ -15,6 +17,8 @@ J
 cd "$E"
 export PYTHONPATH="$E:$E/fine_bs:$E/fine_bs/scripts" PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/tmp/pyc HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1
 export TORCH_HOME="$M/torch" OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 GDAL_CACHEMAX=512
-echo "arm $ARM, n $N, map $MAP_NAME, $(date -u)" | tee /out/info.txt
+export GTIFF_MAX_CUMULATED_MEM_USAGE="${GTIFF_MAX_CUMULATED_MEM_USAGE:-200000000}"
+echo "arm $ARM, n $N, map $MAP_NAME, $(date -u)" | tee "$OUTDIR/info.txt"
 python3 tools/run_local.py --config /tmp/cfg.json --arm "tools/param/arms/$ARM.json" --metadata /data/set/metadata.csv \
-  --images /data/set/images --out /out/run.jsonl --prior-sc --n "$N" 2> /out/stderr.log | tee /out/summary.txt
+  --images /data/set/images --out "$OUTDIR/run.jsonl" --prior-sc --n "$N" > "$OUTDIR/summary.txt" 2> "$OUTDIR/stderr.log"
+tail -n 1 "$OUTDIR/summary.txt"
