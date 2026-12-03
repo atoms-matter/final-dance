@@ -3,7 +3,7 @@ import json, re, statistics, sys
 from pathlib import Path
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "/out/ab")
-REF, FAST = "endterm_ref_a0b11cc", "endterm_ours_no_abstention"
+REF, FAST = "endterm_ref_a0b11cc", (sys.argv[2] if len(sys.argv) > 2 else "the_chosen_one")
 
 
 def rows(arm):

@@ -85,11 +85,13 @@ def main():
                            mask=(m["lat_gtruth"], m["lon_gtruth"], a.mask_truth_m) if a.mask_truth_m else None,
                            truth_xy=(gx, gy) if a.abstain_log else None, negative=a.negative)
         MP.sample("after_run", i + 1, seconds=round(time.monotonic() - t0, 3), why=(final or {}).get("why"))
-        dt = dbg.get("t_total", time.monotonic() - t0)       # A4: pipeline time only; job B's shadow arms run after it and must not count
+        completed = time.monotonic()                          # wall clock when run() returned (logged only: result_seconds / timed_out for tools/orin/ab_read.py)
+        dt = dbg.get("t_total", completed - t0)       # A4: pipeline time only; job B's shadow arms run after it and must not count
         d = msgs[-1] if dt > a.budget and msgs else final        # what the supervisor would have answered
         e = haversine(d["lat"], d["lon"], m["lat_gtruth"], m["lon_gtruth"]) if d.get("lat") is not None else None
         sa = float(r["alt_true"]) if r.get("alt_true") else m["alt"]      # wrong-height sets: the pipeline sees alt, the score uses the true height
-        p = (FAR if a.negative else points(e, sa, m["cam_fx"])) if d["status"] == "match" else 0
+        physical_points = points(e, sa, m["cam_fx"]) if d["status"] == "match" else 0     # as fast-candidate 222e83c, but the answer picked above is unchanged
+        p = (FAR if a.negative else physical_points) if d["status"] == "match" else 0
         tot += p; n_ans += d["status"] == "match"; n_wrong += p == FAR
         r1 = (dbg.get("coarse") or {}).get("r1_ll")      # Q1 rank 1: what the last-answer rule would answer (gate sweep)
         dbg["coarse_r1_err_m"] = haversine(r1[0], r1[1], m["lat_gtruth"], m["lon_gtruth"]) if r1 else None
@@ -98,6 +100,8 @@ def main():
             sd["err_m"] = haversine(sd["lat"], sd["lon"], m["lat_gtruth"], m["lon_gtruth"]) if sd.get("lat") is not None else None
             sd["points"] = points(sd["err_m"], sa, m["cam_fx"]) if sd["status"] == "match" else 0
         out.write(json.dumps(dict(filename=k, alt=m["alt"], alt_true=sa, status=d["status"], why=d["why"], conf=d["conf"], err_m=e, points=p, seconds=dt, over=dt > 30,
+                                  lat=d.get("lat"), lon=d.get("lon"), physical_points=physical_points,
+                                  result_seconds=min(completed, deadline) - t0, timed_out=completed > deadline,
                                   meta_err=err, debug=dbg), default=float) + "\n"); out.flush()
         print(f"{i + 1}/{len(rows)} {k[:12]} alt {m['alt']:.0f} {d['status']} {d['why']} err {e if e is None else round(e, 1)} pts {p} {dt:.1f}s | "
               f"acc {tot / 10 / (i + 1):.4f} answered {n_ans} wrong {n_wrong}"

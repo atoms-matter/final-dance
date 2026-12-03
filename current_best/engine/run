@@ -2,7 +2,7 @@
 set -eu
 engine=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export PYTHONPATH="$engine${PYTHONPATH:+:$PYTHONPATH}"
-export NADIRX_CONFIG="${NADIRX_CONFIG:-$engine/configs/submission_fast.json}"
+export NADIRX_CONFIG="${NADIRX_CONFIG:-$engine/configs/the_chosen_one.json}"
 export TORCH_HOME="${TORCH_HOME:-/data/models/torch}"
 export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1 NADIR_OFFLINE=1
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-4}" GDAL_CACHEMAX="${GDAL_CACHEMAX:-512}"
