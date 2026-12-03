@@ -298,6 +298,6 @@ class Cfog:
                 out[name] = self._rank(prepared_fine, feat, gsd, px, py)
             else:
                 out[name] = self.one(f, img, north, folder, gsd, px, py, err_cfg, feat, dyaw, dscale)
-            if self.dev == "cuda":
-                torch.cuda.empty_cache()
+        if self.dev == "cuda":   # 3 Dec: once per photo, not after each of the three rankers (~37 ms a call on the laptop); the blocks one ranker
+            torch.cuda.empty_cache()   # frees are reused by the next, and no value depends on when the cache is returned to the driver
         return out
