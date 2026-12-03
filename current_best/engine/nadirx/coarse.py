@@ -6,6 +6,7 @@ reported heading. The lists are fused into Q1: the sweep's first spot, then 4 wR
 from the same wRRF, every spot more than 128 m from the others. Coordinates are the map's CRS (metres); `to_ll` turns them into lat/lon.
 The 86-version search for the fallback layer is `search86`, which stops on the clock and keeps its best version so far.
 """
+import hashlib
 import json
 import math
 import time
@@ -329,7 +330,6 @@ def photo_lora_path(cfg, log=print):
     p = Path(name) if Path(name).is_absolute() or "/" in name else Path(cfg["models"]) / name
     if not p.exists() and p.name == "coarse_photo_lora.pt":       # not copied into the models folder: use the copy shipped in the repo
         p = Path(__file__).resolve().parent.parent / "weights" / p.name
-    import hashlib
     h = hashlib.sha256(open(p, "rb").read()).hexdigest()
     log(f"COARSE photo LoRA = {p} sha256 {h[:16]}")
     if not cfg.get("coarse_photo_lora_any"):
@@ -342,6 +342,13 @@ class Coarse:
         self.cfg, self.dev, self.log = cfg, dev, log
         torch.manual_seed(cfg.get("seed", 42))
         lora = None if str(cfg.get("maplora")).lower() == "none" else cfg["maplora"]       # job A arm stock_tokens: stock DINOv2 tokens
+        pre = Path(cfg["preprocess"])
+        self.store = Path(cfg.get("tokens_dir") or pre / ("tokens" if lora else "tokens_stock"))
+        stamp = self.store.parent / "token_checkpoint.sha256"
+        if lora and self.store.name == "tokens" and stamp.is_file():
+            current = hashlib.sha256(Path(lora).read_bytes()).hexdigest()
+            if current != stamp.read_text().strip():
+                raise ValueError(f"MapLoRA checkpoint does not match the prepared tokens in {self.store}")
         photo = None if lora else photo_lora_path(cfg, log)       # coarse adapter W (photo-side LoRA on the stock tokens); off unless set
         self.ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev, lora=lora, half=cfg.get("half_weights", True),
                            photo_lora=photo, photo_lora_scale=float(cfg.get("coarse_photo_lora_scale", 1.0)))
@@ -357,7 +364,6 @@ class Coarse:
         lohi = json.load(open(Path(cfg["preprocess"]) / "coarse_lohi.json"))
         self.scene = MapPan(cfg["map"], lohi["lo"], lohi["hi"], lohi.get("local"))
         self.facet = PL.DEFAULTS["facet"]
-        self.store = Path(cfg.get("tokens_dir") or Path(cfg["preprocess"]) / ("tokens" if lora else "tokens_stock"))
         pcas = {}
         if lora is None:    # stock tokens: the store's own fitted PCA (preprocess tokens_variant "stock"), shared by its levels
             pp = sorted(self.store.glob("L*/pca.pt"))
@@ -368,7 +374,6 @@ class Coarse:
         self.loc_sweep = PL.Locator(self.ext, pcas, self.facet, dev, {**SWEEP, **speed, "polarity_from": cfg.get("sweep_polarity", "all")})
         self.loc_rep = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="off", **speed))
         self.loc86 = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="always", **speed))
-        pre = Path(cfg["preprocess"])
         self.bank = Path(cfg.get("bank_dir") or pre / "bank")
         self.cfog_dir = Path(cfg.get("cfog_dir") or pre / "cfog")
 

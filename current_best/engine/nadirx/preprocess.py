@@ -14,6 +14,7 @@ Layout written:
   tokens/L<level>/            maplora token store per zoom level, maplora's own PCA
   dem/dem.tif (+ dem.json)    the declared DEM tiles (cfg dem_src, default <models>/dem) cut to the map + 20 km (nadirx/dem.py); skipped without tiles
   map_inputs.json             raw map inventory and stretch settings used to check resumed builds
+  token_checkpoint.sha256     MapLoRA hash used to prevent mixing incompatible token bands
   manifest.json               every file with its size and sha256 of the small ones, and the settings it was built with
 """
 import glob
@@ -93,6 +94,18 @@ def _check_map_inputs(files, out, cfg, log, *, prep):
             raise ValueError(f"map files or stretch changed since preprocessing began in {out}. Use a fresh output directory.")
         return
     _write_text_atomic(stamp, current)
+
+
+def _check_token_checkpoint(out, models, *, prep):
+    stamp = out / "token_checkpoint.sha256"
+    checkpoint = models.get("maplora")
+    if stamp.exists():
+        if not checkpoint or not Path(checkpoint).is_file() or stamp.read_text().strip() != _sha(checkpoint):
+            raise ValueError(f"MapLoRA checkpoint changed or is missing for {out}. Use the original checkpoint or a fresh output directory.")
+    elif prep and checkpoint and Path(checkpoint).is_file() and not (out / "tokens").exists():
+        # Legacy token files may already have a different checkpoint. Avoid
+        # certifying their provenance retroactively.
+        _write_text_atomic(stamp, _sha(checkpoint) + "\n")
 
 
 def to_zone(f, epsg, out, log):
@@ -427,6 +440,7 @@ def run(map_dir, out, models, cfg=None, dev="cuda", stage="all", shard=(0, 1)):
     out.mkdir(parents=True, exist_ok=True)
     log = _log(out)
     t_all = time.time()
+    _check_token_checkpoint(out, models, prep=stage in ("all", "prep"))
     if stage in ("all", "prep"):
         src, epsg = prep(map_dir, out, cfg, log)
         levels, sides, scales = needed(cfg)
