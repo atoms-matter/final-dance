@@ -1,5 +1,7 @@
-"""Tier-1 runner (build plan 7.1): the whole pipeline in-process on dev frames, with the deadline clock, scored with the organisers' rule.
+"""Tier-1 in-process replay on dev frames, with a deadline clock and WGS84 scoring.
 The 5 km search-centre offset and the error signs are hashed from the FILE NAME only. One JSON line per frame.
+seconds is pipeline compute time; result_seconds estimates when a result would be released.
+For IPC, restarts and work carried over at a timeout, benchmark run serve with the evaluation harness.
   tests/env.sh python tools/run_local.py --config cfg.json --metadata eval_d1/metadata.csv --images eval_d1/images --out run.jsonl [--n 20] [--wrong]"""
 import argparse, csv, json, math, os, sys, time
 from pathlib import Path
@@ -22,6 +24,16 @@ def haversine(a, b, c, d):
     return 2 * 6371008.8 * math.asin(math.sqrt(h))
 
 
+def choose_result(final, completed, deadline, staged):
+    """A timely final result wins, otherwise use the last decision received by the cutoff."""
+    if completed <= deadline:
+        return final
+    for sent_at, decision in reversed(staged):
+        if sent_at <= deadline:
+            return decision
+    return dict(status="no_match", lat=None, lon=None, conf=None, why="deadline_no_decision")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config"); ap.add_argument("--metadata", required=True); ap.add_argument("--images", required=True); ap.add_argument("--out", required=True)
@@ -39,6 +51,7 @@ def main():
                     "every answer is wrong (the layer's off-target frames)")
     a = ap.parse_args()
     import torch
+    from nadir.geo import geodesic_m
     from nadirx.pipeline import Pipeline
     cfg = C.load(a.config); cfg["images"] = a.images
     if a.arm:
@@ -59,34 +72,47 @@ def main():
     if not a.no_warm:
         pl.warm()           # as serve does at start-up
     err = dict(yaw_err_deg=a.err[0], scale_err=a.err[1]) if a.err else dict(yaw_err_deg=10.0, scale_err=0.1) if a.wrong else None
-    out, tot, n_ans, n_wrong = open(a.out, "w"), 0.0, 0, 0
+    out = open(a.out, "w")
+    tot, n_ans, n_wrong, n_physical_wrong = 0.0, 0, 0, 0
     for i, r in enumerate(rows):
         m = FR.parse(r); k = m["filename"]
         x, y = pl.coarse.scene.to_map([m["lat_gtruth"]], [m["lon_gtruth"]]); gx, gy = float(x[0]), float(y[0])
         rr, th = (5500.0 + 2000.0 * FR.u01(k, "r")) if a.negative else PRIOR_M * math.sqrt(FR.u01(k, "r")), 2 * math.pi * FR.u01(k, "t")
         prior = None if a.prior_sc else (gx + rr * math.sin(th), gy + rr * math.cos(th))     # None: Pipeline.run uses lat_sc / lon_sc
-        t0 = time.monotonic(); deadline = t0 + a.budget; msgs = []
-        final, dbg = pl.run(r, lambda: max(0.0, deadline - time.monotonic()), msgs.append, err=err, key=k, prior_xy=prior,
+        t0 = time.monotonic()
+        deadline = t0 + a.budget
+        staged = []
+
+        def stage(candidate):
+            staged.append((time.monotonic(), dict(candidate)))
+
+        final, dbg = pl.run(r, lambda: max(0.0, deadline - time.monotonic()), stage, err=err, key=k, prior_xy=prior,
                            mask=(m["lat_gtruth"], m["lon_gtruth"], a.mask_truth_m) if a.mask_truth_m else None,
                            truth_xy=(gx, gy) if a.abstain_log else None, negative=a.negative)
-        dt = dbg.get("t_total", time.monotonic() - t0)       # A4: pipeline time only; job B's shadow arms run after it and must not count
-        d = msgs[-1] if dt > a.budget and msgs else final        # what the supervisor would have answered
-        e = haversine(d["lat"], d["lon"], m["lat_gtruth"], m["lon_gtruth"]) if d.get("lat") is not None else None
+        completed = time.monotonic()
+        dt = dbg.get("t_total", completed - t0)  # preserve historical pipeline compute timing
+        d = choose_result(final, completed, deadline, staged)
+        e = geodesic_m(d["lat"], d["lon"], m["lat_gtruth"], m["lon_gtruth"]) if d.get("lat") is not None else None
         sa = float(r["alt_true"]) if r.get("alt_true") else m["alt"]      # wrong-height sets: the pipeline sees alt, the score uses the true height
-        p = (FAR if a.negative else points(e, sa, m["cam_fx"])) if d["status"] == "match" else 0
+        physical_points = points(e, sa, m["cam_fx"]) if d["status"] == "match" else 0
+        p = FAR if a.negative and d["status"] == "match" else physical_points
         tot += p; n_ans += d["status"] == "match"; n_wrong += p == FAR
+        n_physical_wrong += physical_points == FAR
         r1 = (dbg.get("coarse") or {}).get("r1_ll")      # Q1 rank 1: what the last-answer rule would answer (gate sweep)
-        dbg["coarse_r1_err_m"] = haversine(r1[0], r1[1], m["lat_gtruth"], m["lon_gtruth"]) if r1 else None
+        dbg["coarse_r1_err_m"] = geodesic_m(r1[0], r1[1], m["lat_gtruth"], m["lon_gtruth"]) if r1 else None
         dbg["coarse_r1_points"] = points(dbg["coarse_r1_err_m"], sa, m["cam_fx"]) if r1 else 0
         for arm, sd in (dbg.get("shadow") or {}).items():
-            sd["err_m"] = haversine(sd["lat"], sd["lon"], m["lat_gtruth"], m["lon_gtruth"]) if sd.get("lat") is not None else None
+            sd["err_m"] = geodesic_m(sd["lat"], sd["lon"], m["lat_gtruth"], m["lon_gtruth"]) if sd.get("lat") is not None else None
             sd["points"] = points(sd["err_m"], sa, m["cam_fx"]) if sd["status"] == "match" else 0
-        out.write(json.dumps(dict(filename=k, alt=m["alt"], alt_true=sa, status=d["status"], why=d["why"], conf=d["conf"], err_m=e, points=p, seconds=dt, over=dt > 30,
+        out.write(json.dumps(dict(filename=k, alt=m["alt"], alt_true=sa, status=d["status"], why=d["why"], conf=d["conf"],
+                                  lat=d["lat"], lon=d["lon"], err_m=e, points=p, physical_points=physical_points,
+                                  seconds=dt, over=dt > 30, result_seconds=min(completed, deadline) - t0, timed_out=completed > deadline,
                                   meta_err=err, debug=dbg), default=float) + "\n"); out.flush()
         print(f"{i + 1}/{len(rows)} {k[:12]} alt {m['alt']:.0f} {d['status']} {d['why']} err {e if e is None else round(e, 1)} pts {p} {dt:.1f}s | "
               f"acc {tot / 10 / (i + 1):.4f} answered {n_ans} wrong {n_wrong}"
               + (f" | mem gpu_reserved {torch.cuda.memory_reserved() / 1e9:.2f} GB rss {int(open('/proc/self/statm').read().split()[1]) * os.sysconf('SC_PAGE_SIZE') / 1e9:.2f} GB" if torch.cuda.is_available() else ""), flush=True)   # audit 19 Nov: memory growth per frame
-    print(json.dumps(dict(frames=len(rows), accuracy=tot / 10 / max(1, len(rows)), answered=n_ans, wrong=n_wrong)))
+    print(json.dumps(dict(frames=len(rows), accuracy=tot / 10 / max(1, len(rows)), answered=n_ans,
+                          wrong=n_wrong, wrong_over_8_sigma=n_physical_wrong)))
 
 
 if __name__ == "__main__":
