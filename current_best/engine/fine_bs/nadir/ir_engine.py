@@ -781,6 +781,7 @@ class Engine:
         self._pv = []  # audit 20 Nov: near misses for pose_verify (this pass)
         if self._hmult == 1.0:  # not inside a fallback retry (the retry keeps the first pass's notes)
             self._hnote = dict(takeoff_elev=("missing" if self.dem is not None and self._dem_ctx is None else None))
+            self._tilt_memo = []  # 3 Dec: the per-frame tilt memo starts empty every frame
         if self._hmult != 1.0 and self._hnote.get("takeoff_elev") == "implausible":  # a fallback retry keeps the first pass's verdict
             self._dem_ctx = None
         chk = self.cfg.get("takeoff_elev_check_m")
@@ -1419,7 +1420,28 @@ class Engine:
         h = float(rec["height_agl_m"])
         return dict(h_given=round(h, 2), h_matched=round(h * float(np.clip(raw, 0.6, 1.6)), 2), ray_scale_raw=round(float(raw), 4))
 
+    _TILT_NOTES = ("tilt_refined", "tilt_refine_error", "tilt_rms3", "tilt_rmsp", "tilt_dem_rejected", "tilt_var")
+
     def _image_tilt(self, best, rq):
+        """3 Dec: per-frame memo of _image_tilt_impl. The emitted proposal and the final answer of a frame are usually the same match, and the
+        tilt fit (sub-pixel refinement + DEM PnP, ~0.2 s on a laptop) was solved again for each. A hit needs the very same match result object
+        (identity, not id()), the same rectifier object and the same matching gsd; it returns the stored value and re-writes the same height notes,
+        so outputs and debug are unchanged. The memo is cleared at the start of every frame (see _pass), so nothing carries between frames."""
+        memo = getattr(self, "_tilt_memo", None)
+        if memo is None:
+            memo = self._tilt_memo = []
+        g_ = (best.get("g"), self._g)
+        for res_, rq_, gk, val, notes in memo:
+            if res_ is best["res"] and rq_ is rq and gk == g_:
+                self._hnote.update(notes)
+                return None if val is None else np.array(val, copy=True)
+        before = {k: self._hnote[k] for k in self._TILT_NOTES if k in self._hnote}
+        val = self._image_tilt_impl(best, rq)
+        notes = {k: self._hnote[k] for k in self._TILT_NOTES if k in self._hnote and (k not in before or self._hnote[k] is not before[k])}
+        memo.append((best["res"], rq, g_, None if val is None else np.array(val, copy=True), notes))
+        return val
+
+    def _image_tilt_impl(self, best, rq):
         """This frame's camera tilt from the image, relative to the IMU (degrees about camera x, y): planar PnP (IPPE, LM-refined, lowest reprojection with the camera above the ground)
         on the RANSAC inliers traced back to the original frame, object points = map crop pixels on the ground plane. None with < 30 inliers or no pose."""
         pts = np.asarray(best["res"].get("inlier_pts", []), float).reshape(-1, 4)
