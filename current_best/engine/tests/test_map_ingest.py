@@ -42,6 +42,31 @@ def scene(path, x0, y0, w, h, epsg=32642, margin=0, dtype="uint16"):
 
 
 class Ingest(unittest.TestCase):
+    def test_token_levels_allow_gaps_but_require_the_query_pca_width(self):
+        import torch
+        from coarse.common import mpp_of
+        from nadirx.coarse import Coarse, token_levels
+
+        with tempfile.TemporaryDirectory() as t:
+            store = Path(t)
+            pca = torch.zeros(768), torch.zeros(768, 128), None
+            with self.assertRaisesRegex(FileNotFoundError, "No prepared token levels"):
+                token_levels(store, pca)
+
+            for level in (1, 3):
+                directory = store / f"L{level}"
+                directory.mkdir()
+                (directory / "meta.json").write_text('{"C": 128}')
+            coarse = Coarse.__new__(Coarse)
+            coarse.cfg, coarse.log = {}, lambda message: None
+            coarse._built = token_levels(store, pca)
+            self.assertEqual(coarse.levels({"gsd": mpp_of(3), "h": 200}), (3, [3]))
+            self.assertEqual(coarse.levels({"gsd": mpp_of(4), "h": 200}), (3, [3]))
+
+            (store / "L3/meta.json").write_text('{"C": 64}')
+            with self.assertRaisesRegex(ValueError, "64 token channels"):
+                token_levels(store, pca)
+
     def test_token_checkpoint_is_fixed_across_preprocessing_stages(self):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
