@@ -80,6 +80,24 @@ def load_crop(d, px, py, radius, dev, threads=4):
     return PL.Store(M, V[None], m["x0"] + c0 * k * s, m["y0"] - r0 * k * s, s, torch.tensor(m["mean"][:C]), torch.tensor(m["std"][:C]))
 
 
+def token_levels(store, pca):
+    """Validate level metadata against the PCA used for query tokens."""
+    mean, components, _ = pca
+    channels = mean.numel() if components is None else components.shape[1]
+    levels = []
+    for meta in store.glob("L*/meta.json"):
+        suffix = meta.parent.name[1:]
+        if not suffix.isdigit():
+            continue
+        count = json.loads(meta.read_text())["C"]
+        if count != channels:
+            raise ValueError(f"{meta.parent} has {count} token channels, but the matcher uses {channels}. Rebuild this token store.")
+        levels.append(int(suffix))
+    if not levels:
+        raise FileNotFoundError(f"No prepared token levels under {store}")
+    return sorted(levels)
+
+
 class Desc(DS.Descriptors):
     """BoQ + MegaLoc. The map side (the bank) is stock; the photo side is boq_main / megaloc_main after ONE stock pass of blocks 1-7 (T7 build note).
     The bank may be int8 with one fp32 scale per descriptor (T4 arm B: `<name>_s_<i>_<j>.npy` beside each int8 chunk)."""
@@ -374,6 +392,7 @@ class Coarse:
             mu_, V_ = pcas[self.facet][0], pcas[self.facet][1]
             if V_ is not None and V_.shape[1] > PL.DEFAULTS["dims"]:     # a 128-channel stock store with the 64-number PCA: keep its first dims (as load_crop)
                 pcas[self.facet] = (mu_, V_[:, :PL.DEFAULTS["dims"]].contiguous()) + tuple(pcas[self.facet][2:])
+        self._built = token_levels(self.store, pcas.get(self.facet, self.ext.fixed_pca))
         speed = dict(corr_batch=int(cfg.get("corr_batch", PL.DEFAULTS["corr_batch"])), drop_blank=cfg.get("drop_blank"),
                      fft_cache=bool(cfg.get("fft_cache", PL.DEFAULTS["fft_cache"])))     # audit 19 Nov (as FoggyMIND fb1b50a): memory only (8 GB laptop GPU); default unchanged
         self.loc_sweep = PL.Locator(self.ext, pcas, self.facet, dev, {**SWEEP, **speed, "polarity_from": cfg.get("sweep_polarity", "all")})
@@ -399,13 +418,13 @@ class Coarse:
 
     def levels(self, f):
         L = level_of(f["gsd"])
-        if not hasattr(self, "_built"):     # audit 19 Nov: a level the map was not preprocessed for (e.g. a 3 km frame on a map built to 2.2 km) degrades to the nearest built level instead of crashing the frame
-            self._built = sorted(int(p.name[1:-5]) for p in self.store.glob("L*.done") if p.name[1:-5].isdigit())
-        if self._built and L not in self._built:
+        if L not in self._built:
             L2 = min(self._built, key=lambda b: abs(b - L))
             self.log(f"token level L{L} not built: using L{L2}")
             L = L2
-        rep = [L] + ([L - 1] if (L > 0 and f["h"] < float(self.cfg.get("finer_below_m", 1000.0)) and self.cfg.get("finer_level", True)) else [])
+        use_finer = (L - 1 in self._built and f["h"] < float(self.cfg.get("finer_below_m", 1000.0))
+                     and self.cfg.get("finer_level", True))
+        rep = [L, L - 1] if use_finer else [L]
         return L, rep
 
     @torch.no_grad()
