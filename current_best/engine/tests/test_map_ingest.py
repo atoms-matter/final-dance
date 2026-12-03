@@ -42,6 +42,25 @@ def scene(path, x0, y0, w, h, epsg=32642, margin=0, dtype="uint16"):
 
 
 class Ingest(unittest.TestCase):
+    def test_token_checkpoint_is_fixed_across_preprocessing_stages(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            raster = root / "scene.tif"
+            out = root / "preprocess"
+            checkpoint = root / "weights.pt"
+            checkpoint.write_bytes(b"first checkpoint")
+            scene(raster, 805000.0, 3000000.0, 96, 96)
+            PP.run(raster, out, {"maplora": checkpoint}, stage="prep", dev="cpu")
+            renamed = checkpoint.rename(root / "same-weights.pt")
+            PP.run(raster, out, {"maplora": renamed}, stage="prep", dev="cpu")
+            renamed.write_bytes(b"other checkpoint")
+            for stage in ("all", "build", "finish"):
+                with self.subTest(stage=stage), self.assertRaisesRegex(ValueError, "MapLoRA checkpoint changed"):
+                    PP.run(raster, out, {"maplora": renamed}, stage=stage, dev="cpu")
+            from nadirx.coarse import Coarse
+            with self.assertRaisesRegex(ValueError, "MapLoRA checkpoint does not match"):
+                Coarse(dict(maplora=renamed, preprocess=out), dev="cpu")
+
     def test_resume_checks_map_inputs_before_reusing_map_outputs(self):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
