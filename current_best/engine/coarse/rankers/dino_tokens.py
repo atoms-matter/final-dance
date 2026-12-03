@@ -11,6 +11,7 @@ Evidence for each choice: Nadir-spider/coarse-final/README.md.
 import copy
 import json
 import math
+import os
 import time
 from pathlib import Path
 
@@ -119,7 +120,12 @@ class Dino:
             half = net is None
         if net is None:
             # Offline: load the cached hub repo (TORCH_HOME/hub/facebookresearch_dinov2_main); PARAM nodes cannot reach GitHub.
-            local = Path(torch.hub.get_dir()) / "facebookresearch_dinov2_main"
+            hub_dir = Path(torch.hub.get_dir())
+            local = hub_dir / "facebookresearch_dinov2_main"
+            if os.environ.get("NADIR_OFFLINE") == "1":
+                for required in (local / "hubconf.py", hub_dir / "checkpoints" / f"{hub}_pretrain.pth"):
+                    if not required.is_file():
+                        raise FileNotFoundError(f"Offline DINOv2 asset missing: {required}")
             net = (torch.hub.load(str(local), hub, source="local") if local.is_dir()
                    else torch.hub.load("facebookresearch/dinov2:main", hub, trust_repo=True, skip_validation=True))
         self.net = net.to(dev).eval().requires_grad_(False)
