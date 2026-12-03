@@ -304,7 +304,7 @@ class Engine:
         _memlog(_mem, "vlad_state_loaded")
         self.tmp = tempfile.mkdtemp(prefix="ir_engine_")
         self._ref, self._tl = str(ref), threading.local()
-        self.pool = ThreadPoolExecutor(max_workers=3)  # crops are cut from ref.tif in the background while the GPU matches the previous candidates
+        self.pool = ThreadPoolExecutor(max_workers=int(self.cfg.get("crop_threads") or 3))  # crops are cut from ref.tif in the background while the GPU matches the previous candidates (cfg crop_threads, default 3)
         with deterministic_scope():
             self.embed([self._write_png(np.zeros((256, 256), np.uint8), "warm")], batch=1)  # loads MegaLoc once
             fc = self.cfg.get("feature_cache_dir")  # cfg feature_cache_dir: memory-mapped fp16 scorer channels (built on the first start if missing), see nadir.ir_scores
@@ -329,6 +329,7 @@ class Engine:
         self.startup_s = time.perf_counter() - t0
         _memlog(_mem, "startup_done")
         self.last_candidate_s = 1.0
+        self.last_crop_wait_s = self.last_crop_read_s = 0.0  # crop-aware budget (cfg crop_aware_budget / crop_guard): blocked-on-crop and crop-read seconds of the last candidate
         self._alt = None  # this frame's height_agl_m (the gate's relief tolerance)
         self.dem, self._dem_ctx = None, None  # cfg dem_height (default off): GLO-30 ground height per candidate tile
         self._hmult, self._fp_m, self._hnote = 1.0, None, {}  # audit 19 Nov: scale-fallback height factor (DEM path), query footprint (m), per-frame height notes for the debug
@@ -450,6 +451,7 @@ class Engine:
         return lat, lon, size, gsd
 
     def _crop_at(self, lat, lon, size, gsd):
+        _t_read0 = time.perf_counter()  # crop timing (logged per candidate as cr)
         rgb = self._map(fine=bool(self.cfg.get("fine_map_root") or self.cfg.get("fine_map_src")) and gsd < max(self.cfg["crop_gsd"], self.cfg.get("fine_map_max_gsd") or 0.0)).crop(lat, lon, size, size, gsd)  # fine_map_max_gsd (default off): also read crops up to this matching gsd from the native satellite tif instead of the working copy
         la0, lo0 = offset_latlon(lat, lon, -size / 2, -size / 2)
         la1, lo1 = offset_latlon(lat, lon, size / 2, size / 2)
@@ -471,7 +473,7 @@ class Engine:
             gray = np.where(m_, np.clip(sharp, 1, 255), 0).astype(np.uint8)
         if self.cfg.get("map_lcn"):  # cfg map_lcn = sigma in px (default off): local contrast normalisation of the MAP crop only (the query is untouched), masked, nodata stays 0
             gray = photometric(gray, "lcn%g" % float(self.cfg["map_lcn"]))
-        return gray, dict(lat_min=float(la0), lat_max=float(la1), lon_min=float(lo0), lon_max=float(lo1))
+        return gray, dict(lat_min=float(la0), lat_max=float(la1), lon_min=float(lo0), lon_max=float(lo1), _t_read=round(time.perf_counter() - _t_read0, 4))
 
     def _h_eff(self, rec):
         """The height the pixel-to-ground scale is computed from (default off = height_agl_m): k * (height_agl_m - e), k = cfg gsd_scale (a camera constant: the true native gsd as a multiple of height / f), e = cfg ground_offset_m
@@ -913,9 +915,21 @@ class Engine:
         def candidate(rank, policy, stage_name):
             nonlocal best, t_match, t_crop
             ti = int(top[rank - 1])
+            fut = futures[ti]
+            if self.cfg.get("crop_guard") and not fut.done():   # cfg crop_guard (default off): a candidate whose crop is not ready yet and would not fit in the time left is skipped,
+                need = self.last_candidate_s + max(self.last_crop_read_s, self.last_crop_wait_s) + 0.5      # so a frame never runs past its budget waiting on a map read
+                if late[0] and self.cfg.get("verify_accept"):
+                    need += float(self.cfg.get("verify_reserve_s") or 0)
+                if remaining() < need:
+                    dbg.setdefault("crop_skipped", []).append([stage_name, rank, round(remaining(), 2), round(need, 2)])
+                    return False
             t0 = time.perf_counter()
-            gray, tile = futures[ti].result()
-            t_crop += time.perf_counter() - t0
+            gray, tile = fut.result()
+            cw = time.perf_counter() - t0
+            t_crop += cw
+            cr = float(tile.get("_t_read") or 0.0)
+            self.last_crop_wait_s = max(min(cw, 8.0), 0.5 * self.last_crop_wait_s)
+            self.last_crop_read_s = max(min(cr, 8.0), 0.5 * self.last_crop_read_s)
             t0 = time.perf_counter()
             g_raw, q_raw, rq_raw, gm_raw = gray, q05, self._rq, self._g  # verify_accept: this candidate's own raw crop and query (futures / q05 change with the gsd retry and pending crops are cancelled before verify)
             gray, q_use = apply_look(gray, q05, look[0])
@@ -956,7 +970,7 @@ class Engine:
                     _g = uav_position.ground_point(res["H"], qshape, tile, gray.shape); gpos = dict(glat=round(float(_g[0]), 7), glon=round(float(_g[1]), 7))
                 except Exception:
                     gpos = {}
-            dbg.setdefault("candidates", []).append(dict(stage=stage_name, rank=rank, **({} if look[0] is None else dict(look=look[0])), tile=self.tid[ti], inliers=res["inliers"], ok=bool(ok), s=round(dt, 3), **gpos,
+            dbg.setdefault("candidates", []).append(dict(stage=stage_name, rank=rank, **({} if look[0] is None else dict(look=look[0])), tile=self.tid[ti], inliers=res["inliers"], ok=bool(ok), s=round(dt, 3), cw=round(cw, 3), cr=round(cr, 3), **gpos,
                                                          **({} if sim is None else dict(h_scale=round(sim[0], 3), h_rot=round(sim[1], 1))), **({} if res.get("pooled_inl") is None else dict(pooled=res["pooled_inl"])), **({} if res.get("nwin") is None else dict(nwin=res["nwin"])), **self._match_feats(res, qshape),
                                                          **(self.shadow(res, tile, gray.shape, rec, qshape) if self.cfg.get("log_shadow") else {})))
             wk, mg = self.cfg.get("weak_defer") or 0, self.cfg.get("weak_defer_margin") or 0
@@ -1008,6 +1022,10 @@ class Engine:
 
         def can_continue():
             r = remaining()
+            if self.cfg.get("crop_aware_budget"):   # cfg crop_aware_budget (default off): the next candidate costs its matching AND the wait for its map crop
+                est = self.last_candidate_s + self.last_crop_wait_s
+                vr = float(self.cfg.get("verify_reserve_s") or 0) if (late[0] and self.cfg.get("verify_accept")) else 0.0
+                return r > 1.5 * est + 0.5 + vr
             vr = float(self.cfg.get("verify_reserve_s") or 0)     # cfg verify_reserve_s (default 0 = off): after the top-5 stage, start a candidate only if
             if late[0] and vr > 0 and self.cfg.get("verify_accept"):  # it can finish and still leave vr s, so verify (needs > 3 s) runs; on the Orin NX the
                 return r > 1.5 * self.last_candidate_s + 0.5 + vr      # late stages used to eat the clock and verify never ran
