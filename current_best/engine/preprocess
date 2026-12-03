@@ -5,4 +5,5 @@ export PYTHONPATH="$engine${PYTHONPATH:+:$PYTHONPATH}"
 export NADIRX_CONFIG="${NADIRX_CONFIG:-$engine/configs/submission_fast.json}"
 export TORCH_HOME="${TORCH_HOME:-/data/models/torch}"
 export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1 NADIR_OFFLINE=1
+export GTIFF_MAX_CUMULATED_MEM_USAGE="${GTIFF_MAX_CUMULATED_MEM_USAGE:-200000000}"
 exec "${PYTHON:-python3}" -m nadirx.preprocess "$@"
