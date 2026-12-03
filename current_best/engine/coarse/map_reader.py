@@ -52,6 +52,27 @@ def _weights(t, n):
     return w
 
 
+def _pan_overview_percentiles(overview):
+    """Compute NumPy's linear percentiles of the nonzero uint16 samples."""
+    pixels = overview.ravel()
+    block = 1 << 20
+    counts = np.zeros(1 << 16, dtype=np.int64)
+    for start in range(0, pixels.size, block):
+        counts += np.bincount(pixels[start:start + block], minlength=counts.size)
+    counts[0] = 0
+    cumulative = counts.cumsum()
+    if cumulative[-1] == 0:
+        raise ValueError("reference map has no valid sampled PAN pixels")
+
+    ranks = np.array([0.01, 0.99]) * (cumulative[-1] - 1)
+    floor = np.floor(ranks)
+    lower = np.searchsorted(cumulative, floor.astype(np.int64), side="right")
+    upper = np.searchsorted(cumulative, np.ceil(ranks).astype(np.int64), side="right")
+    fraction = ranks - floor
+    span = upper - lower
+    return np.where(fraction < 0.5, lower + span * fraction, upper - span * (1 - fraction))
+
+
 class Pan:
     """Scene read by windows as one simulated pan band (or RGB), with one 1-99 % stretch from an overview (or a local one, `local`)."""
 
@@ -65,15 +86,20 @@ class Pan:
         s = self.src()
         self.w = np.asarray(weights, np.float32)[:, None, None] if weights is not None else None
         self.bands = list(rgb) if view == "rgb" else list(range(1, s.count + 1))
-        ov = s.read(self.bands, out_shape=(len(self.bands), max(1, s.height // 32), max(1, s.width // 32)), resampling=Resampling.average).astype(np.float32)
-        ok = ov.min(0) > 0
-        if view == "pan":
-            v = self.mix(ov)[0][ok]
-            self.lo, self.hi = np.percentile(v, (1, 99))
-            self.local = local_grid(self.mix(ov)[0], ok, s.bounds, abs(s.res[0]) * s.height / ov.shape[1], float(self.lo), float(self.hi),
-                                    **local) if local is not None else None
+        ov = s.read(self.bands, out_shape=(len(self.bands), max(1, s.height // 32), max(1, s.width // 32)), resampling=Resampling.average)
+        if view == "pan" and s.count == 1 and ov.dtype == np.uint16 and weights is None and local is None:
+            self.lo, self.hi = _pan_overview_percentiles(ov)
+            self.local = None
         else:
-            self.lo, self.hi = np.percentile(ov[:, ok], 1, axis=1)[:, None, None], np.percentile(ov[:, ok], 99, axis=1)[:, None, None]
+            ov = ov.astype(np.float32)
+            ok = ov.min(0) > 0
+            if view == "pan":
+                pan = self.mix(ov)[0]
+                self.lo, self.hi = np.percentile(pan[ok], (1, 99))
+                self.local = local_grid(pan, ok, s.bounds, abs(s.res[0]) * s.height / ov.shape[1], float(self.lo), float(self.hi),
+                                        **local) if local is not None else None
+            else:
+                self.lo, self.hi = np.percentile(ov[:, ok], 1, axis=1)[:, None, None], np.percentile(ov[:, ok], 99, axis=1)[:, None, None]
         self.b, self.crs, self.res = s.bounds, s.crs, abs(s.res[0])
 
     def mix(self, a):
