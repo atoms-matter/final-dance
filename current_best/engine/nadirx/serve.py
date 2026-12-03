@@ -118,63 +118,41 @@ class Supervisor:
         return False
 
     def stop(self):
+        conn = self.conn
         if self.p is not None:
-            try:
-                self.conn.send(None)
-            except (BrokenPipeError, OSError):
-                pass
+            if conn is not None:
+                try:
+                    conn.send(None)
+                except OSError:
+                    pass
             self.p.join(0.5)
             if self.p.is_alive():
                 self.p.kill()
                 self.p.join(1)
-            self.p = self.conn = None
-
-    def _drain(self, ident):
-        """Read messages of an old frame until it reports done; kill the worker if it is still busy past its kill time."""
-        while self.busy_until is not None:
-            left = self.busy_until - time.monotonic()
-            if left <= 0 or not self.conn.poll(left):
-                log("worker still busy after the kill margin: restarting it")
-                self.start()
-                break
-            m = self.conn.recv()
-            if m.get("id") == ident and m["kind"] in ("done", "error"):
-                break
-        self.busy_until = None
+        if conn is not None:
+            conn.close()
+        self.p = self.conn = None
 
     def infer(self, row):
         """-> (decision or None, reason, seconds). audit 19 Nov: the frame's clock starts when its row arrives (a restart counts against it),
         and a dead or stuck worker is restarted in the background while this frame is answered no_match at once."""
         t0 = time.monotonic()
         deadline = t0 + float(self.cfg.get("answer_s", 27.0))
-        if self.p is None or not self.p.is_alive():
-            self.start_async()
-        while self.busy_until is not None:
-            now = time.monotonic()
-            if now >= deadline:
-                return None, "previous_frame_busy", now - t0
-            left = min(self.busy_until, deadline - 1.0) - now
-            # A finished worker can have its terminal message queued when requests arrive slowly.
-            if not self.conn.poll(max(0.0, left)):
-                if time.monotonic() >= self.busy_until:
-                    log("worker still busy after the kill margin: restarting it in the background")
-                    self.start_async()
-                else:
-                    return None, "previous_frame_busy", time.monotonic() - t0
-                break
-            m = self.conn.recv()
-            if m.get("id") == self._last and m["kind"] in ("done", "error"):
-                self.busy_until = None
-        if not self._check_ready(min(deadline - 1.0, t0 + float(self.cfg.get("ready_wait_s", 20.0)))):
-            return None, "worker_restarting", time.monotonic() - t0
-        ident = f"{time.monotonic_ns()}"
-        self.conn.send(dict(id=ident, row=row, deadline=deadline))
-        latest, reason = None, "timeout"
+        latest = None
         try:
+            if self.conn is None or self.p is None or not self.p.is_alive():
+                self.start_async()
+            if not self._finish_previous(deadline):
+                return None, "previous_frame_busy", time.monotonic() - t0
+            if not self._check_ready(min(deadline - 1.0, t0 + float(self.cfg.get("ready_wait_s", 20.0)))):
+                return None, "worker_restarting", time.monotonic() - t0
+            ident = f"{time.monotonic_ns()}"
+            self.conn.send(dict(id=ident, row=row, deadline=deadline))
+            reason = "timeout"
             while True:
                 left = deadline - time.monotonic()
-                if left <= 0 or not self.conn.poll(max(0.0, left)):
-                    self.busy_until, self._last = deadline + float(self.cfg.get("kill_after_s", 10.0)), ident    # answer now, let it finish
+                if left <= 0 or not self.conn.poll(left):
+                    self.busy_until, self._last = deadline + float(self.cfg.get("kill_after_s", 10.0)), ident
                     break
                 m = self.conn.recv()
                 if m.get("id") != ident:
@@ -188,10 +166,32 @@ class Supervisor:
                 elif m["kind"] == "error":
                     reason = "engine_error"
                     break
-        except (EOFError, BrokenPipeError, OSError):
+        except (EOFError, OSError):
+            # Retain the process handle so the next request can reap a failed worker before starting another.
+            if self.conn is not None:
+                self.conn.close()
+                self.conn = None
             reason = "worker_crash"
-            self.p = None
         return latest, reason, time.monotonic() - t0
+
+    def _finish_previous(self, deadline):
+        while self.busy_until is not None:
+            now = time.monotonic()
+            if now >= deadline:
+                return False
+            left = min(self.busy_until, deadline - 1.0) - now
+            # A finished worker can have its terminal message queued when requests arrive slowly.
+            if not self.conn.poll(max(0.0, left)):
+                if time.monotonic() >= self.busy_until:
+                    log("worker still busy after the kill margin: restarting it in the background")
+                    self.start_async()
+                else:
+                    return False
+                break
+            m = self.conn.recv()
+            if m.get("id") == self._last and m["kind"] in ("done", "error"):
+                self.busy_until = None
+        return True
 
 
 def serve(cfg, stdin=sys.stdin, stdout=sys.stdout):
