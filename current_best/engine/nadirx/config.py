@@ -43,7 +43,7 @@ DEFAULTS = dict(
     # Same windows, fits and answers (the cache may move LoFTR values in the last bits: CNN batch 1 + 1 instead of 2). fine_fused_match: LoFTR
     # coarse matching in the cuda_ops kernels (on, with fused_kernels). fine_verify_threads: the verify z calls (CPU) at once, same values (fine_bs
     # ir_engine.py, its one speed edit; 1 = as best-ship).
-    fine_query_cache=True, fine_ransac_thread=False, fine_fused_match=True,  fine_verify_threads=3,     # RANSAC thread: no gain at Orin size, and it
+    fine_query_cache=True, fine_skip_fpn=False, fine_ransac_thread=False, fine_fused_match=True, fine_verify_threads=3,  # RANSAC thread: no gain at Orin size, and it
                                                                                                          # matches windows past an early exit (job 801821)
     fine_cuda_graph=True,                         # CUDA graphs of MINIMA's CNN and coarse transformer (fixed 480 x 640 windows). bench/fine_bench.py
                                                   # (r15a, 9 Nov): same fit on all rows; A100 1.26-1.55x, MPS 5% no loss (launch cost matters more on Orin's CPU)
