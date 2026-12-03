@@ -149,20 +149,22 @@ class Supervisor:
         deadline = t0 + float(self.cfg.get("answer_s", 27.0))
         if self.p is None or not self.p.is_alive():
             self.start_async()
-        if self.busy_until is not None:
-            left = self.busy_until - time.monotonic()
-            while self.busy_until is not None:        # an old frame still running: wait for it, but never past this frame's own deadline
-                left = min(self.busy_until, deadline - 1.0) - time.monotonic()
-                if left <= 0 or not self.conn.poll(left):
-                    if time.monotonic() >= self.busy_until:
-                        log("worker still busy after the kill margin: restarting it in the background")
-                        self.start_async()
-                    else:
-                        return None, "previous_frame_busy", time.monotonic() - t0
-                    break
-                m = self.conn.recv()
-                if m.get("id") == self._last and m["kind"] in ("done", "error"):
-                    self.busy_until = None
+        while self.busy_until is not None:
+            now = time.monotonic()
+            if now >= deadline:
+                return None, "previous_frame_busy", now - t0
+            left = min(self.busy_until, deadline - 1.0) - now
+            # A finished worker can have its terminal message queued when requests arrive slowly.
+            if not self.conn.poll(max(0.0, left)):
+                if time.monotonic() >= self.busy_until:
+                    log("worker still busy after the kill margin: restarting it in the background")
+                    self.start_async()
+                else:
+                    return None, "previous_frame_busy", time.monotonic() - t0
+                break
+            m = self.conn.recv()
+            if m.get("id") == self._last and m["kind"] in ("done", "error"):
+                self.busy_until = None
         if not self._check_ready(min(deadline - 1.0, t0 + float(self.cfg.get("ready_wait_s", 20.0)))):
             return None, "worker_restarting", time.monotonic() - t0
         ident = f"{time.monotonic_ns()}"
