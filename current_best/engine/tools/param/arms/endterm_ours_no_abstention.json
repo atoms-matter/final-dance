@@ -59,6 +59,7 @@
  "corr_batch": 8,
  "fft_cache": true,
  "fine_skip_fpn": true,
+ "fine_ransac_thread": true,
  "mag_declination": true,
  "no_desc": true,
  "s250": "cs250_d2ns_s1500.ckpt"
