@@ -10,6 +10,37 @@ LIMIT = 4.4
 
 
 class T(unittest.TestCase):
+    def test_pipe_failure_preserves_decision_and_reaps_worker(self):
+        sup = S.Supervisor(dict(answer_s=2.0))
+        worker = sup.p = Mock()
+        worker.is_alive.side_effect = [True, False]
+        conn = sup.conn = Mock()
+        conn.poll.return_value = True
+        expected = {"status": "match", "lat": 27.0, "lon": 71.4}
+        conn.recv.side_effect = [{"id": "123", "kind": "decision", "value": expected}, EOFError]
+        with patch.object(S.time, "monotonic_ns", return_value=123):
+            result, reason, _ = sup.infer({"filename": "crashing"})
+        self.assertEqual((result, reason), (expected, "worker_crash"))
+        conn.close.assert_called_once()
+        self.assertIs(sup.p, worker)
+        self.assertIsNone(sup.conn)
+        sup.stop()
+        worker.join.assert_called_once()
+
+    def test_closed_pipe_during_dispatch_or_recovery(self):
+        for operation in ("send", "recv"):
+            with self.subTest(operation=operation):
+                sup = S.Supervisor(dict(answer_s=2.0))
+                sup.p = Mock()
+                conn = sup.conn = Mock()
+                conn.poll.return_value = True
+                sup.ready = operation == "send"
+                getattr(conn, operation).side_effect = OSError("closed")
+                result, reason, _ = sup.infer({"filename": "disconnect"})
+                self.assertEqual((result, reason), (None, "worker_crash"))
+                conn.close.assert_called_once()
+                self.assertIsNone(sup.conn)
+
     def test_finished_worker_is_reused_after_kill_margin(self):
         sup = S.Supervisor(dict(answer_s=2.0))
         sup.p = Mock()
