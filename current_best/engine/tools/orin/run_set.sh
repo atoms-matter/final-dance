@@ -1,12 +1,14 @@
 #!/bin/sh
 # Orin NX / Nano run of the final-dance pipeline on one test set, inside the frozen end-term image (nadir-endterm:jetson, Python 3.10).
-#   sh run_set.sh [arm] [n frames]        arm: a file name in tools/param/arms (default endterm_ours_no_abstention)
+#   sh run_set.sh [arm] [n frames] [budget s, default 27]        arm: a file name in tools/param/arms (default endterm_ours_no_abstention)
 # Mounts (read-only): /code = this repo, /data/pre = preprocessed store, /data/rawmap = raw map the store's map.vrt points at,
 # /data/dem = Copernicus GLO-30 tiles, /data/models_extra = cs250_d2ns_s1500.ckpt + maplora_ckpt.pt, /data/set = images/ + metadata.csv.
 # The image's /opt/nadir/models supplies MINIMA, minima_loftr_ft_s250.ckpt and the DINOv2 torch hub. Output: /out.
 set -eu
 E=/code/current_best/engine
 ARM=${1:-endterm_ours_no_abstention}; N=${2:-1000000}; BUDGET=${3:-27}; MAP_NAME=${MAP_NAME:-d1}
+OUTDIR=${OUTDIR:-/out}
+mkdir -p "$OUTDIR"
 M=/tmp/models; mkdir -p "$M"
 for f in /opt/nadir/models/* /data/models_extra/*; do ln -sfn "$f" "$M/$(basename "$f")"; done
 MAPJ=""; [ -n "${MAP:-}" ] && MAPJ="\"map\": \"$MAP\", "   # older preprocess manifests carry no source_rel: name the map explicitly
@@ -16,6 +18,8 @@ J
 cd "$E"
 export PYTHONPATH="$E:$E/fine_bs:$E/fine_bs/scripts" PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/tmp/pyc HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1
 export TORCH_HOME="$M/torch" OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 GDAL_CACHEMAX=512
-echo "arm $ARM, n $N, budget $BUDGET s, map $MAP_NAME, $(date -u)" | tee /out/info.txt
+export GTIFF_MAX_CUMULATED_MEM_USAGE="${GTIFF_MAX_CUMULATED_MEM_USAGE:-200000000}"
+echo "arm $ARM, n $N, budget $BUDGET s, map $MAP_NAME, $(date -u)" | tee "$OUTDIR/info.txt"
 python3 tools/run_local.py --config /tmp/cfg.json --arm "tools/param/arms/$ARM.json" --metadata /data/set/metadata.csv \
-  --images /data/set/images --out /out/run.jsonl --prior-sc --n "$N" --budget "$BUDGET" 2> /out/stderr.log | tee /out/summary.txt
+  --images /data/set/images --out "$OUTDIR/run.jsonl" --prior-sc --n "$N" --budget "$BUDGET" > "$OUTDIR/summary.txt" 2> "$OUTDIR/stderr.log"
+tail -n 1 "$OUTDIR/summary.txt"
