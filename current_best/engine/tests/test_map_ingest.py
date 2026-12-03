@@ -1,6 +1,8 @@
 """Map ingest (preprocess.single_source) on small fake scenes shaped like the real Cartosat-3 deliveries: uppercase .TIF, overlapping scenes on
 fractional grids with nodata margins, a scene in the next UTM zone, folders moved after the build, mixed data types. rasterio only.
   python -m unittest tests.test_map_ingest"""
+import json
+import os
 import shutil
 import sys
 import tempfile
@@ -40,6 +42,32 @@ def scene(path, x0, y0, w, h, epsg=32642, margin=0, dtype="uint16"):
 
 
 class Ingest(unittest.TestCase):
+    def test_resume_checks_map_inputs_before_reusing_map_outputs(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            raster = root / "scene.tif"
+            out = root / "preprocess"
+            out.mkdir()
+            scene(raster, 805000.0, 3000000.0, 96, 96)
+            log = lambda message: None
+            source = PP.prep(raster, out, {}, log)
+            self.assertEqual(PP.prep(raster, out, {}, log), source)
+            stamp = (out / "map_inputs.json").read_bytes()
+            stretch = (out / "coarse_lohi.json").read_bytes()
+
+            with self.assertRaisesRegex(ValueError, "map files or stretch changed"):
+                PP.prep(raster, out, {"local_stretch": {"block_m": 500}}, log)
+
+            previous = raster.stat()
+            with rasterio.open(raster, "r+") as dst:
+                dst.write(np.full((96, 96), 900, dtype=np.uint16), 1)
+            os.utime(raster, ns=(previous.st_atime_ns, previous.st_mtime_ns + 1_000_000_000))
+            for stage in ("all", "build", "finish"):
+                with self.subTest(stage=stage), self.assertRaisesRegex(ValueError, "map files or stretch changed"):
+                    PP.run(raster, out, {}, stage=stage, dev="cpu")
+            self.assertEqual((out / "map_inputs.json").read_bytes(), stamp)
+            self.assertEqual((out / "coarse_lohi.json").read_bytes(), stretch)
+
     def test_mosaic_zones_nodata_and_move(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
@@ -71,7 +99,6 @@ class Ingest(unittest.TestCase):
                 ref = a.copy()
             # move both folders together (PARAM -> Jetson): the VRT and the relative paths still resolve
             shutil.move(str(t / "data"), str(t / "moved"))
-            import json, os
             json.dump(dict(src=src, src_rel=os.path.relpath(src, out)), open(t / "moved" / "preprocess" / "source.json", "w"))
             j = json.load(open(t / "moved" / "preprocess" / "source.json"))
             self.assertFalse(Path(j["src"]).exists())
