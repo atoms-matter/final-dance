@@ -16,7 +16,7 @@
  "fine_over": {
   "loftr_thr": 0.0,
   "accept_thr": 145,
-  "fallback_accept_thr": 188,
+  "fallback_accept_thr": 145,
   "centre_accept_thr": 188,
   "early_exit": 322,
   "match_canvas": "fit",
