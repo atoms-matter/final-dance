@@ -1,5 +1,5 @@
 {
- "_comment": "4 Dec: + early fine level 2 (board J0067 vs J0065 on d1 c01+c02: 690 = 690, 0 wrong, median 15.6 vs 16.0 s, peak RAM 11.2 GB). Submission config (default of ./run and ./preprocess): identical to tools/param/arms/the_chosen_one.json apart from this comment (tests/test_submission_config.py checks it). Board: the_chosen_one on c01+c02 = J0065 (pending). the_chosen_one = endterm_fastest_nadir_rc (main a0b11cc end-term arm + fft_cache/corr_batch, speed_v2 kernels, verify reserve, fallback gate, RANSAC thread, OpenCV inlier recount) + fine_skip_fpn and the other exact fast-candidate speed commits (tilt memo, CFOG input reuse, coarse batching, no pose diagnostics for ray proposals) + verify_mid 3.5 (teammate plan C: verify right after regsd). The crop pyramid code is merged but off unless NADIR_CROP_PYRAMID is set (needs a built pyramid; helps dev2 high altitude only). With verify_reserve_s 4 also on, the late stages still keep 4 s for the end verify.",
+ "_comment": "4 Dec: + the two coarse settings of main's endterm_best (PR 6 and PR 8): BoQ/MegaLoc on (no_desc false; shipped boq_main + megaloc_main photo side, stock map bank, which ./preprocess builds by itself when no_desc is false), and fusion-first rank 1 (rank1_fusion_below_z 4.0) with diagonal tail looks (looks tail, looks_dirs diagonals), same values as main. Not yet run on the board; the board stores may have no bank (tools/orin/run_set.sh stops at start-up when it is missing). 4 Dec: + early fine level 2 (board J0067 vs J0065 on d1 c01+c02: 690 = 690, 0 wrong, median 15.6 vs 16.0 s, peak RAM 11.2 GB). Submission config (default of ./run and ./preprocess): identical to tools/param/arms/the_chosen_one.json apart from this comment (tests/test_submission_config.py checks it). Board: the_chosen_one on c01+c02 = J0065 (pending). the_chosen_one = endterm_fastest_nadir_rc (main a0b11cc end-term arm + fft_cache/corr_batch, speed_v2 kernels, verify reserve, fallback gate, RANSAC thread, OpenCV inlier recount) + fine_skip_fpn and the other exact fast-candidate speed commits (tilt memo, CFOG input reuse, coarse batching, no pose diagnostics for ray proposals) + verify_mid 3.5 (teammate plan C: verify right after regsd). The crop pyramid code is merged but off unless NADIR_CROP_PYRAMID is set (needs a built pyramid; helps dev2 high altitude only). With verify_reserve_s 4 also on, the late stages still keep 4 s for the end verify.",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -62,7 +62,7 @@
  "corr_batch": 8,
  "fft_cache": true,
  "mag_declination": true,
- "no_desc": true,
+ "no_desc": false,
  "s250": "cs250_d2ns_s1500.ckpt",
  "fallback_min_s": 6.0,
  "v2_corr": "half_bf16",
@@ -76,5 +76,8 @@
  "fine_ransac_thread": true,
  "fine_skip_fpn": true,
  "early_fine": 2,
- "early_fine_stream": true
+ "early_fine_stream": true,
+ "rank1_fusion_below_z": 4.0,
+ "looks": "tail",
+ "looks_dirs": [[1, 1], [-1, -1], [-1, 1], [1, -1]]
 }

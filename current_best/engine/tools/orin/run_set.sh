@@ -20,6 +20,9 @@ export PYTHONPATH="$E:$E/fine_bs:$E/fine_bs/scripts" PYTHONDONTWRITEBYTECODE=1 P
 export TORCH_HOME="$M/torch" OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 GDAL_CACHEMAX=512
 export GTIFF_MAX_CUMULATED_MEM_USAGE="${GTIFF_MAX_CUMULATED_MEM_USAGE:-200000000}"
 echo "arm $ARM, n $N, budget $BUDGET s, map $MAP_NAME, $(date -u)" | tee "$OUTDIR/info.txt"
+# arms with BoQ / MegaLoc on (no_desc false) need the weights and the map bank: stop here, with the reason, when they are missing
+python3 tools/orin/check_desc.py /tmp/cfg.json "tools/param/arms/$ARM.json" /data/set/metadata.csv | tee -a "$OUTDIR/info.txt"
+[ "$(tail -n 1 "$OUTDIR/info.txt" | cut -c1-8)" = "desc off" ] || tail -n 1 "$OUTDIR/info.txt" | grep -q "^desc on: " || exit 3
 python3 tools/run_local.py --config /tmp/cfg.json --arm "tools/param/arms/$ARM.json" --metadata /data/set/metadata.csv \
   --images /data/set/images --out "$OUTDIR/run.jsonl" --prior-sc --n "$N" --budget "$BUDGET" > "$OUTDIR/summary.txt" 2> "$OUTDIR/stderr.log"
 tail -n 1 "$OUTDIR/summary.txt"
