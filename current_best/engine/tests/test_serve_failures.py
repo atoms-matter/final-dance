@@ -63,6 +63,29 @@ class T(unittest.TestCase):
         self.assertEqual(reason, "completed")
         self.assertEqual(result, expected)
 
+    def test_early_poll_wake_at_kill_margin_restarts(self):
+        """poll() gives up 5 ms before busy_until: the grace is over all the same, so the worker is restarted for this frame."""
+        sup = S.Supervisor(dict(answer_s=27.0))
+        sup.busy_until, sup._last = 110.0, "old"
+        sup.conn = Mock()
+        sup.conn.poll.return_value = False
+        with patch.object(S.time, "monotonic", side_effect=[100.0, 109.995]), \
+             patch.object(sup, "start_async", side_effect=lambda: setattr(sup, "busy_until", None)) as restart:
+            self.assertTrue(sup._finish_previous(127.0))
+        restart.assert_called_once()
+
+    def test_own_deadline_before_kill_margin_keeps_worker(self):
+        """This frame runs out of time while the previous one still has grace: give up on this frame, no restart."""
+        sup = S.Supervisor(dict(answer_s=27.0))
+        sup.busy_until, sup._last = 130.0, "old"
+        sup.conn = Mock()
+        sup.conn.poll.return_value = False
+        with patch.object(S.time, "monotonic", side_effect=[100.0, 126.0]), \
+             patch.object(sup, "start_async") as restart:
+            self.assertFalse(sup._finish_previous(127.0))
+        restart.assert_not_called()
+        self.assertEqual(sup.busy_until, 130.0)
+
     def test_hang_crash_slow_restart(self):
         cfg = dict(pipeline="fake_pipeline:Pipeline", answer_s=2.0, kill_after_s=1.0, ready_wait_s=1.0, fake_startup_s=3.0, startup_s=30)
         names = ["ok1", "hang1"] + [f"ok{i}" for i in range(2, 8)] + ["crash1"] + [f"ok{i}" for i in range(8, 14)]
