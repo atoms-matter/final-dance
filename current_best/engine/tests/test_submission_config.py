@@ -56,3 +56,11 @@ def test_final_config_vetoes_verify_answers():
     """5 Dec (user): the position veto also checks verify answers in the submission config."""
     for p in (ENGINE / "configs" / "the_chosen_one_final.json", ENGINE / "tools" / "param" / "arms" / "the_chosen_one_final.json"):
         assert json.loads(p.read_text())["fine_over"]["veto_verify"] is True, p
+
+
+def test_gsd_retry_off():
+    """5 Dec (user): the 1.5x gsd retry is off in the submission config (fine_over gsd_retry null overrides mvp.json's [1.5])."""
+    for p in (ENGINE / "configs" / "the_chosen_one_final.json", ENGINE / "tools" / "param" / "arms" / "the_chosen_one_final.json"):
+        fo = json.loads(p.read_text())["fine_over"]
+        assert "gsd_retry" in fo and fo["gsd_retry"] is None, p
+
