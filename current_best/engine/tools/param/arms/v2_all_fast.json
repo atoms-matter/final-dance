@@ -1,0 +1,1 @@
+{"_comment": "every fast version together", "v2_corr": "half", "v2_rerank": "fused", "v2_cfog": "cascade_shared", "v2_cfog_opts": {"K": 32}, "v2_loftr": "all", "v2_verify": "fused", "v2_fine": "schedule", "v2_search": "exact", "v2_dino": "trim"}

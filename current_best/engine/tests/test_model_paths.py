@@ -42,6 +42,20 @@ class ModelPaths(unittest.TestCase):
             (self.d / "minima_loftr_ft_s250.ckpt").write_bytes(b"x")
             self.assertEqual(C.swap_base(self.c), str(self.d / "minima_loftr_ft_s250.ckpt"))
 
+    def test_offline_dino_requires_packaged_repo_and_weights(self):
+        from coarse.rankers.dino_tokens import Dino
+
+        with mock.patch.dict(os.environ, {"NADIR_OFFLINE": "1"}), \
+             mock.patch("torch.hub.get_dir", return_value=str(self.d)), mock.patch("torch.hub.load") as load:
+            with self.assertRaisesRegex(FileNotFoundError, "hubconf.py"):
+                Dino("dinov2_vitb14", ["v9"], "cpu")
+            repo = self.d / "facebookresearch_dinov2_main"
+            repo.mkdir()
+            (repo / "hubconf.py").touch()
+            with self.assertRaisesRegex(FileNotFoundError, "dinov2_vitb14_pretrain.pth"):
+                Dino("dinov2_vitb14", ["v9"], "cpu")
+            load.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -304,7 +304,7 @@ class Engine:
         _memlog(_mem, "vlad_state_loaded")
         self.tmp = tempfile.mkdtemp(prefix="ir_engine_")
         self._ref, self._tl = str(ref), threading.local()
-        self.pool = ThreadPoolExecutor(max_workers=3)  # crops are cut from ref.tif in the background while the GPU matches the previous candidates
+        self.pool = ThreadPoolExecutor(max_workers=int(self.cfg.get("crop_threads") or 3))  # crops are cut from ref.tif in the background while the GPU matches the previous candidates (cfg crop_threads, default 3)
         with deterministic_scope():
             self.embed([self._write_png(np.zeros((256, 256), np.uint8), "warm")], batch=1)  # loads MegaLoc once
             fc = self.cfg.get("feature_cache_dir")  # cfg feature_cache_dir: memory-mapped fp16 scorer channels (built on the first start if missing), see nadir.ir_scores
@@ -329,6 +329,7 @@ class Engine:
         self.startup_s = time.perf_counter() - t0
         _memlog(_mem, "startup_done")
         self.last_candidate_s = 1.0
+        self.last_crop_wait_s = self.last_crop_read_s = 0.0  # crop-aware budget (cfg crop_aware_budget / crop_guard): blocked-on-crop and crop-read seconds of the last candidate
         self._alt = None  # this frame's height_agl_m (the gate's relief tolerance)
         self.dem, self._dem_ctx = None, None  # cfg dem_height (default off): GLO-30 ground height per candidate tile
         self._hmult, self._fp_m, self._hnote = 1.0, None, {}  # audit 19 Nov: scale-fallback height factor (DEM path), query footprint (m), per-frame height notes for the debug
@@ -450,6 +451,7 @@ class Engine:
         return lat, lon, size, gsd
 
     def _crop_at(self, lat, lon, size, gsd):
+        _t_read0 = time.perf_counter()  # crop timing (logged per candidate as cr)
         rgb = self._map(fine=bool(self.cfg.get("fine_map_root") or self.cfg.get("fine_map_src")) and gsd < max(self.cfg["crop_gsd"], self.cfg.get("fine_map_max_gsd") or 0.0)).crop(lat, lon, size, size, gsd)  # fine_map_max_gsd (default off): also read crops up to this matching gsd from the native satellite tif instead of the working copy
         la0, lo0 = offset_latlon(lat, lon, -size / 2, -size / 2)
         la1, lo1 = offset_latlon(lat, lon, size / 2, size / 2)
@@ -471,7 +473,7 @@ class Engine:
             gray = np.where(m_, np.clip(sharp, 1, 255), 0).astype(np.uint8)
         if self.cfg.get("map_lcn"):  # cfg map_lcn = sigma in px (default off): local contrast normalisation of the MAP crop only (the query is untouched), masked, nodata stays 0
             gray = photometric(gray, "lcn%g" % float(self.cfg["map_lcn"]))
-        return gray, dict(lat_min=float(la0), lat_max=float(la1), lon_min=float(lo0), lon_max=float(lo1))
+        return gray, dict(lat_min=float(la0), lat_max=float(la1), lon_min=float(lo0), lon_max=float(lo1), _t_read=round(time.perf_counter() - _t_read0, 4))
 
     def _h_eff(self, rec):
         """The height the pixel-to-ground scale is computed from (default off = height_agl_m): k * (height_agl_m - e), k = cfg gsd_scale (a camera constant: the true native gsd as a multiple of height / f), e = cfg ground_offset_m
@@ -753,16 +755,9 @@ class Engine:
                 sc.f.release()
         return res
 
-    def _pass(self, query, remaining, emit):
-        _emit0, _em = emit, {"conf": None}
-        def emit(v):  # [B] cfg revoke_weak (default None = off): remember the last emitted proposal's confidence (inliers)
-            if isinstance(v, dict) and v.get("status") == "matched": _em["conf"] = float(v.get("confidence") or 0)
-            _emit0(v)
-        me, mm = self.me, self.mm
-        t_start = time.perf_counter()
-        dbg = dict(stages={})
-        stage = lambda name, t0: dbg["stages"].__setitem__(name, round(time.perf_counter() - t0, 3))
-        rec = query
+    def _frame_prefix(self, rec):
+        """The per-frame state _pass sets before the query images (height, adapter switch, DEM context, notes). Its own method so nadirx/fine.py
+        early fine (pipeline cfg early_fine, default off) can set the same state from its thread while the coarse stage still runs."""
         self._alt = rec["height_agl_m"]
         _ma = os.environ.get("NADIR_ADAPTER_MAX_ALT")   # 25 Nov height switch (default off): the swap adapter is bypassed (= the frozen base, s250) at and above this altitude
         if _ma:
@@ -792,6 +787,18 @@ class Engine:
             if gs.size and not (gs.min() - float(chk) <= el <= gs.max() + float(chk)):
                 self._hnote.update(takeoff_elev="implausible", takeoff_elev_m=el, dem_range_m=[round(min(gs), 1), round(max(gs), 1)])
                 self._dem_ctx = None
+
+    def _pass(self, query, remaining, emit):
+        _emit0, _em = emit, {"conf": None}
+        def emit(v):  # [B] cfg revoke_weak (default None = off): remember the last emitted proposal's confidence (inliers)
+            if isinstance(v, dict) and v.get("status") == "matched": _em["conf"] = float(v.get("confidence") or 0)
+            _emit0(v)
+        me, mm = self.me, self.mm
+        t_start = time.perf_counter()
+        dbg = dict(stages={})
+        stage = lambda name, t0: dbg["stages"].__setitem__(name, round(time.perf_counter() - t0, 3))
+        rec = query
+        self._frame_prefix(rec)
         t0 = time.perf_counter()
         q1, q05 = self.query_images(rec)
         stage("decode_preprocess", t0)
@@ -914,9 +921,22 @@ class Engine:
         def candidate(rank, policy, stage_name):
             nonlocal best, t_match, t_crop
             ti = int(top[rank - 1])
+            fut = futures[ti]
+            if self.cfg.get("crop_guard") and not fut.done():   # cfg crop_guard (default off): a candidate whose crop is not ready yet and would not fit in the time left is skipped,
+                need = self.last_candidate_s + max(self.last_crop_read_s, self.last_crop_wait_s) + 0.5      # so a frame never runs past its budget waiting on a map read
+                if late[0] and self.cfg.get("verify_accept"):
+                    need += float(self.cfg.get("verify_reserve_s") or 0)
+                if remaining() < need:
+                    dbg.setdefault("crop_skipped", []).append([stage_name, rank, round(remaining(), 2), round(need, 2)])
+                    return False
+            tc0, lcs0 = time.perf_counter(), self.last_candidate_s  # cfg cand_wall_budget (below)
             t0 = time.perf_counter()
-            gray, tile = futures[ti].result()
-            t_crop += time.perf_counter() - t0
+            gray, tile = fut.result()
+            cw = time.perf_counter() - t0
+            t_crop += cw
+            cr = float(tile.get("_t_read") or 0.0)
+            self.last_crop_wait_s = max(min(cw, 8.0), 0.5 * self.last_crop_wait_s)
+            self.last_crop_read_s = max(min(cr, 8.0), 0.5 * self.last_crop_read_s)
             t0 = time.perf_counter()
             g_raw, q_raw, rq_raw, gm_raw = gray, q05, self._rq, self._g  # verify_accept: this candidate's own raw crop and query (futures / q05 change with the gsd retry and pending crops are cancelled before verify)
             gray, q_use = apply_look(gray, q05, look[0])
@@ -957,7 +977,7 @@ class Engine:
                     _g = uav_position.ground_point(res["H"], qshape, tile, gray.shape); gpos = dict(glat=round(float(_g[0]), 7), glon=round(float(_g[1]), 7))
                 except Exception:
                     gpos = {}
-            dbg.setdefault("candidates", []).append(dict(stage=stage_name, rank=rank, **({} if look[0] is None else dict(look=look[0])), tile=self.tid[ti], inliers=res["inliers"], ok=bool(ok), s=round(dt, 3), **gpos,
+            dbg.setdefault("candidates", []).append(dict(stage=stage_name, rank=rank, **({} if look[0] is None else dict(look=look[0])), tile=self.tid[ti], inliers=res["inliers"], ok=bool(ok), s=round(dt, 3), cw=round(cw, 3), cr=round(cr, 3), **gpos,
                                                          **({} if sim is None else dict(h_scale=round(sim[0], 3), h_rot=round(sim[1], 1))), **({} if res.get("pooled_inl") is None else dict(pooled=res["pooled_inl"])), **({} if res.get("nwin") is None else dict(nwin=res["nwin"])), **self._match_feats(res, qshape),
                                                          **(self.shadow(res, tile, gray.shape, rec, qshape) if self.cfg.get("log_shadow") else {})))
             wk, mg = self.cfg.get("weak_defer") or 0, self.cfg.get("weak_defer_margin") or 0
@@ -968,6 +988,9 @@ class Engine:
                     emit(self.result(best, rec, qshape, dbg))  # a verified proposal: kept if the deadline hits
             elif stage_name == "top5" and ok and self.cfg["two_pass_min"] <= res["inliers"] < thr and res["inliers"] > near["inl"]:
                 near.update(inl=res["inliers"], res=res, tile=tile, gray=gray, q=q_use, rank=rank, ti=ti)  # a near miss: its H places the footprint for the second pass
+            if self.cfg.get("cand_wall_budget"):  # cfg cand_wall_budget (default off): the next-candidate guard uses this candidate's whole wall time (crop wait, matcher,
+                # logging hook, verify bookkeeping), not the matcher time only, and a matcher-cache hit (< 0.05 s) leaves the estimate as it was instead of halving it
+                self.last_candidate_s = lcs0 if dt < 0.05 else max(min(time.perf_counter() - tc0, 8.0), 0.5 * lcs0)
             return ok
 
         def second_pass():
@@ -1005,8 +1028,61 @@ class Engine:
                 info["accepted"] = True
                 emit(self.result(best, rec, qshape, dbg))
 
+        mid = [False]       # cfg verify_mid: True while the dense / regsd retries run
+        late = [False]      # set once the top-5 stage is done: the stages after it keep cfg verify_reserve_s for verify (below)
+
         def can_continue():
-            return remaining() > 1.5 * self.last_candidate_s + 0.5
+            r = remaining()
+            if self.cfg.get("crop_aware_budget"):   # cfg crop_aware_budget (default off): the next candidate costs its matching AND the wait for its map crop
+                est = self.last_candidate_s + self.last_crop_wait_s
+                vr = float(self.cfg.get("verify_reserve_s") or 0) if (late[0] and self.cfg.get("verify_accept")) else 0.0
+                return r > 1.5 * est + 0.5 + vr
+            vr = float(self.cfg.get("verify_reserve_s") or 0)     # cfg verify_reserve_s (default 0 = off): after the top-5 stage, start a candidate only if
+            if late[0] and vr > 0 and self.cfg.get("verify_accept"):  # it can finish and still leave vr s, so verify (needs > 3 s) runs; on the Orin NX the
+                return r > 1.5 * self.last_candidate_s + 0.5 + vr      # late stages used to eat the clock and verify never ran
+            vm = float(self.cfg.get("verify_mid") or 0)          # cfg verify_mid (default 0 = off): reserve (s) kept only while dense / regsd run; verify then runs
+            if mid[0] and vm > 0 and self.cfg.get("verify_accept"):  # right after regsd (before fallback / centre), which then use all time left
+                return r > 1.5 * self.last_candidate_s + 0.5 + vm
+            return r > 1.5 * self.last_candidate_s + 0.5
+
+        def run_verify(key, clock_cut=False):
+            """verify_z on the 8 highest-inlier candidates so far; answers the frame if one passes cfg verify_accept. key: the debug field (verify / verify_mid).
+            clock_cut (main PR 11, end-of-chain verify unless veto_before_verify): each z call checks the frame clock, and a cut candidate means nothing is accepted."""
+            nonlocal best
+            va = self.cfg.get("verify_accept")
+            t0 = time.perf_counter()
+            vtop = sorted(vcands, key=lambda c: -c[0])[:8]
+            cut = []    # candidates left unscored because the frame clock ran out (clock_cut only)
+
+            def vz(c):
+                if clock_cut and remaining() <= 0:
+                    cut.append(c[3])
+                    return float("nan")
+                return verify_z(c[9], c[8], c[2])
+            vt = int(self.cfg.get("verify_threads") or 1)  # orin_speed_ups: the z calls at once (CPU work in OpenCV / numpy, which release the GIL); same values, same order; 1 = as best-ship
+            if vt > 1:
+                with ThreadPoolExecutor(vt) as ex:
+                    zs = list(ex.map(vz, vtop))
+            else:
+                zs = [vz(c) for c in vtop]
+            da_ = self.cfg.get("deep_accept")  # [min_rank, thr] (default off): a candidate at rank >= min_rank needs at least thr inliers
+            ok_i = [i for i, c in enumerate(vtop) if c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
+            info = dict(z=[None if not np.isfinite(z) else round(z, 2) for z in zs], inliers=[c[0] for c in vtop], accepted=False,
+                        cands=[[int(c[3]), c[4], c[5]] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
+            if cut:     # an unscored candidate could be the far rival the margin needs: accept nothing (a wrong answer costs -20)
+                info["cut"] = len(cut)
+            elif ok_i:
+                b = max(ok_i, key=lambda i: zs[i])
+                cen = lambda ti: ((self.T.lat_min.values[ti] + self.T.lat_max.values[ti]) / 2, (self.T.lon_min.values[ti] + self.T.lon_max.values[ti]) / 2)
+                la0, lo0 = cen(vtop[b][1])
+                far = max([zs[i] for i, c in enumerate(vtop) if np.isfinite(zs[i]) and np.hypot((cen(c[1])[0] - la0) * 111320.0, (cen(c[1])[1] - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0] + [-9.0])
+                if zs[b] >= va[1] and zs[b] >= far + va[2]:
+                    c = vtop[b]
+                    best = dict(inl=c[0], res=c[6], tile=c[7], shape=c[8].shape, rq=c[10], g=c[11], rank=c[3], stage="verify", policy="grid", tile_id=self.tid[c[1]], gray=c[8], qshape=c[9].shape)
+                    info.update(accepted=True, rank=c[3], stage=c[4], look=c[5], far=round(far, 2))
+            info["s"] = round(time.perf_counter() - t0, 3)
+            dbg[key] = info
+            return bool(info["accepted"])
 
         def run_stages(stages=("top5", "fallback", "centre")):
             nonlocal q05, qshape
@@ -1018,8 +1094,10 @@ class Engine:
                     candidate(rank, "grid", "top5")
                     if self.cfg.get("early_stop_inl") and best["inl"] >= self.cfg["early_stop_inl"]:
                         break  # cfg early_stop_inl (default off): a valid candidate this strong ends the top-5 stage
+                late[0] = True
                 if best["inl"] < 0 and self.cfg["two_pass"] and near["inl"] >= 0 and can_continue():
                     second_pass()
+                mid[0] = True
                 if best["inl"] < 0 and self.cfg.get("dense_windows"):  # cfg dense_windows (default off): the top-5 again with a denser window grid
                     me.STARTS_DENSITY = float(self.cfg["dense_windows"])
                     try:
@@ -1052,6 +1130,10 @@ class Engine:
                             qshape = q05.shape
                             futures.clear()
                             want(1, k)
+                mid[0] = False
+                if best["inl"] < 0 and self.cfg.get("verify_mid") and self.cfg.get("verify_accept") and vcands and remaining() > 3.0:
+                    if run_verify("verify_mid"):   # answered before the late stages: emit now so a deadline keeps it
+                        emit(self.result(best, rec, qshape, dbg))
             for st in (self.cfg.get("stage_order") or ("fallback", "centre")):  # cfg stage_order (default fallback then centre): the order of the two late stages (G3 budget probe)
                 if st == "fallback" and "fallback" in stages and best["inl"] < max(0, self.cfg.get("weak_defer") or 0):  # nothing accepted, or (weak_defer) only a weak accept: the best top-5 candidate is under the accept threshold / the confidence bar
                     lo, hi = self.cfg["fallback_ranks"]
@@ -1092,45 +1174,21 @@ class Engine:
         dbg["candidates_matched"] = len(entries)
         dbg["total_s"] = round(time.perf_counter() - t_start, 3)
         dbg["stage_reached"] = entries[-1][0] if entries else "none"
+        # cfg veto_before_verify (fine_over; default false = main's order since PR 11): false = verify-accept first (gate verify_s_min, default 3.0 s,
+        # as before PR 11; the z calls take 1.3 s median, 2.7 s p99, 5.1 s max on PARAM over 420 runs, and a call already started finishes past
+        # the clock), each z call checks the clock (a cut candidate means nothing is accepted), then the ambiguity veto runs once on the fine OR
+        # the verify answer. true = the order the_chosen_one arms were measured with on the Orin (J0065-J0069, J0091-J0096): the veto first, on
+        # a non-verify answer only (a verify_mid answer is not re-checked; the end-of-chain verify never was), then verify with a fixed 3 s gate
+        # and no per-call clock check.
+        vbv = bool(self.cfg.get("veto_before_verify"))
+        if vbv and best["inl"] >= 0 and best.get("stage") != "verify" and ambiguous(best):
+            dbg["ambiguous_far"] = best.get("far")
+            best = {"inl": -1}
         va = self.cfg.get("verify_accept")  # [min inliers T, z Z, margin m]: a frame left unanswered is answered by its best-verified candidate (>= T inliers, z >= Z and >= m above
         # the best z on a tile > 600 m away), z = verify_z on the 8 highest-inlier candidates (research probe V: TH2 +0.050, 0 new wrong in replay); default None = off
-        # verify_s_min (default 3.0 s, as before PR 11): verify only starts with this much of the frame clock left. The z calls take 1.3 s median,
-        # 2.7 s p99, 5.1 s max on PARAM (420 runs); a call already started finishes past the clock, so no gate risks the 30 s limit on the Orin.
-        # Each z call also checks the clock (PR 11): a cut candidate means nothing is accepted.
-        if best["inl"] < 0 and va and vcands and remaining() > float(self.cfg.get("verify_s_min", 3.0)):
-            t0 = time.perf_counter()
-            vtop = sorted(vcands, key=lambda c: -c[0])[:8]
-            cut = []    # candidates left unscored because the frame clock ran out
-
-            def vz(c):
-                if remaining() <= 0:
-                    cut.append(c[3])
-                    return float("nan")
-                return verify_z(c[9], c[8], c[2])
-            vt = int(self.cfg.get("verify_threads") or 1)  # orin_speed_ups: the z calls at once (CPU work in OpenCV / numpy, which release the GIL); same values, same order; 1 = as best-ship
-            if vt > 1:
-                with ThreadPoolExecutor(vt) as ex:
-                    zs = list(ex.map(vz, vtop))
-            else:
-                zs = [vz(c) for c in vtop]
-            da_ = self.cfg.get("deep_accept")  # [min_rank, thr] (default off): a candidate at rank >= min_rank needs at least thr inliers
-            ok_i = [i for i, c in enumerate(vtop) if c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
-            info = dict(z=[None if not np.isfinite(z) else round(z, 2) for z in zs], inliers=[c[0] for c in vtop], accepted=False,
-                        cands=[[int(c[3]), c[4], c[5]] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
-            if cut:     # an unscored candidate could be the far rival the margin needs: accept nothing (a wrong answer costs -20)
-                info["cut"] = len(cut)
-            elif ok_i:
-                b = max(ok_i, key=lambda i: zs[i])
-                cen = lambda ti: ((self.T.lat_min.values[ti] + self.T.lat_max.values[ti]) / 2, (self.T.lon_min.values[ti] + self.T.lon_max.values[ti]) / 2)
-                la0, lo0 = cen(vtop[b][1])
-                far = max([zs[i] for i, c in enumerate(vtop) if np.isfinite(zs[i]) and np.hypot((cen(c[1])[0] - la0) * 111320.0, (cen(c[1])[1] - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0] + [-9.0])
-                if zs[b] >= va[1] and zs[b] >= far + va[2]:
-                    c = vtop[b]
-                    best = dict(inl=c[0], res=c[6], tile=c[7], shape=c[8].shape, rq=c[10], g=c[11], rank=c[3], stage="verify", policy="grid", tile_id=self.tid[c[1]], gray=c[8], qshape=c[9].shape)
-                    info.update(accepted=True, rank=c[3], stage=c[4], look=c[5], far=round(far, 2))
-            info["s"] = round(time.perf_counter() - t0, 3)
-            dbg["verify"] = info
-        if best["inl"] >= 0 and ambiguous(best):    # 4 Dec: the final ambiguity veto runs once, after verify-accept, on the fine OR the verify answer
+        if best["inl"] < 0 and va and vcands and remaining() > (3.0 if vbv else float(self.cfg.get("verify_s_min", 3.0))):
+            run_verify("verify", clock_cut=not vbv)
+        if not vbv and best["inl"] >= 0 and ambiguous(best):    # 4 Dec (PR 11): the final ambiguity veto runs once, after verify-accept, on the fine OR the verify answer
             dbg["ambiguous_far"] = best.get("far")
             best = {"inl": -1}
         ca = self.cfg.get("cons_accept")  # [Z, d, R]: still unanswered -> two INDEPENDENT translation searches (research probe CONS): MINIMA backbone-feature correlation over the first

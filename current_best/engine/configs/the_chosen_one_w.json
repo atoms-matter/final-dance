@@ -1,0 +1,90 @@
+{
+ "_comment": "Submission config = board arm tools/param/arms/the_chosen_one_w.json (identical apart from this comment; tests/test_submission_config.py). the_chosen_one (verify_mid, early fine level 2, RANSAC recount, board speed keys) + coarse adapter W: photo-side DINOv2 LoRA (weights/coarse_photo_lora.pt) on the stock token store (maplora none), last_answer_z 6.1. ./preprocess builds that store (<preprocess>/tokens_stock) from preprocess_cfg tokens_variants. Board, Orin NX 15 W, 27 s: J0091 52 varying d1 frames 378 vs 294 (the_chosen_one), 0 wrong; J0092 d1 c1 770 vs 690, 0 wrong. fallback true and veto_before_verify true keep the verify order and 86-version search these runs were measured with.",
+ "env": {
+  "NADIR_COARSE_ONLY": "1",
+  "NADIR_RANSAC_PX": "8",
+  "HIF_ALLOW_CKPT": "1",
+  "NADIR_SEED_RANSAC": "1",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+  "NADIR_SWAP_BASE": "minima_loftr_ft_s250.ckpt",
+  "NADIR_ADAPTER_MAX_ALT": "1000",
+  "NADIR_LOWALT_THR": "1.50:1000",
+  "NADIR_LCS_PER_FRAME": "1",
+  "NADIR_RANSAC_RECOUNT": "1"
+ },
+ "fine_over": {
+  "loftr_thr": 0.0,
+  "accept_thr": 145,
+  "fallback_accept_thr": 188,
+  "centre_accept_thr": 188,
+  "early_exit": 322,
+  "match_canvas": "fit",
+  "dem_height": true,
+  "rot_turn_min_deg": 7.0,
+  "image_tilt_weight": 0.25,
+  "rot_roll_slope": -0.16,
+  "rot_guard_max_roll": 30.0,
+  "image_tilt_refine": true,
+  "image_tilt_dem": true,
+  "image_tilt_quality_pct": 40.0,
+  "scale_consistency_max": 0.2,
+  "takeoff_elev_check_m": 30.0,
+  "image_tilt_max_deg": 3.0,
+  "dem_gate_m": 20.0,
+  "image_tilt_dem_nogate": true,
+  "image_tilt_weight_frame": {
+   "bands": [
+    350,
+    1000,
+    1500
+   ],
+   "s_imu": [
+    1.7,
+    0.77,
+    0.75,
+    0.89
+   ],
+   "cal": [
+    94.7,
+    15.36,
+    5.406,
+    5.736
+   ]
+  },
+  "image_tilt_dem_select": true,
+  "ambiguity_rho": 0.5,
+  "ambiguity_pos": true,
+  "ambiguity_min_sigma": 8.0,
+  "verify_reserve_s": 4.0,
+  "verify_mid": 3.5,
+  "veto_before_verify": true
+ },
+ "fine_cuda_graph": false,
+ "corr_batch": 8,
+ "fft_cache": true,
+ "mag_declination": true,
+ "no_desc": true,
+ "s250": "cs250_d2ns_s1500.ckpt",
+ "fallback_min_s": 6.0,
+ "fallback": true,
+ "v2_corr": "half_bf16",
+ "v2_rerank": "fused",
+ "v2_cfog": "lean_num",
+ "v2_cfog_opts": {
+  "ncc": "auto"
+ },
+ "v2_verify": "fused",
+ "v2_search": "exact",
+ "fine_ransac_thread": true,
+ "fine_skip_fpn": true,
+ "early_fine": 2,
+ "early_fine_stream": true,
+ "maplora": "none",
+ "coarse_photo_lora": "coarse_photo_lora.pt",
+ "last_answer_z": 6.1,
+ "preprocess_cfg": {
+  "tokens_variants": [
+   "stock"
+  ]
+ }
+}

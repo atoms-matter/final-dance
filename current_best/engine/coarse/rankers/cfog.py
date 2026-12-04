@@ -298,6 +298,7 @@ class Cfog:
                 out[name] = self._rank(prepared_fine, feat, gsd, px, py)
             else:
                 out[name] = self.one(f, img, north, folder, gsd, px, py, err_cfg, feat, dyaw, dscale)
-        if self.dev == "cuda":   # 3 Dec: once per photo, not after each of the three rankers (~37 ms a call on the laptop); the blocks one ranker
-            torch.cuda.empty_cache()   # frees are reused by the next, and no value depends on when the cache is returned to the driver
+            if self.dev == "cuda":   # after each ranker, as the board runs of the_chosen_one measured it: early fine matches on its own CUDA stream
+                # while CFOG runs, and blocks cached by one stream are not reused by the other (main 6e2df1a moved this after the loop; not board-tested with early fine)
+                torch.cuda.empty_cache()
         return out
