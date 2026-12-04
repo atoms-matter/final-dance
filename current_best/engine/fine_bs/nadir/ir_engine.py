@@ -1094,7 +1094,10 @@ class Engine:
         dbg["stage_reached"] = entries[-1][0] if entries else "none"
         va = self.cfg.get("verify_accept")  # [min inliers T, z Z, margin m]: a frame left unanswered is answered by its best-verified candidate (>= T inliers, z >= Z and >= m above
         # the best z on a tile > 600 m away), z = verify_z on the 8 highest-inlier candidates (research probe V: TH2 +0.050, 0 new wrong in replay); default None = off
-        if best["inl"] < 0 and va and vcands:   # 4 Dec: no "> 3 s left" gate; each z call checks the clock instead
+        # verify_s_min (default 3.0 s, as before PR 11): verify only starts with this much of the frame clock left. The z calls take 1.3 s median,
+        # 2.7 s p99, 5.1 s max on PARAM (420 runs); a call already started finishes past the clock, so no gate risks the 30 s limit on the Orin.
+        # Each z call also checks the clock (PR 11): a cut candidate means nothing is accepted.
+        if best["inl"] < 0 and va and vcands and remaining() > float(self.cfg.get("verify_s_min", 3.0)):
             t0 = time.perf_counter()
             vtop = sorted(vcands, key=lambda c: -c[0])[:8]
             cut = []    # candidates left unscored because the frame clock ran out

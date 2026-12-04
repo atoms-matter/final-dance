@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fine_bs"))
 from nadir import ir_engine as ie
 
 
-def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, cut=False):
+def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, cut=False, verify_s_min=None):
     engine = ie.Engine.__new__(ie.Engine)
     engine.cfg = {name.lower(): value for name, value in vars(ie.D).items() if name.isupper()}
     arm = Path(__file__).resolve().parents[1] / "tools/param/arms/endterm_ours_no_abstention.json"
@@ -24,6 +24,8 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
         two_pass=False, gsd_retry=None,
         centre_fallback=False,
     )
+    if verify_s_min is not None:
+        engine.cfg["verify_s_min"] = verify_s_min
     engine.last_candidate_s = 1.0
     engine.dem = engine.coarse = None
     engine._g = 1.0
@@ -96,6 +98,8 @@ if __name__ == "__main__":
     assert a["status"] == "matched" and a["stage"] == "verify"
     a = run(veto=True, verify_z=z)      # fine answer vetoed: verify no longer runs to replace it
     assert a["status"] == "no_match" and "verify" not in a["debug"]
-    a = run(veto=True, accept=1000, verify_z=z, cut=True)      # the clock runs out right after matching: nothing scored, nothing accepted
+    a = run(veto=True, accept=1000, verify_z=z, cut=True)      # the clock runs out right after matching: the verify_s_min gate (3 s) skips verify
+    assert a["status"] == "no_match" and "verify" not in a["debug"]
+    a = run(veto=True, accept=1000, verify_z=z, cut=True, verify_s_min=-1.0)      # gate off: each z call sees the clock out, nothing scored, nothing accepted
     assert a["status"] == "no_match" and a["debug"]["verify"]["cut"] == 2 and not a["debug"]["verify"]["accepted"]
     print("position veto and proposal withdrawal checks passed")
