@@ -890,7 +890,7 @@ class Engine:
             if self.cfg.get("ambiguity_pos"):   # TM6 (2 Dec, default off): rivals by MATCHED ground position (any candidate with a homography, valid or not), > k sigma away
                 cam = rec["camera"]; sg = float(np.hypot(8.0, 3.0 * max(float(rec["height_agl_m"]), 100.0) / float(cam["f_px"])))
                 dmin = float(self.cfg.get("ambiguity_min_sigma", 8.0)) * sg
-                la0, lo0 = uav_position.ground_point(b["res"]["H"], qshape, b["tile"], b["shape"])
+                la0, lo0 = uav_position.ground_point(b["res"]["H"], b.get("qshape", qshape), b["tile"], b["shape"])   # a verify answer from the gsd retry has its own query shape
                 far = 0
                 for c in dbg.get("candidates", []):
                     if c.get("glat") is None:
@@ -1091,35 +1091,44 @@ class Engine:
         dbg["candidates_matched"] = len(entries)
         dbg["total_s"] = round(time.perf_counter() - t_start, 3)
         dbg["stage_reached"] = entries[-1][0] if entries else "none"
-        if best["inl"] >= 0 and ambiguous(best):
-            dbg["ambiguous_far"] = best.get("far")
-            best = {"inl": -1}
         va = self.cfg.get("verify_accept")  # [min inliers T, z Z, margin m]: a frame left unanswered is answered by its best-verified candidate (>= T inliers, z >= Z and >= m above
         # the best z on a tile > 600 m away), z = verify_z on the 8 highest-inlier candidates (research probe V: TH2 +0.050, 0 new wrong in replay); default None = off
-        if best["inl"] < 0 and va and vcands and remaining() > 3.0:
+        if best["inl"] < 0 and va and vcands:   # 4 Dec: no "> 3 s left" gate; each z call checks the clock instead
             t0 = time.perf_counter()
             vtop = sorted(vcands, key=lambda c: -c[0])[:8]
+            cut = []    # candidates left unscored because the frame clock ran out
+
+            def vz(c):
+                if remaining() <= 0:
+                    cut.append(c[3])
+                    return float("nan")
+                return verify_z(c[9], c[8], c[2])
             vt = int(self.cfg.get("verify_threads") or 1)  # orin_speed_ups: the z calls at once (CPU work in OpenCV / numpy, which release the GIL); same values, same order; 1 = as best-ship
             if vt > 1:
                 with ThreadPoolExecutor(vt) as ex:
-                    zs = list(ex.map(lambda c: verify_z(c[9], c[8], c[2]), vtop))
+                    zs = list(ex.map(vz, vtop))
             else:
-                zs = [verify_z(c[9], c[8], c[2]) for c in vtop]
+                zs = [vz(c) for c in vtop]
             da_ = self.cfg.get("deep_accept")  # [min_rank, thr] (default off): a candidate at rank >= min_rank needs at least thr inliers
             ok_i = [i for i, c in enumerate(vtop) if c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
             info = dict(z=[None if not np.isfinite(z) else round(z, 2) for z in zs], inliers=[c[0] for c in vtop], accepted=False,
                         cands=[[int(c[3]), c[4], c[5]] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
-            if ok_i:
+            if cut:     # an unscored candidate could be the far rival the margin needs: accept nothing (a wrong answer costs -20)
+                info["cut"] = len(cut)
+            elif ok_i:
                 b = max(ok_i, key=lambda i: zs[i])
                 cen = lambda ti: ((self.T.lat_min.values[ti] + self.T.lat_max.values[ti]) / 2, (self.T.lon_min.values[ti] + self.T.lon_max.values[ti]) / 2)
                 la0, lo0 = cen(vtop[b][1])
                 far = max([zs[i] for i, c in enumerate(vtop) if np.isfinite(zs[i]) and np.hypot((cen(c[1])[0] - la0) * 111320.0, (cen(c[1])[1] - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0] + [-9.0])
                 if zs[b] >= va[1] and zs[b] >= far + va[2]:
                     c = vtop[b]
-                    best = dict(inl=c[0], res=c[6], tile=c[7], shape=c[8].shape, rq=c[10], g=c[11], rank=c[3], stage="verify", policy="grid", tile_id=self.tid[c[1]], gray=c[8])
+                    best = dict(inl=c[0], res=c[6], tile=c[7], shape=c[8].shape, rq=c[10], g=c[11], rank=c[3], stage="verify", policy="grid", tile_id=self.tid[c[1]], gray=c[8], qshape=c[9].shape)
                     info.update(accepted=True, rank=c[3], stage=c[4], look=c[5], far=round(far, 2))
             info["s"] = round(time.perf_counter() - t0, 3)
             dbg["verify"] = info
+        if best["inl"] >= 0 and ambiguous(best):    # 4 Dec: the final ambiguity veto runs once, after verify-accept, on the fine OR the verify answer
+            dbg["ambiguous_far"] = best.get("far")
+            best = {"inl": -1}
         ca = self.cfg.get("cons_accept")  # [Z, d, R]: still unanswered -> two INDEPENDENT translation searches (research probe CONS): MINIMA backbone-feature correlation over the first
         # cons_tiles crops picks the tile with the highest peak z (z >= Z and >= d above any tile > 600 m away); accepted only if a CFOG masked-NCC search on that crop peaks within R m
         if best["inl"] < 0 and ca and remaining() > 8.0:
