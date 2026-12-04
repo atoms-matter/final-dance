@@ -1,5 +1,5 @@
 {
- "_comment": "4 Dec: + early fine level 2 (board J0067 vs J0065 on d1 c01+c02: 690 = 690, 0 wrong, median 15.6 vs 16.0 s, peak RAM 11.2 GB). Submission config (default of ./run and ./preprocess): identical to tools/param/arms/the_chosen_one.json apart from this comment (tests/test_submission_config.py checks it). Board: the_chosen_one on c01+c02 = J0065 (pending). the_chosen_one = endterm_fastest_nadir_rc (main a0b11cc end-term arm + fft_cache/corr_batch, speed_v2 kernels, verify reserve, fallback gate, RANSAC thread, OpenCV inlier recount) + fine_skip_fpn and the other exact fast-candidate speed commits (tilt memo, CFOG input reuse, coarse batching, no pose diagnostics for ray proposals) + verify_mid 3.5 (teammate plan C: verify right after regsd). The crop pyramid code is merged but off unless NADIR_CROP_PYRAMID is set (needs a built pyramid; helps dev2 high altitude only). With verify_reserve_s 4 also on, the late stages still keep 4 s for the end verify. 5 Dec: centre fallback off (fine_over centre_fallback false): no effect on own true / masked sets (632 low-alt frames identical, >= 1 km 0 new > 8 sigma, 1 removed); d1 +0.002 / dev2 identical, report-only.",
+ "_comment": "4 Dec: + early fine level 2 (board J0067 vs J0065 on d1 c01+c02: 690 = 690, 0 wrong, median 15.6 vs 16.0 s, peak RAM 11.2 GB). Submission config (default of ./run and ./preprocess): identical to tools/param/arms/the_chosen_one.json apart from this comment (tests/test_submission_config.py checks it). Board: the_chosen_one on c01+c02 = J0065 (pending). the_chosen_one = endterm_fastest_nadir_rc (main a0b11cc end-term arm + fft_cache/corr_batch, speed_v2 kernels, verify reserve, fallback gate, RANSAC thread, OpenCV inlier recount) + fine_skip_fpn and the other exact fast-candidate speed commits (tilt memo, CFOG input reuse, coarse batching, no pose diagnostics for ray proposals) + verify_mid 3.5 (teammate plan C: verify right after regsd). The crop pyramid code is merged but off unless NADIR_CROP_PYRAMID is set (needs a built pyramid; helps dev2 high altitude only). With verify_reserve_s 4 also on, the late stages still keep 4 s for the end verify. 5 Dec: centre fallback off (fine_over centre_fallback false): no effect on own true / masked sets (632 low-alt frames identical, >= 1 km 0 new > 8 sigma, 1 removed); d1 +0.002 / dev2 identical, report-only. 5 Dec (user): end-of-chain verify-accept off (fine_over verify_end false); verify_mid is the only verify pass. Not yet measured.",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -58,7 +58,8 @@
   "verify_reserve_s": 4.0,
   "verify_mid": 3.5,
   "veto_before_verify": true,
-  "centre_fallback": false
+  "centre_fallback": false,
+  "verify_end": false
  },
  "fine_cuda_graph": false,
  "corr_batch": 8,

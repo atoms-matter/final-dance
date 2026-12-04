@@ -925,7 +925,7 @@ class Engine:
             fut = futures[ti]
             if self.cfg.get("crop_guard") and not fut.done():   # cfg crop_guard (default off): a candidate whose crop is not ready yet and would not fit in the time left is skipped,
                 need = self.last_candidate_s + max(self.last_crop_read_s, self.last_crop_wait_s) + 0.5      # so a frame never runs past its budget waiting on a map read
-                if late[0] and self.cfg.get("verify_accept"):
+                if late[0] and self.cfg.get("verify_accept") and self.cfg.get("verify_end", True):   # the reserve is for the end-of-chain verify (cfg verify_end)
                     need += float(self.cfg.get("verify_reserve_s") or 0)
                 if remaining() < need:
                     dbg.setdefault("crop_skipped", []).append([stage_name, rank, round(remaining(), 2), round(need, 2)])
@@ -1040,10 +1040,10 @@ class Engine:
             r = remaining()
             if self.cfg.get("crop_aware_budget"):   # cfg crop_aware_budget (default off): the next candidate costs its matching AND the wait for its map crop
                 est = self.last_candidate_s + self.last_crop_wait_s
-                vr = float(self.cfg.get("verify_reserve_s") or 0) if (late[0] and self.cfg.get("verify_accept")) else 0.0
+                vr = float(self.cfg.get("verify_reserve_s") or 0) if (late[0] and self.cfg.get("verify_accept") and self.cfg.get("verify_end", True)) else 0.0
                 return r > 1.5 * est + 0.5 + vr
             vr = float(self.cfg.get("verify_reserve_s") or 0)     # cfg verify_reserve_s (default 0 = off): after the top-5 stage, start a candidate only if
-            if late[0] and vr > 0 and self.cfg.get("verify_accept"):  # it can finish and still leave vr s, so verify (needs > 3 s) runs; on the Orin NX the
+            if late[0] and vr > 0 and self.cfg.get("verify_accept") and self.cfg.get("verify_end", True):  # it can finish and still leave vr s, so verify (needs > 3 s) runs; on the Orin NX the
                 return r > 1.5 * self.last_candidate_s + 0.5 + vr      # late stages used to eat the clock and verify never ran
             vm = float(self.cfg.get("verify_mid") or 0)          # cfg verify_mid (default 0 = off): reserve (s) kept only while dense / regsd run; verify then runs
             if mid[0] and vm > 0 and self.cfg.get("verify_accept"):  # right after regsd (before fallback / centre), which then use all time left
@@ -1218,7 +1218,9 @@ class Engine:
             best = {"inl": -1}
         va = self.cfg.get("verify_accept")  # [min inliers T, z Z, margin m]: a frame left unanswered is answered by its best-verified candidate (>= T inliers, z >= Z and >= m above
         # the best z on a tile > 600 m away), z = verify_z on the 8 highest-inlier candidates (research probe V: TH2 +0.050, 0 new wrong in replay); default None = off
-        if best["inl"] < 0 and va and vcands and remaining() > (3.0 if vbv else float(self.cfg.get("verify_s_min", 3.0))):
+        # cfg verify_end (5 Dec, default true = unchanged): false = no end-of-chain verify-accept; verify_mid (after the top-5 / regsd stages) is
+        # then the only verify pass, so a frame is never scored twice and a candidate verify_mid rejected gets no second chance
+        if best["inl"] < 0 and va and vcands and self.cfg.get("verify_end", True) and remaining() > (3.0 if vbv else float(self.cfg.get("verify_s_min", 3.0))):
             run_verify("verify", clock_cut=not vbv)
         if not vbv and best["inl"] >= 0 and ambiguous(best):    # 4 Dec (PR 11): the final ambiguity veto runs once, after verify-accept, on the fine OR the verify answer
             dbg["ambiguous_far"] = best.get("far")

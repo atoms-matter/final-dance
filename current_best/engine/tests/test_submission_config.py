@@ -41,3 +41,11 @@ def test_centre_fallback_off():
     for name in PAIRS:
         for d in (ENGINE / "configs" / f"{name}.json", ENGINE / "tools" / "param" / "arms" / f"{name}.json"):
             assert json.loads(d.read_text())["fine_over"]["centre_fallback"] is False, d
+
+
+def test_single_verify_pass():
+    """5 Dec: only the mid-chain verify-accept runs (verify_mid on, verify_end false) in every submission config."""
+    for name in PAIRS:
+        for d in (ENGINE / "configs" / f"{name}.json", ENGINE / "tools" / "param" / "arms" / f"{name}.json"):
+            fo = json.loads(d.read_text())["fine_over"]
+            assert fo["verify_end"] is False and fo["verify_mid"], d   # verify_accept itself comes from fine_bs/container/config/mvp.json ([20, 5, 1])
