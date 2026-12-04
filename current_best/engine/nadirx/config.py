@@ -33,6 +33,8 @@ DEFAULTS = dict(
     coarse_conf=0.1,                              # fixed confidence of coarse-only answers (not scored)
     # deadline (decision 7)
     answer_s=27.0, kill_after_s=10.0, startup_s=600.0,
+    answer_grace_s=1.5,                           # 4 Dec: the RESULT waits up to this long past answer_s for the worker to finish, so a short overrun
+                                                  # stays in its own frame instead of delaying the next one (harness limit 30 s: 27 + 1.5 keeps 1.5 s spare)
     # fallback (decided 9 Nov): 86-version search after the main chain, no time gate; its spot is only the no_match guess until rescue passes
     veto_drops_coarse=False,                      # 5 Dec: True = a fine ambiguity refusal also withdraws the coarse last-answer match
     fallback=False, rescue=False,                 # 4 Dec: 86-version search off: with rescue off its spot only filled an unscored no_match row

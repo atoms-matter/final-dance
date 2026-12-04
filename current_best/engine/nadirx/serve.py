@@ -2,9 +2,10 @@
 
 Two processes. The worker loads the models once and runs frames; after every step it sends its current full decision. The supervisor reads
 stdin (CSV header, then one row per image), hands each row to the worker with a deadline, and prints exactly one
-`RESULT,<file>,<match|no_match>,<lat>,<lon>,<conf>` line: when the worker finishes, or at `answer_s` (about 27 s) with the latest decision.
-The worker is not killed at the answer: its clock reads 0 from then on, so it stops at its next check. Only a worker still busy
-`kill_after_s` after the answer (or dead) is killed and restarted. Logs go to stderr; stdout carries only READY and RESULT lines.
+`RESULT,<file>,<match|no_match>,<lat>,<lon>,<conf>` line: when the worker finishes, or with the latest decision once it is still busy `answer_grace_s` past `answer_s`.
+The worker's clock reads 0 from `answer_s` (about 27 s) on, so it stops at its next check; the supervisor keeps waiting for it until
+`answer_s + answer_grace_s` (about 28.5 s), so a short overrun is paid by its own frame and the next frame finds the worker free. Only a
+worker still busy `kill_after_s` after the answer (or dead) is killed and restarted. Logs go to stderr; stdout carries only READY and RESULT lines.
 """
 import csv
 import io
@@ -137,7 +138,8 @@ class Supervisor:
         """-> (decision or None, reason, seconds). audit 19 Nov: the frame's clock starts when its row arrives (a restart counts against it),
         and a dead or stuck worker is restarted in the background while this frame is answered no_match at once."""
         t0 = time.monotonic()
-        deadline = t0 + float(self.cfg.get("answer_s", 27.0))
+        deadline = t0 + float(self.cfg.get("answer_s", 27.0))     # the worker's clock
+        hard = deadline + max(0.0, float(self.cfg.get("answer_grace_s", 1.5)))     # the RESULT line's: wait this long for a late finish
         latest = None
         try:
             if self.conn is None or self.p is None or not self.p.is_alive():
@@ -150,9 +152,9 @@ class Supervisor:
             self.conn.send(dict(id=ident, row=row, deadline=deadline))
             reason = "timeout"
             while True:
-                left = deadline - time.monotonic()
+                left = hard - time.monotonic()
                 if left <= 0 or not self.conn.poll(left):
-                    self.busy_until, self._last = deadline + float(self.cfg.get("kill_after_s", 10.0)), ident
+                    self.busy_until, self._last = hard + float(self.cfg.get("kill_after_s", 10.0)), ident
                     break
                 m = self.conn.recv()
                 if m.get("id") != ident:
@@ -160,7 +162,7 @@ class Supervisor:
                 if m["kind"] == "decision":
                     latest = m["value"]
                 elif m["kind"] == "done":
-                    latest, reason = m["value"], "completed"
+                    latest, reason = m["value"], "completed" if time.monotonic() <= deadline else "completed_in_grace"
                     log(f"{row.get('filename')}: {json.dumps(m.get('debug'), default=str)[:2000]}")
                     break
                 elif m["kind"] == "error":
