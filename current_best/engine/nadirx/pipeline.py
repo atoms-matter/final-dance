@@ -47,6 +47,14 @@ def decision(status, ll=None, conf=None, why=""):
     return dict(status=status, lat=None if ll is None else float(ll[0]), lon=None if ll is None else float(ll[1]), conf=conf, why=why)
 
 
+def after_fine_refusal(final, fine_debug, cfg, guess):
+    """cfg veto_drops_coarse (5 Dec, default off): when the fine stage refused its answer as ambiguous (a strong match > 8 sigma away), the
+    coarse last-answer match, made on the same repeating terrain, is withdrawn too. Otherwise the decision so far stands."""
+    if cfg.get("veto_drops_coarse") and fine_debug.get("ambiguous_far") is not None and final["status"] == "match":
+        return decision("no_match", guess, None, "veto_coarse")
+    return final
+
+
 class Pipeline:
     def __init__(self, cfg, dev="cuda", log=print):
         for k_, v_ in (cfg.get("env") or {}).items():     # audit 19 Nov: the config carries the engine switches (NADIR_COARSE_ONLY, NADIR_RANSAC_PX, ...), so serve reproduces the arm
@@ -438,6 +446,8 @@ class Pipeline:
                                                      "two_pass", "looks_tried", "accept_model", "vetoed_answer", "pose_verify", "fallback", "stages", "crop_skipped") if k in fd})
             if out.get("status") == "matched":
                 final = decision("match", (out["latitude"], out["longitude"]), min(float(out.get("confidence") or 0) / 100.0, 1.0), "fine")
+            else:
+                final = after_fine_refusal(final, fd, self.cfg, guess)
             send(final)
             t_fine_end = remaining()
         if pf_on:       # early fine: the thread has ended (normally long before this); its log

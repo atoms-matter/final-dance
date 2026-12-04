@@ -34,6 +34,7 @@ DEFAULTS = dict(
     # deadline (decision 7)
     answer_s=27.0, kill_after_s=10.0, startup_s=600.0,
     # fallback (decided 9 Nov): 86-version search after the main chain, no time gate; its spot is only the no_match guess until rescue passes
+    veto_drops_coarse=False,                      # 5 Dec: True = a fine ambiguity refusal also withdraws the coarse last-answer match
     fallback=False, rescue=False,                 # 4 Dec: 86-version search off: with rescue off its spot only filled an unscored no_match row
     fallback_min_s=0.5,                           # the fallback starts only with this many seconds left (one 86-version pass at low altitude takes several s on the NX)
     cfog_skip_z=None,                             # number: skip CFOG / structural when the token sweep's z is at least this (None = always run)
