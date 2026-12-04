@@ -4,16 +4,19 @@
 # Mounts (read-only): /code = this repo, /data/pre = preprocessed store, /data/rawmap = raw map the store's map.vrt points at,
 # /data/dem = Copernicus GLO-30 tiles, /data/models_extra = cs250_d2ns_s1500.ckpt + maplora_ckpt.pt, /data/set = images/ + metadata.csv.
 # The image's /opt/nadir/models supplies MINIMA, minima_loftr_ft_s250.ckpt and the DINOv2 torch hub. Output: /out.
+# Optional mounts for arms with BoQ / MegaLoc on (no_desc false): /data/bank = the map's bank (<side>/ + <side>.done, as <preprocess>/bank),
+# used instead of /data/pre/bank; /data/models_desc = boq_main.pt, megaloc_main.pt, boq_head.pt, megaloc_head.pt if the image lacks them.
 set -eu
 E=/code/current_best/engine
 ARM=${1:-endterm_ours_no_abstention}; N=${2:-1000000}; BUDGET=${3:-27}; MAP_NAME=${MAP_NAME:-d1}
 OUTDIR=${OUTDIR:-/out}
 mkdir -p "$OUTDIR"
 M=/tmp/models; mkdir -p "$M"
-for f in /opt/nadir/models/* /data/models_extra/*; do ln -sfn "$f" "$M/$(basename "$f")"; done
+for f in /opt/nadir/models/* /data/models_extra/* /data/models_desc/*; do [ -e "$f" ] || continue; ln -sfn "$f" "$M/$(basename "$f")"; done
 MAPJ=""; [ -n "${MAP:-}" ] && MAPJ="\"map\": \"$MAP\", "   # older preprocess manifests carry no source_rel: name the map explicitly
+BANKJ=""; [ -d /data/bank ] && BANKJ="\"bank_dir\": \"/data/bank\", "
 cat > /tmp/cfg.json <<J
-{"models": "$M", "preprocess": "/data/pre", $MAPJ"fine_over": {"map_name": "$MAP_NAME", "fine_map_optional": false, "dem_dir": "/data/dem"}}
+{"models": "$M", "preprocess": "/data/pre", $MAPJ$BANKJ"fine_over": {"map_name": "$MAP_NAME", "fine_map_optional": false, "dem_dir": "/data/dem"}}
 J
 cd "$E"
 export PYTHONPATH="$E:$E/fine_bs:$E/fine_bs/scripts" PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/tmp/pyc HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1
