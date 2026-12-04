@@ -3,8 +3,8 @@
 Two processes. The worker loads the models once and runs frames; after every step it sends its current full decision. The supervisor reads
 stdin (CSV header, then one row per image), hands each row to the worker with a deadline, and prints exactly one
 `RESULT,<file>,<match|no_match>,<lat>,<lon>,<conf>` line: when the worker finishes, or with the latest decision once it is still busy `answer_grace_s` past `answer_s`.
-The worker's clock reads 0 from `answer_s` (about 27 s) on, so it stops at its next check; the supervisor keeps waiting for it until
-`answer_s + answer_grace_s` (about 28.5 s), so a short overrun is paid by its own frame and the next frame finds the worker free. Only a
+The worker's clock reads 0 from `answer_s` (28.5 s) on, so it stops at its next check; the supervisor keeps waiting for it until
+`answer_s + answer_grace_s` (30 s), so a short overrun is paid by its own frame and the next frame finds the worker free. Only a
 worker still busy `kill_after_s` after the answer (or dead) is killed and restarted. Logs go to stderr; stdout carries only READY and RESULT lines.
 """
 import csv
@@ -138,7 +138,7 @@ class Supervisor:
         """-> (decision or None, reason, seconds). audit 19 Nov: the frame's clock starts when its row arrives (a restart counts against it),
         and a dead or stuck worker is restarted in the background while this frame is answered no_match at once."""
         t0 = time.monotonic()
-        deadline = t0 + float(self.cfg.get("answer_s", 27.0))     # the worker's clock
+        deadline = t0 + float(self.cfg.get("answer_s", 28.5))     # the worker's clock
         hard = deadline + max(0.0, float(self.cfg.get("answer_grace_s", 1.5)))     # the RESULT line's: wait this long for a late finish
         latest = None
         try:
