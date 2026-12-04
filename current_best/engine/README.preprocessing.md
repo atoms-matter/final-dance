@@ -6,7 +6,16 @@ logs under `/data/preprocess`. Both evaluation platforms use that same output.
 
 The fast configuration prepares 128-channel MapLoRA tokens at levels 0–17,
 six CFOG scales from 2 to 64 m/px, and a single-band fine reference at
-0.5 m/px. It leaves the unused BoQ and MegaLoc banks disabled.
+0.5 m/px. The default submission config (`configs/the_chosen_one_final.json`) also
+needs two more products, both built by the same `./preprocess` run:
+
+- **Stock token store** (`<preprocess>/tokens_stock`): plain DINOv2 tokens for the
+  coarse adapter W (`preprocess_cfg.tokens_variants: ["stock"]` in the config).
+- **BoQ / MegaLoc descriptor bank** (`<preprocess>/bank/<side>/`, one folder per
+  footprint side, with a `<side>.done` marker): the config turns the rankers on
+  (`no_desc: false`), so `--bank auto` builds it. Without it every frame's coarse
+  stage fails. A config with `no_desc: true` (for example
+  `configs/the_chosen_one_w.json`) skips the bank.
 
 Mount the frozen matcher, MapLoRA checkpoint, and cached DINOv2 assets under
 `/data/models`. Place the declared, region-cropped terrain tiles in
@@ -22,6 +31,12 @@ records terrain coverage in `/data/preprocess/preprocess.log` and
   ten minutes on stretch, fine reference, CFOG copies, and tokens after
   excluding the unused descriptor banks. The raw TIFF layout, storage
   bandwidth, and integer resampling work affect the scaling.
+- **The descriptor bank adds preprocessing time and storage.** The d1 bank used
+  on the Orin board (sides 256 and 512 m) is about 5.6 GB. The bank build time on
+  the evaluation GPU has not been measured. It runs the BoQ and MegaLoc networks
+  over map tiles for each side the frames need, so budget extra time on top of the
+  estimate above, and extra space on top of the figure below. The runtimes above
+  were measured without the bank.
 - Budget about **100 GB of generated output** at 100 × 100 km, and allow
   **120 GB of free space** for the build. Shapes in the current code give
   approximately 73.1 GB of int8 tokens and validity masks, 3.3 GB of CFOG
