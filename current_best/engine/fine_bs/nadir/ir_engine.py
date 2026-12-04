@@ -1031,7 +1031,8 @@ class Engine:
             if ok2 and res["inliers"] >= self.thr_of(near["rank"], "top5"):  # 26 Nov fix: the second pass uses the candidate's own bar (x1.50 below 1 km with NADIR_LOWALT_THR)
                 best = dict(inl=res["inliers"], res=res, tile=near["tile"], shape=gray.shape, rank=near["rank"], stage="two_pass", policy="grid", tile_id=self.tid[int(top[near["rank"] - 1])], gray=near["gray"])
                 info["accepted"] = True
-                emit(self.result(best, rec, qshape, dbg))
+                if not ambiguous(best):     # 5 Dec: as every other fine proposal, sent only if not ambiguous against the candidates so far (the final veto still runs)
+                    emit(self.result(best, rec, qshape, dbg))
 
         mid = [False]       # cfg verify_mid: True while the dense / regsd retries run
         late = [False]      # set once the top-5 stage is done: the stages after it keep cfg verify_reserve_s for verify (below)

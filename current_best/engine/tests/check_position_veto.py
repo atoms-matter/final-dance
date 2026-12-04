@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fine_bs"))
 from nadir import ir_engine as ie
 
 
-def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, cut=False, verify_s_min=None, gate_fail=(), **extra):
+def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, cut=False, verify_s_min=None, gate_fail=(), two_pass_inl=None, **extra):
     engine = ie.Engine.__new__(ie.Engine)
     engine.cfg = {name.lower(): value for name, value in vars(ie.D).items() if name.isupper()}
     arm = Path(__file__).resolve().parents[1] / "tools/param/arms/endterm_ours_no_abstention.json"
@@ -21,7 +21,7 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
     engine.cfg.update(
         topk=2, accept_thr=accept, fallback_ranks=(3, 2), fallback_accept_thr=188,
         verify_accept=None if verify_z is None else [20, 5, 1], verify_threads=1, ambiguity_rho=engine.cfg["ambiguity_rho"] if veto else 0.0,
-        two_pass=bool(extra.pop("two_pass", False)), gsd_retry=None,
+        two_pass=bool(extra.pop("two_pass", False)) or two_pass_inl is not None, gsd_retry=None,
         centre_fallback=False,
     )
     engine.cfg.update(extra)
@@ -60,6 +60,8 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
         tile = int(crop[0, 0]) - 1
         attempted.append(tile)
         elapsed += 1.0
+        if two_pass_inl is not None and len(attempted) == 3:     # the two-pass re-match of the near miss
+            return dict(H=np.eye(3), inliers=two_pass_inl), 1
         return dict(H=np.eye(3), inliers=(240, rival_inliers, 200)[tile]), 1
 
     def result(best, _rec, _shape, dbg, final=False):
@@ -76,7 +78,8 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
          patch.object(ie.uav_position, "ground_point", side_effect=lambda _h, _q, tile, _s: (tile["lat"], 72.0)):
         answer = engine.infer(dict(height_agl_m=120, camera={"f_px": 200, "width": 320}), lambda: 0.0 if cut and len(attempted) == 2 else 7 - elapsed, emitted.append)
     assert queued == [0, 1] and attempted[:2] == [0, 1]
-    if verify_z is not None:
+    if verify_z is not None or two_pass_inl is not None:
+        answer["_emitted"] = [p["confidence"] for p in emitted]
         return answer
     assert [p["confidence"] for p in emitted] == [240]
     return answer
@@ -130,4 +133,9 @@ if __name__ == "__main__":
     assert "two_pass" not in [c[1] for c in a["debug"]["verify"]["cands"]]
     a = run(veto=False, accept=1000, verify_z=z, two_pass=True, verify_two_pass=True)
     assert "two_pass" in [c[1] for c in a["debug"]["verify"]["cands"]]
+    # 5 Dec: the two-pass proposal is checked for ambiguity before it is sent, like every other fine proposal
+    a = run(veto=True, accept=250, two_pass_inl=260)                         # near miss tile 0 (240) -> 260; rival 120 < 130: sent and kept
+    assert a["status"] == "matched" and a["stage"] == "two_pass" and a["_emitted"] == [260]
+    a = run(veto=True, accept=250, two_pass_inl=260, rival_inliers=140)      # rival 140 >= 130: not sent, then refused by the final veto
+    assert a["status"] == "no_match" and a["_emitted"] == []
     print("position veto and proposal withdrawal checks passed")
