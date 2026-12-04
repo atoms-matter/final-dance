@@ -3,6 +3,7 @@
   at or above it, Q1 is unchanged.
 - looks_dirs: default E/N/W/S looks as before; diagonals are normalised to looks_m (113.1 m per axis at 160 m); with looks "tail" the
   top 5 stay the Q1 top 5 and the 4 looks sit at ranks 6-9.
+- looks_top_z (hybrid): off by default; when z_sweep is at or above it, Q1 is rank 1 + its 4 looks (5 spots); below it, unchanged.
 
   python tests/check_rank1_looks.py      -> "check_rank1_looks ok"
 """
@@ -33,4 +34,9 @@ assert add_looks(f, "top")[:4] == [f[0], (x + 160.0, y), (x, y + 160.0), f[1]]  
 t = add_looks(f, "tail", 160.0, DIAG)
 assert t[:5] == f[:5] and t[9] == f[5] and len(t) == 30
 assert [(round(e - x, 1), round(n - y, 1)) for e, n in t[5:9]] == [(113.1, 113.1), (-113.1, -113.1), (-113.1, 113.1), (113.1, -113.1)]
+assert add_looks(f, "tail", 160.0, DIAG, 9.0, None) == t                      # looks_top_z off: unchanged
+assert add_looks(f, "tail", 160.0, DIAG, 6.0, 6.1) == t                       # below the bar: unchanged
+h = add_looks(f, "tail", 160.0, DIAG, 6.1, 6.1)                               # at the bar: rank 1 + its 4 looks only
+assert h == [f[0], *t[5:9]] and len(h) == 5, h
+assert add_looks(f, "tail", 160.0, DIAG, None, 6.1) == t                      # no z (no coarse answer): unchanged
 print("check_rank1_looks ok")

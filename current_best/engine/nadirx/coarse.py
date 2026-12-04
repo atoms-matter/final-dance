@@ -272,18 +272,23 @@ def wrrf(answers, tokens, gsd, side):
 LOOK_DIRS = ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))   # (east, north) unit steps: E, N, W, S (the 9 Nov looks test)
 
 
-def add_looks(q, mode, d=160.0, dirs=None):
+def add_looks(q, mode, d=160.0, dirs=None, z=None, top_z=None):
     """Extra looks at Q1 rank 1 (run-1 analysis: best-ship's top 5 holds 3-4 differently centred crops of the true place, ours one).
     Shifted copies of rank 1 by d metres E, N, W, S (map metres). mode "tail" (arm A): Q1 top 5, then the 4 looks (ranks 6-9, matched only
     if the top 5 give no answer, at the fallback threshold), then Q1 ranks 6+. mode "top" (arm B): rank 1, the E and N looks, Q1 ranks 2-3
     in the top 5 (top-5 threshold and gsd retry), then the W and S looks, Q1 ranks 4+. Always 30 spots. Rank 1 is unchanged, so the
-    last-answer rule and the guess are unchanged."""
+    last-answer rule and the guess are unchanged.
+    top_z (cfg looks_top_z, default None = off): when the sweep's z is at or above it, Q1 is rank 1 and its 4 looks only (5 spots);
+    with topk >= 5 all five are matched in the main pass and the one with most inliers answers. Q1 ranks 2-30 are dropped: on exact
+    metadata (d1 + dev2, 4 Dec) the truth was never off rank 1 above z 5.66."""
     if not mode or not q:
         return q
     x, y = q[0]
     dirs = LOOK_DIRS if dirs is None else dirs   # cfg looks_dirs (IDEA-523, from MVP_Orin-FoggyMIND): normalised, every look d metres from rank 1
     assert len(dirs) == 4, "looks_dirs needs 4 directions"
     lk = [(x + d * e / math.hypot(e, n), y + d * n / math.hypot(e, n)) for e, n in dirs]
+    if top_z is not None and z is not None and z >= float(top_z):
+        return [q[0], *lk]      # cfg looks_top_z (hybrid, IDEA-536): sure of rank 1, so rank 1 + its 4 looks only, all in the main pass
     out = q[:5] + lk + q[5:] if mode == "tail" else [q[0], lk[0], lk[1], *q[1:3], lk[2], lk[3], *q[3:]]
     return out[:30]
 
@@ -444,7 +449,7 @@ class Coarse:
             shadow["mega_twin"] = q1(sweep, reported, tw, f["gsd"], side)
         out["shadow"] = shadow
         out.update(q1=add_looks(q1(sweep, reported, answers, f["gsd"], side, z_sweep, self.cfg.get("rank1_fusion_below_z")), self.cfg.get("looks"),
-                                float(self.cfg.get("looks_m", 160.0)), self.cfg.get("looks_dirs")), sweep=sweep, reported=reported, z_sweep=z_sweep, z_reported=z_rep,
+                                float(self.cfg.get("looks_m", 160.0)), self.cfg.get("looks_dirs"), z_sweep, self.cfg.get("looks_top_z")), sweep=sweep, reported=reported, z_sweep=z_sweep, z_reported=z_rep,
                    lists=answers, side=side, level=L, rep_levels=rep_levels)
         tau = self.cfg.get("flat_tau")
         if tau is not None:

@@ -27,6 +27,7 @@ DEFAULTS = dict(
     # answer rules (decision 10; the user, 9 Nov)
     last_answer_z=6.0,                            # on the sweep's z (Q1 rank 1). 9 Nov, user's choice after the truth-masked sweep (looks=top): 6 over 7 = +0.014 d1raw, +0.022 HN120raw, +0.001 held out; 6 vs 3 false accepts in 620 masked frames
     looks="top", looks_m=160.0,                   # 9 Nov looks test (results/LOOKS_REPORT.md): held out 0.599 -> 0.625 (p 0.005), wrong 7 -> 4, masked false accepts unchanged
+    looks_top_z=None,                             # hybrid (IDEA-536): sweep z at or above it -> Q1 = rank 1 + its 4 looks only; None = off
     coarse_conf=0.1,                              # fixed confidence of coarse-only answers (not scored)
     # deadline (decision 7)
     answer_s=27.0, kill_after_s=10.0, startup_s=600.0,
