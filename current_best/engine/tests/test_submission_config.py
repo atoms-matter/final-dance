@@ -29,9 +29,10 @@ def test_board_arms_keep_their_measured_verify_order():
 
 
 def test_final_arm_carries_the_users_settings():
-    """5 Dec user's settings: BoQ / MegaLoc on, rank-1 fusion below z 4, diagonal looks in the top positions, NADIR_FIT_DIRECT, 26 s."""
+    """5 Dec user's settings: BoQ / MegaLoc on, rank-1 fusion below z 4, hybrid diagonal looks (IDEA-536), NADIR_FIT_DIRECT, 26 s."""
     d = json.loads((ENGINE / "configs" / "the_chosen_one_final.json").read_text())
-    assert d["no_desc"] is False and d["rank1_fusion_below_z"] == 4.0 and d["looks"] == "top"
+    assert d["no_desc"] is False and d["rank1_fusion_below_z"] == 4.0 and d["looks"] == "tail" and d["looks_top_z"] == 6.1
+    assert d["fine_over"]["topk"] == 9 and d["fine_over"]["fallback_ranks"] == [10, 30]
     assert d["looks_dirs"] == [[1, 1], [-1, -1], [-1, 1], [1, -1]] and d["env"]["NADIR_FIT_DIRECT"] == "1" and d["answer_s"] == 26.0
     assert d["early_fine"] == 2 and d["v2_verify"] == "fused" and d["env"]["NADIR_RANSAC_RECOUNT"] == "1"
 
