@@ -773,9 +773,15 @@ class Locator:
         if scale is None or float(scale) == 1.0:
             return
         seed = state["best"], state["pool"]
+        seed_z = seed[0][0][0] if seed[0] else None
         state["best"], state["pool"] = None, []
         hyp([(float(dy), float(scale)) for dy in self.cfg["hyp_yaw"]])
         out["scale_expansions"] = out.get("scale_expansions", 0) + 1
-        if not out.get("reported") and (state["best"] is None or not answer(*state["best"][1])[0]):
+        pred_z = state["best"][0][0] if state["best"] else None
+        gain = float(self.cfg.get("predict_seed_scale_min_z") or 0.0)
+        # the predicted sweep replaces the seed when it finds anything (the arm as first ported); with
+        # predict_seed_scale_min_z > 0 it must instead beat the seed's peak z by that margin
+        if (not out.get("reported") and (state["best"] is None or not answer(*state["best"][1])[0])) or (
+                gain > 0.0 and seed_z is not None and (pred_z is None or pred_z < seed_z + gain)):
             state["best"], state["pool"] = seed
             predict(None)
