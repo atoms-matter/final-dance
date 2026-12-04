@@ -13,7 +13,7 @@ mkdir -p "$OUTDIR"
 M=/tmp/models; mkdir -p "$M"
 for f in /opt/nadir/models/* /data/models_extra/*; do ln -sfn "$f" "$M/$(basename "$f")"; done
 MAPJ=""; [ -n "${MAP:-}" ] && MAPJ="\"map\": \"$MAP\", "   # older preprocess manifests carry no source_rel: name the map explicitly
-TOKJ=""; [ -d /data/tokens_stock ] && TOKJ="\"tokens_dir\": \"/data/tokens_stock\", "   # plain token store, for arms with maplora none (coarse adapter W)
+TOKJ=""; [ -d /data/tokens_stock ] && grep -q '"maplora": *"none"' "$E/tools/param/arms/$ARM.json" && TOKJ="\"tokens_dir\": \"/data/tokens_stock\", "   # plain token store, for arms with maplora none (coarse adapter W)
 cat > /tmp/cfg.json <<J
 {"models": "$M", "preprocess": "/data/pre", $MAPJ$TOKJ"fine_over": {"map_name": "$MAP_NAME", "fine_map_optional": false, "dem_dir": "/data/dem"}}
 J
