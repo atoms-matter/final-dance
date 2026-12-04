@@ -64,3 +64,10 @@ def test_gsd_retry_off():
         fo = json.loads(p.read_text())["fine_over"]
         assert "gsd_retry" in fo and fo["gsd_retry"] is None, p
 
+
+def test_z_rescue_no_margin_no_time_floor():
+    """5 Dec (user): z rescue has no far-rival margin and no 3 s minimum; the frame clock still stops scoring."""
+    for p in (ENGINE / "configs" / "the_chosen_one_final.json", ENGINE / "tools" / "param" / "arms" / "the_chosen_one_final.json"):
+        fo = json.loads(p.read_text())["fine_over"]
+        assert fo["verify_accept"] == [20, 5, None] and fo["verify_mid_min_s"] == 0.0 and fo["verify_clock_stop"] is True, p
+

@@ -139,3 +139,19 @@ if __name__ == "__main__":
     a = run(veto=True, accept=250, two_pass_inl=260, rival_inliers=140)      # rival 140 >= 130: not sent, then refused by the final veto
     assert a["status"] == "no_match" and a["_emitted"] == []
     print("position veto and proposal withdrawal checks passed")
+    # 5 Dec rescue switches: margin removed (m None), a second lower-bar pass after the late stages (verify_late), and the clock stop
+    tie = {0: 8.0, 1: 8.0}
+    assert run(veto=False, accept=1000, verify_z=tie)["status"] == "no_match"
+    a = run(veto=False, accept=1000, verify_z=tie, verify_accept=[20, 5, None])
+    assert a["status"] == "matched" and a["stage"] == "verify"
+    low = {0: 4.7, 1: 4.6}
+    assert run(veto=False, accept=1000, verify_z=low)["status"] == "no_match"
+    a = run(veto=False, accept=1000, verify_z=low, verify_late=[12, 4.5])
+    assert a["status"] == "matched" and a["stage"] == "verify" and a["debug"]["verify_late"]["accepted"]
+    a = run(veto=False, accept=1000, verify_z=low, verify_late=[12, 4.5, 1])     # margin kept in the late pass: the far rival refuses it
+    assert a["status"] == "no_match" and not a["debug"]["verify_late"]["accepted"]
+    a = run(veto=True, accept=1000, verify_z=low, verify_late=[12, 4.5], veto_before_verify=True, veto_verify=True)     # the position veto still applies
+    assert a["status"] == "no_match" and a["debug"]["verify_late"]["vetoed_far"] == 120
+    a = run(veto=False, accept=1000, verify_z=low, verify_late=[12, 4.5], cut=True, verify_s_min=-1.0, verify_accept=[20, 5, None])     # clock out: nothing scored, nothing accepted
+    assert a["status"] == "no_match" and "verify_late" not in a["debug"]
+    print("check_position_veto ok")

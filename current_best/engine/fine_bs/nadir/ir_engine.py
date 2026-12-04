@@ -1051,11 +1051,13 @@ class Engine:
                 return r > 1.5 * self.last_candidate_s + 0.5 + vm
             return r > 1.5 * self.last_candidate_s + 0.5
 
-        def run_verify(key, clock_cut=False):
+        def run_verify(key, clock_cut=False, rule=None, any_rank=False):
             """verify_z on the 8 highest-inlier candidates so far; answers the frame if one passes cfg verify_accept. key: the debug field (verify / verify_mid).
-            clock_cut (main PR 11, end-of-chain verify unless veto_before_verify): each z call checks the frame clock, and a cut candidate means nothing is accepted."""
+            clock_cut (main PR 11, end-of-chain verify unless veto_before_verify): each z call checks the frame clock, and a cut candidate means nothing is accepted.
+            rule / any_rank (cfg verify_late): another [T, Z, m] for this pass; any_rank: every candidate of the pool may win, not only the top 8.
+            m = None: no far-rival comparison at all; an unscored candidate then does not void the pass."""
             nonlocal best
-            va = self.cfg.get("verify_accept")
+            va = rule or self.cfg.get("verify_accept")
             t0 = time.perf_counter()
             # cfg verify_pool (5 Dec, default 8): how many candidates (by inliers) are scored. Only the top 8 can win; the rest are scored as
             # far rivals, so a rival with a strong edge peak but fewer inliers is seen (z runs on the GPU with v2_verify fused)
@@ -1075,11 +1077,13 @@ class Engine:
                 zs = [vz(c) for c in vtop]
             da_ = self.cfg.get("deep_accept")  # [min_rank, thr] (default off): a candidate at rank >= min_rank needs at least thr inliers
             gonly = bool(self.cfg.get("verify_gate_only"))   # cfg verify_gate_only (5 Dec, default off): only a candidate that passed the geometry gate can win; gate-rejected ones are still scored as far rivals
-            ok_i = [i for i, c in enumerate(vtop) if i < 8 and (c[12] or not gonly) and c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
+            ok_i = [i for i, c in enumerate(vtop) if (any_rank or i < 8) and (c[12] or not gonly) and c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
             info = dict(z=[None if not np.isfinite(z) else round(z, 2) for z in zs], inliers=[c[0] for c in vtop], accepted=False,
                         cands=[[int(c[3]), c[4], c[5]] for c in vtop], gate=[c[12] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
-            if cut:     # an unscored candidate could be the far rival the margin needs: accept nothing (a wrong answer costs -20)
+            if cut:
                 info["cut"] = len(cut)
+            if cut and va[2] is not None:     # an unscored candidate could be the far rival the margin needs: accept nothing (a wrong answer costs -20)
+                pass
             elif ok_i:
                 b = max(ok_i, key=lambda i: zs[i])
                 if self.cfg.get("verify_far_pos"):
@@ -1105,7 +1109,7 @@ class Engine:
                     la0, lo0 = cen(vtop[b][1])
                     is_far = lambda c: np.hypot((cen(c[1])[0] - la0) * 111320.0, (cen(c[1])[1] - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0
                 far = max([zs[i] for i, c in enumerate(vtop) if i != b and np.isfinite(zs[i]) and is_far(c)] + [-9.0])
-                if zs[b] >= va[1] and zs[b] >= far + va[2]:
+                if zs[b] >= va[1] and (va[2] is None or zs[b] >= far + va[2]):
                     c = vtop[b]
                     best = dict(inl=c[0], res=c[6], tile=c[7], shape=c[8].shape, rq=c[10], g=c[11], rank=c[3], stage="verify", policy="grid", tile_id=self.tid[c[1]], gray=c[8], qshape=c[9].shape)
                     info.update(accepted=True, rank=c[3], stage=c[4], look=c[5], far=round(far, 2))
@@ -1164,8 +1168,8 @@ class Engine:
                             futures.clear()
                             want(1, k)
                 mid[0] = False
-                if best["inl"] < 0 and self.cfg.get("verify_mid") and self.cfg.get("verify_accept") and vcands and remaining() > 3.0:
-                    if run_verify("verify_mid"):   # answered before the late stages: emit now so a deadline keeps it
+                if best["inl"] < 0 and self.cfg.get("verify_mid") and self.cfg.get("verify_accept") and vcands and remaining() > float(self.cfg.get("verify_mid_min_s", 3.0)):
+                    if run_verify("verify_mid", clock_cut=bool(self.cfg.get("verify_clock_stop"))):   # answered before the late stages: emit now so a deadline keeps it
                         emit(self.result(best, rec, qshape, dbg))
             for st in (self.cfg.get("stage_order") or ("fallback", "centre")):  # cfg stage_order (default fallback then centre): the order of the two late stages (G3 budget probe)
                 if st == "fallback" and "fallback" in stages and best["inl"] < max(0, self.cfg.get("weak_defer") or 0):  # nothing accepted, or (weak_defer) only a weak accept: the best top-5 candidate is under the accept threshold / the confidence bar
@@ -1223,6 +1227,9 @@ class Engine:
         # then the only verify pass, so a frame is never scored twice and a candidate verify_mid rejected gets no second chance
         if best["inl"] < 0 and va and vcands and self.cfg.get("verify_end", True) and remaining() > (3.0 if vbv else float(self.cfg.get("verify_s_min", 3.0))):
             run_verify("verify", clock_cut=not vbv)
+        vl = self.cfg.get("verify_late")   # [T, Z] or [T, Z, m] (default None = off): one more pass after the late stages (fallback ranks), its own (lower) bars; no m = no far-rival comparison
+        if best["inl"] < 0 and vl and va and vcands and remaining() > 0:
+            run_verify("verify_late", clock_cut=True, rule=[vl[0], vl[1], vl[2] if len(vl) > 2 else None], any_rank=True)
         if not vbv and best["inl"] >= 0 and ambiguous(best):    # 4 Dec (PR 11): the final ambiguity veto runs once, after verify-accept, on the fine OR the verify answer
             dbg["ambiguous_far"] = best.get("far")
             best = {"inl": -1}
