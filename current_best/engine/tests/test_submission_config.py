@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[1]
-PAIRS = ("the_chosen_one", "the_chosen_one_w")      # configs/<name>.json = tools/param/arms/<name>.json
+PAIRS = ("the_chosen_one", "the_chosen_one_w", "the_chosen_one_final")      # configs/<name>.json = tools/param/arms/<name>.json
 
 
 def test_submission_config_matches_board_arm():
@@ -26,3 +26,11 @@ def test_board_arms_keep_their_measured_verify_order():
         for p in (ENGINE / "configs" / f"{name}.json", ENGINE / "tools" / "param" / "arms" / f"{name}.json"):
             d = json.loads(p.read_text())
             assert d["fine_over"]["veto_before_verify"] is True and d["fallback"] is False, p
+
+
+def test_final_arm_carries_the_users_settings():
+    """5 Dec user's settings: BoQ / MegaLoc on, rank-1 fusion below z 4, diagonal looks in the top positions, NADIR_FIT_DIRECT, 26 s."""
+    d = json.loads((ENGINE / "configs" / "the_chosen_one_final.json").read_text())
+    assert d["no_desc"] is False and d["rank1_fusion_below_z"] == 4.0 and d["looks"] == "top"
+    assert d["looks_dirs"] == [[1, 1], [-1, -1], [-1, 1], [1, -1]] and d["env"]["NADIR_FIT_DIRECT"] == "1" and d["answer_s"] == 26.0
+    assert d["early_fine"] == 2 and d["v2_verify"] == "fused" and d["env"]["NADIR_RANSAC_RECOUNT"] == "1"
