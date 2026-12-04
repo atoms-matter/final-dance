@@ -50,6 +50,10 @@ DEFAULTS = dict(
     # Same windows, fits and answers (the cache may move LoFTR values in the last bits: CNN batch 1 + 1 instead of 2). fine_fused_match: LoFTR
     # coarse matching in the cuda_ops kernels (on, with fused_kernels). fine_verify_threads: the verify z calls (CPU) at once, same values (fine_bs
     # ir_engine.py, its one speed edit; 1 = as best-ship).
+    # 5 Dec kernels (runsandexps/runs/2026-12-05_fine-kernel-opportunities): fine_cmatch_v2 = coarse matching v2 (cuda_ops/v2_cmatch.cu, log-domain
+    # arg-max, no transposed copy); fine_tr_query_cache = the query's position encoding + first self-attention layer once per canvas (bit-exact);
+    # fine_bb_fold = BatchNorm folded into the convolutions + channels_last for the coarse prefix (needs fine_skip_fpn; fp16 rounding moves).
+    fine_cmatch_v2=False, fine_tr_query_cache=False, fine_bb_fold=False,
     fine_query_cache=True, fine_skip_fpn=False, fine_ransac_thread=False, fine_fused_match=True, fine_verify_threads=3,  # RANSAC thread: no gain at Orin size, and it
                                                                                                          # matches windows past an early exit (job 801821)
     # early fine (nadirx/fine.py FineChain.prefetch; runsandexps/runs/2026-12-04_early-fine-during-cfog): 0 = off. While CFOG runs, a thread prepares
