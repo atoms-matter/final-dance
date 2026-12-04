@@ -32,7 +32,10 @@ DEFAULTS = dict(
     looks="top", looks_m=160.0,                   # 9 Nov looks test (results/LOOKS_REPORT.md): held out 0.599 -> 0.625 (p 0.005), wrong 7 -> 4, masked false accepts unchanged
     coarse_conf=0.1,                              # fixed confidence of coarse-only answers (not scored)
     # deadline (decision 7)
-    answer_s=27.0, kill_after_s=10.0, startup_s=600.0,
+    answer_s=28.5, kill_after_s=10.0, startup_s=600.0,     # 5 Dec (user): worker clock 28.5 s (was 27.0)
+    answer_grace_s=1.5,                           # 4 Dec: the RESULT waits up to this long past answer_s for the worker to finish, so a short overrun
+                                                  # stays in its own frame instead of delaying the next one. 5 Dec (user): 28.5 + 1.5 = 30 s, the harness
+                                                  # limit itself: an answer sent at that cap arrives after 30 s and counts as late (no_match)
     # fallback (decided 9 Nov): 86-version search after the main chain, no time gate; its spot is only the no_match guess until rescue passes
     veto_drops_coarse=False,                      # 5 Dec: True = a fine ambiguity refusal also withdraws the coarse last-answer match
     fallback=False, rescue=False,                 # 4 Dec: 86-version search off: with rescue off its spot only filled an unscored no_match row
