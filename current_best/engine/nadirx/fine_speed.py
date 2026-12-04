@@ -27,7 +27,7 @@ class QueryCacheMinima:
     """Callable like the matcher load_matcher returns (MINIMA's DataIOWrapper.from_cv_imgs): (qc, tc) uint8 gray canvases -> dict(mkpts0, mkpts1,
     mconf) in canvas pixels. Canvases the cached path does not cover (a size the wrapper would resize, or padding on) go to the wrapper."""
 
-    def __init__(self, match, fp16=True, cuda_graph=False, skip_fine_fpn=False):
+    def __init__(self, match, fp16=True, cuda_graph=False, skip_fine_fpn=False, bb_fold=False, tr_query_cache=False):
         import torch
         self.torch, self.orig = torch, match
         self.wrapper = match.__self__
@@ -37,7 +37,10 @@ class QueryCacheMinima:
         self.trt_coarse = None
         self.cuda_graph = bool(cuda_graph) and str(self.dev).startswith("cuda")
         self._g = {}        # shape -> (backbone graph, coarse graph), see _graphs
+        self.bb_fold = bool(bb_fold)
         self._prefix = self._coarse_prefix() if skip_fine_fpn and not self.cuda_graph else None
+        self.tr_query_cache = bool(tr_query_cache) and self._tr_cacheable()
+        self._trkey = self._trval = None       # query coarse features (the tensor object) -> its first self-attention layer's output
 
     def _coarse_prefix(self):
         """Reuse the loaded ResNet and adapter up to the coarse output."""
@@ -52,6 +55,17 @@ class QueryCacheMinima:
         if swapped and backbone.kind not in ("resnet", "resnet1x1"):
             return None
 
+        if self.bb_fold:
+            folded = self._folded(resnet)
+            if folded is not None:
+                def features_folded(img):
+                    coarse = folded(img)
+                    if swapped and not swap_bb.BYPASS:
+                        coarse = backbone.adapter(coarse.float()).to(coarse.dtype)
+                    return coarse
+                return features_folded
+            self.bb_fold = False
+
         def features(img):
             x = resnet.relu(resnet.bn1(resnet.conv1(img)))
             x = resnet.layer3(resnet.layer2(resnet.layer1(x)))
@@ -61,6 +75,100 @@ class QueryCacheMinima:
             return coarse
 
         return features
+
+    def _folded(self, resnet):
+        """fine_bb_fold: the coarse prefix (conv1 .. layer3_outconv) with every BatchNorm folded into its convolution (w * g / sqrt(var + eps),
+        b - mean * g / sqrt(var + eps), in float32, then stored as float16 on CUDA under fp16: what autocast would cast them to) and the weights
+        in channels_last, so cuDNN runs its NHWC tensor-core kernels without layout transposes and the BatchNorm passes disappear. Values move
+        by fp16 rounding (BatchNorm was applied to the rounded convolution output before). None if a block does not look like LoFTR's."""
+        torch = self.torch
+        nn = torch.nn
+        F = nn.functional
+
+        def fold(conv, bn):
+            if not isinstance(conv, nn.Conv2d) or not isinstance(bn, nn.BatchNorm2d) or bn.training or not bn.track_running_stats:
+                raise TypeError("not conv + eval BatchNorm")
+            w = conv.weight.detach().float()
+            g = bn.weight.detach().float() if bn.affine else torch.ones_like(bn.running_var)
+            b = bn.bias.detach().float() if bn.affine else torch.zeros_like(bn.running_var)
+            k = g / torch.sqrt(bn.running_var.float() + bn.eps)
+            bias = b - bn.running_mean.float() * k + (conv.bias.detach().float() * k if conv.bias is not None else 0)
+            out = nn.Conv2d(conv.in_channels, conv.out_channels, conv.kernel_size, conv.stride, conv.padding, conv.dilation, conv.groups, True,
+                            device=w.device)
+            out.weight.data = (w * k[:, None, None, None])
+            out.bias.data = bias
+            return out
+
+        try:
+            mods = nn.ModuleList()
+            plan = []
+            mods.append(fold(resnet.conv1, resnet.bn1))
+            for layer in (resnet.layer1, resnet.layer2, resnet.layer3):
+                for blk in layer:
+                    ds = blk.downsample
+                    i = len(mods)
+                    mods.append(fold(blk.conv1, blk.bn1))
+                    mods.append(fold(blk.conv2, blk.bn2))
+                    if ds is not None:
+                        if len(ds) != 2:
+                            raise TypeError("downsample")
+                        mods.append(fold(ds[0], ds[1]))
+                    plan.append((i, i + 1, i + 2 if ds is not None else None))
+            oc = resnet.layer3_outconv
+            if not isinstance(oc, nn.Conv2d):
+                raise TypeError("layer3_outconv")
+            mods.append(oc)
+        except (TypeError, AttributeError):
+            return None
+        half = self.fp16
+        mods = mods.to(memory_format=torch.channels_last)
+        if half:
+            mods = mods.half()
+        mods.eval()
+        for prm in mods.parameters():
+            prm.requires_grad_(False)
+        self._folded_mods = mods                     # keep them alive
+
+        def run(img):
+            x = img.half() if half else img
+            x = x.contiguous(memory_format=torch.channels_last)
+            x = F.relu(mods[0](x), inplace=True)
+            for c1, c2, d in plan:
+                y = F.relu(mods[c1](x), inplace=True)
+                y = mods[c2](y)
+                x = F.relu((mods[d](x) if d is not None else x) + y, inplace=True)
+            return mods[-1](x).contiguous()          # NCHW for the rest of LoFTR, as the original
+        return run
+
+    def _tr_cacheable(self):
+        """fine_tr_query_cache needs LoFTR's own LocalFeatureTransformer.forward (no instance patch) starting with a self layer."""
+        tr = getattr(self.model, "loftr_coarse", None)
+        names = list(getattr(tr, "layer_names", []) or [])
+        return (tr is not None and "forward" not in tr.__dict__ and len(names) == len(getattr(tr, "layers", [])) and names[:1] == ["self"]
+                and set(names) <= {"self", "cross"})
+
+    def _coarse_tr(self, c0, c1):
+        """pos encoding + LoFTR coarse transformer, as LocalFeatureTransformer.forward (MINIMA loftr_module/transformer.py) runs it, with the
+        query side's position encoding and first self-attention layer reused while the query features are the same tensor (fine_tr_query_cache:
+        they don't depend on the window; same kernels on the same inputs, so the values are the ones the per-window call computes)."""
+        from einops import rearrange
+        m = self.model
+        tr = m.loftr_coarse
+        if self._trkey is not c0:
+            a = rearrange(m.pos_encoding(c0), "n c h w -> n (h w) c")
+            self._trval = tr.layers[0](a, a, None, None)
+            self._trkey = c0
+        feat0 = self._trval
+        b = rearrange(m.pos_encoding(c1), "n c h w -> n (h w) c")
+        feat1 = tr.layers[0](b, b, None, None)
+        for layer, name in zip(list(tr.layers)[1:], tr.layer_names[1:]):
+            if name == "self":
+                feat0 = layer(feat0, feat0, None, None)
+                feat1 = layer(feat1, feat1, None, None)
+            else:
+                feat0 = layer(feat0, feat1, None, None)
+                feat1 = layer(feat1, feat0, None, None)
+        return feat0, feat1
 
     def _graphs(self, shape):
         """CUDA graphs of the two fixed-size parts for windows of `shape`: the CNN on one window, and the position encoding + coarse
@@ -125,6 +233,7 @@ class QueryCacheMinima:
 
     def reset_query(self):
         self._qkey = self._qobj = self._qfeat = None
+        self._trkey = self._trval = None
 
     def _query(self, qc, prefix=None):
         """(coarse, fine) CNN features of the query canvas, recomputed only when the canvas changes."""
@@ -163,6 +272,8 @@ class QueryCacheMinima:
                     s1.copy_(c1)
                     g2.replay()
                     a, b = ga, gb           # used before the next replay, so no copy
+                elif self.tr_query_cache:
+                    a, b = self._coarse_tr(c0, c1)
                 else:
                     a = rearrange(m.pos_encoding(c0), "n c h w -> n (h w) c")
                     b = rearrange(m.pos_encoding(c1), "n c h w -> n (h w) c")
@@ -263,14 +374,17 @@ def install(chain, cfg, log=print):
     if cfg.get("fine_fused_match"):
         from nadirx.fused_match import install as fused
         model = chain.match.model if hasattr(chain.match, "model") else chain.match.__self__.model
-        fused(model.coarse_matching)
-        done.append("fused_match")
+        fused(model.coarse_matching, "v2" if cfg.get("fine_cmatch_v2") else "v1")
+        done.append("fused_match" + (" v2" if cfg.get("fine_cmatch_v2") else ""))
     if cfg.get("fine_query_cache", True) and not fast and hasattr(chain.match, "__self__"):
         chain.match = QueryCacheMinima(chain.match, chain.cfg["fp16"], cuda_graph=cfg.get("fine_cuda_graph", False),
-                                      skip_fine_fpn=cfg.get("fine_skip_fpn", False))
+                                      skip_fine_fpn=cfg.get("fine_skip_fpn", False), bb_fold=cfg.get("fine_bb_fold", False),
+                                      tr_query_cache=cfg.get("fine_tr_query_cache", False))
         done.append("query_cache" + (" + cuda_graph" if chain.match.cuda_graph else ""))
         if chain.match._prefix is not None:
-            done.append("skip_fine_fpn")
+            done.append("skip_fine_fpn" + (" + bb_fold" if chain.match.bb_fold else ""))
+        if chain.match.tr_query_cache:
+            done.append("tr_query_cache")
     vt = int(cfg.get("fine_verify_threads", 1) or 1)
     if vt > 1:
         chain.cfg["verify_threads"] = vt
