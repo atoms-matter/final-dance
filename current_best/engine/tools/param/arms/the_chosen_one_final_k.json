@@ -1,5 +1,5 @@
 {
- "_comment": "the_chosen_one_final_k = the_chosen_one_final + the 5 Dec fine-stage speed-ups (runsandexps/runs/2026-12-05_fine-kernel-opportunities): fine_cmatch_v2 (coarse matching v2 kernels: log-domain arg-max, no transposed copy; same matches on CPU 60/60), fine_tr_query_cache (query position encoding + first self-attention layer once per canvas; bit-exact), fine_bb_fold (BatchNorm folded + channels_last coarse prefix; fp16 rounding moves), v2_loftr fused_layer (fused LoFTR encoder layers; fp16 rounding moves). Board A/B vs the_chosen_one_final pending.",
+ "_comment": "the_chosen_one_final_k: kept for tools/orin/ab_kernels.sh; since 5 Dec the fine-stage kernels are on in the_chosen_one_final itself, so the two arms are the same.",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -34,22 +34,12 @@
   "dem_gate_m": 20.0,
   "image_tilt_dem_nogate": true,
   "image_tilt_weight_frame": {
-   "bands": [
-    350,
-    1000,
-    1500
-   ],
+   "bands": [],
    "s_imu": [
-    1.7,
-    0.77,
-    0.75,
-    0.89
+    1.0
    ],
    "cal": [
-    94.7,
-    15.36,
-    5.406,
-    5.736
+    17.49079468258229
    ]
   },
   "image_tilt_dem_select": true,
@@ -65,9 +55,26 @@
   "verify_two_pass": true,
   "centre_fallback": false,
   "verify_end": false,
-  "veto_verify": true
+  "veto_verify": true,
+  "topk": 9,
+  "fallback_ranks": [
+   10,
+   30
+  ],
+  "gsd_retry": null,
+  "verify_accept": [
+   20,
+   5,
+   null
+  ],
+  "verify_mid_min_s": 0.0,
+  "verify_clock_stop": true
  },
  "fine_cuda_graph": false,
+ "fine_cmatch_v2": true,
+ "fine_tr_query_cache": true,
+ "fine_bb_fold": true,
+ "v2_loftr": "fused_layer",
  "corr_batch": 8,
  "fft_cache": true,
  "mag_declination": true,
@@ -97,7 +104,8 @@
  },
  "veto_drops_coarse": true,
  "rank1_fusion_below_z": 4.0,
- "looks": "top",
+ "looks": "tail",
+ "looks_top_z": 6.1,
  "looks_dirs": [
   [
    1,
@@ -116,9 +124,5 @@
    -1
   ]
  ],
- "answer_s": 26.0,
- "fine_cmatch_v2": true,
- "fine_tr_query_cache": true,
- "fine_bb_fold": true,
- "v2_loftr": "fused_layer"
+ "answer_s": 26.0
 }
