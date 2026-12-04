@@ -428,7 +428,7 @@ class Coarse:
         return L, rep
 
     @torch.no_grad()
-    def locate(self, f, px, py, err_cfg=None):
+    def locate(self, f, px, py, err_cfg=None, on_tokens=None):
         """-> dict(q1 = [(x, y)] up to 30, z_sweep, z_reported, info_frac, lists per ranker, side, seconds per stage)."""
         err_cfg = err_cfg or {}
         t0 = time.time()
@@ -456,6 +456,11 @@ class Coarse:
         reported = merge_levels(reported_lists) if reported_lists else []
         if self.dev == "cuda":
             torch.cuda.empty_cache()
+        if on_tokens is not None:     # early fine (pipeline cfg early_fine, default off): the token search's list goes out before CFOG runs
+            try:
+                on_tokens(sweep)
+            except Exception as exc:      # never costs the coarse answer
+                out["early_fine_err"] = f"{type(exc).__name__}: {exc}"[:200]
         t1 = time.time()
         answers = {}
         if self.cfg.get("no_desc") or self.cfg.get("desc_off"):     # desc_off (speed_v2 name) = no_desc. audit 19 Nov (default off): no BoQ / MegaLoc bank rankers (the banks are ~118 GB of ~278 GB at 100 x 100 km; alone they add the truth to the top 5 on 2 of 500 dev2 frames)

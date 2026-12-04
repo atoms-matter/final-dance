@@ -755,16 +755,9 @@ class Engine:
                 sc.f.release()
         return res
 
-    def _pass(self, query, remaining, emit):
-        _emit0, _em = emit, {"conf": None}
-        def emit(v):  # [B] cfg revoke_weak (default None = off): remember the last emitted proposal's confidence (inliers)
-            if isinstance(v, dict) and v.get("status") == "matched": _em["conf"] = float(v.get("confidence") or 0)
-            _emit0(v)
-        me, mm = self.me, self.mm
-        t_start = time.perf_counter()
-        dbg = dict(stages={})
-        stage = lambda name, t0: dbg["stages"].__setitem__(name, round(time.perf_counter() - t0, 3))
-        rec = query
+    def _frame_prefix(self, rec):
+        """The per-frame state _pass sets before the query images (height, adapter switch, DEM context, notes). Its own method so nadirx/fine.py
+        early fine (pipeline cfg early_fine, default off) can set the same state from its thread while the coarse stage still runs."""
         self._alt = rec["height_agl_m"]
         _ma = os.environ.get("NADIR_ADAPTER_MAX_ALT")   # 25 Nov height switch (default off): the swap adapter is bypassed (= the frozen base, s250) at and above this altitude
         if _ma:
@@ -794,6 +787,18 @@ class Engine:
             if gs.size and not (gs.min() - float(chk) <= el <= gs.max() + float(chk)):
                 self._hnote.update(takeoff_elev="implausible", takeoff_elev_m=el, dem_range_m=[round(min(gs), 1), round(max(gs), 1)])
                 self._dem_ctx = None
+
+    def _pass(self, query, remaining, emit):
+        _emit0, _em = emit, {"conf": None}
+        def emit(v):  # [B] cfg revoke_weak (default None = off): remember the last emitted proposal's confidence (inliers)
+            if isinstance(v, dict) and v.get("status") == "matched": _em["conf"] = float(v.get("confidence") or 0)
+            _emit0(v)
+        me, mm = self.me, self.mm
+        t_start = time.perf_counter()
+        dbg = dict(stages={})
+        stage = lambda name, t0: dbg["stages"].__setitem__(name, round(time.perf_counter() - t0, 3))
+        rec = query
+        self._frame_prefix(rec)
         t0 = time.perf_counter()
         q1, q05 = self.query_images(rec)
         stage("decode_preprocess", t0)

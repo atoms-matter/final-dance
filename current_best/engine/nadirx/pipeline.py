@@ -304,11 +304,31 @@ class Pipeline:
         if mask:
             tx, ty = sc.to_map([mask[0]], [mask[1]])
             self.coarse.mask_xy = (float(tx[0]), float(ty[0]), float(mask[2]))
+        ef = int(self.cfg.get("early_fine") or 0)
+        pf_on = []
+        if ef:
+            self.fine.prefetch_end()        # a thread left by a frame that ended in an error
+        use_ef = ef > 0 and not self.cfg.get("coarse_only") and not mask and os.environ.get("NADIR_ORACLE_OFF_M") is None
+
+        def on_tokens(sweep):
+            """early fine (cfg early_fine, default 0 = off; nadirx/fine.py FineChain.prefetch): start the fine stage's rank-1 work on the token
+            search's rank 1 while CFOG runs. The match cache starts this frame here (not after coarse), so the early match stays in it."""
+            if not sweep:
+                return
+
+            def make_rec(m=m, img=img, key=key, err=err, alt_take=self._alt_take):
+                r = FR.fine_record(m, img, self.scratch, key, err)
+                if alt_take is not None:      # as below (dem_agl)
+                    r["height_takeoff_m"] = alt_take * (r["height_agl_m"] / float(m["alt"])) if m["alt"] else alt_take
+                return r
+            self.fine.cache_frame(f"{key}|{err}")
+            pf_on.append(True)
+            self.fine.prefetch(make_rec, sc.to_ll_many([sweep[0]])[0], ef, bool(self.cfg.get("early_fine_stream", True)))
         try:
             if os.environ.get("NADIR_ORACLE_OFF_M") is not None:     # oracle test: no coarse search at all (the crop is set below)
                 c = dict(q1=[], t={}, z_sweep=None)
             else:
-                c = self.coarse.locate(f, px, py, err)
+                c = self.coarse.locate(f, px, py, err, on_tokens=on_tokens if use_ef else None)
         finally:
             self.coarse.mask_xy = None
         if mask:        # tests only: truth-masked (impostor) frame, best-ship's hard_negative_gt: every spot within mask[2] m of the truth is dropped
@@ -331,7 +351,8 @@ class Pipeline:
         else:
             coarse_dec = decision("no_match", guess, None, "coarse_guess" if guard_ok else "flat_guard")
         send(coarse_dec)
-        self.fine.cache_frame(f"{key}|{err}")
+        if not pf_on:       # early fine started this frame's cache already (on_tokens), with its rank-1 match in it
+            self.fine.cache_frame(f"{key}|{err}")
         dbg = dict(masked=bool(mask), takeoff_datum=self._takeoff_datum, masked_dropped=c.get("masked_dropped"), coarse=dict(r1_ll=guess, z_sweep=z, z_reported=c.get("z_reported"), info_frac=c.get("info_frac"), level=c.get("level"),
                                rep_levels=c.get("rep_levels"), side=c.get("side"), t=c["t"], q1=c["q1"], hyp=c.get("hyp"), tok_shape=c.get("tok_shape"),
                                # C3: every ranker's own list and z (map x, y), for per-ranker recall
@@ -340,9 +361,11 @@ class Pipeline:
         final = coarse_dec
         out, arec, t_fine_end = None, None, None
         if q1_ll and remaining() > 0.5 and not self.cfg.get("coarse_only"):     # coarse_only: diagnostic arm (C3), no fine matching
-            rec = FR.fine_record(m, img, self.scratch, key, err)
-            if self._alt_take is not None:      # dem_agl: height_agl_m = above ground at the search centre; height_takeoff_m = the metadata alt
-                rec["height_takeoff_m"] = self._alt_take * (rec["height_agl_m"] / float(m["alt"])) if m["alt"] else self._alt_take
+            rec = self.fine.prefetch_rec() if pf_on else None     # early fine: the thread's record (the same function on the same inputs)
+            if rec is None:
+                rec = FR.fine_record(m, img, self.scratch, key, err)
+                if self._alt_take is not None:      # dem_agl: height_agl_m = above ground at the search centre; height_takeoff_m = the metadata alt
+                    rec["height_takeoff_m"] = self._alt_take * (rec["height_agl_m"] / float(m["alt"])) if m["alt"] else self._alt_take
 
             def emit(v):
                 if isinstance(v, dict) and v.get("status") == "matched":
@@ -362,6 +385,10 @@ class Pipeline:
                 final = decision("match", (out["latitude"], out["longitude"]), min(float(out.get("confidence") or 0) / 100.0, 1.0), "fine")
             send(final)
             t_fine_end = remaining()
+        if pf_on:       # early fine: the thread has ended (normally long before this); its log
+            dbg["early_fine"] = self.fine.prefetch_end()
+        if c.get("early_fine_err"):
+            dbg["early_fine_err"] = c["early_fine_err"]
         if self.cfg.get("final_rules") and out is not None:     # abstention layer (MVP_Orin branch abstention-best, nadirx/final_rules.py; default off = unchanged)
             try:
                 from nadirx import abstain_rec as AR
