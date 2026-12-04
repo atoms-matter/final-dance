@@ -31,7 +31,7 @@ DEFAULTS = dict(
     # deadline (decision 7)
     answer_s=27.0, kill_after_s=10.0, startup_s=600.0,
     # fallback (decided 9 Nov): 86-version search after the main chain, no time gate; its spot is only the no_match guess until rescue passes
-    fallback=True, rescue=False,
+    fallback=False, rescue=False,                 # 4 Dec: 86-version search off: with rescue off its spot only filled an unscored no_match row
     # abstention layer (MVP_Orin abstain/, docs/handoff/abstention-integration.md): off until a model fitted on this pipeline's own logs
     # passes the section 9 rules. abstain_model: path of its ev.json (None = off: answers exactly as without it). rescue (above) lets it
     # answer frames the engine and the last-answer rule leave unanswered; without rescue it can only veto. abstain_log: a JSONL path that

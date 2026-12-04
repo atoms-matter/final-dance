@@ -13,14 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fine_bs"))
 from nadir import ir_engine as ie
 
 
-def run(*, veto, rival_inliers=120, rival_lat=27.02):
+def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, cut=False):
     engine = ie.Engine.__new__(ie.Engine)
     engine.cfg = {name.lower(): value for name, value in vars(ie.D).items() if name.isupper()}
     arm = Path(__file__).resolve().parents[1] / "tools/param/arms/endterm_ours_no_abstention.json"
     engine.cfg.update(json.loads(arm.read_text())["fine_over"])
     engine.cfg.update(
-        topk=2, accept_thr=145, fallback_ranks=(3, 2), fallback_accept_thr=188,
-        verify_accept=None, ambiguity_rho=engine.cfg["ambiguity_rho"] if veto else 0.0,
+        topk=2, accept_thr=accept, fallback_ranks=(3, 2), fallback_accept_thr=188,
+        verify_accept=None if verify_z is None else [20, 5, 1], verify_threads=1, ambiguity_rho=engine.cfg["ambiguity_rho"] if veto else 0.0,
         two_pass=False, gsd_retry=None,
         centre_fallback=False,
     )
@@ -68,9 +68,12 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02):
     with patch.dict(os.environ, NADIR_ADAPTER_MAX_ALT="", NADIR_LOWALT_THR=""), \
          patch.object(ie, "time", SimpleNamespace(perf_counter=lambda: elapsed)), \
          patch.object(ie, "homography_ok", return_value=True), \
+         patch.object(ie, "verify_z", side_effect=lambda _q, crop, _h: (verify_z or {}).get(int(crop[0, 0]) - 1, float("nan"))), \
          patch.object(ie.uav_position, "ground_point", side_effect=lambda _h, _q, tile, _s: (tile["lat"], 72.0)):
-        answer = engine.infer(dict(height_agl_m=120, camera={"f_px": 200, "width": 320}), lambda: 7 - elapsed, emitted.append)
+        answer = engine.infer(dict(height_agl_m=120, camera={"f_px": 200, "width": 320}), lambda: 0.0 if cut and len(attempted) == 2 else 7 - elapsed, emitted.append)
     assert attempted == queued == [0, 1]
+    if verify_z is not None:
+        return answer
     assert [p["confidence"] for p in emitted] == [240]
     return answer
 
@@ -84,4 +87,15 @@ if __name__ == "__main__":
     assert run(veto=False)["status"] == "matched"
     assert run(veto=True, rival_inliers=119)["status"] == "matched"
     assert run(veto=True, rival_lat=27.0001)["status"] == "matched"
+
+    # 4 Dec order: verify-accept first, then the veto on whatever answer exists
+    z = {0: 8.0, 1: 2.0}     # tile 0 verifies, its rival tile 1 does not
+    a = run(veto=True, accept=1000, verify_z=z)     # no fine answer; verify picks tile 0; rival with 120 >= 0.5 x 240 inliers far away
+    assert a["status"] == "no_match" and a["debug"]["verify"]["accepted"] and a["debug"]["ambiguous_far"] == 120
+    a = run(veto=True, accept=1000, verify_z=z, rival_inliers=119)     # rival too weak: the verify answer stands
+    assert a["status"] == "matched" and a["stage"] == "verify"
+    a = run(veto=True, verify_z=z)      # fine answer vetoed: verify no longer runs to replace it
+    assert a["status"] == "no_match" and "verify" not in a["debug"]
+    a = run(veto=True, accept=1000, verify_z=z, cut=True)      # the clock runs out right after matching: nothing scored, nothing accepted
+    assert a["status"] == "no_match" and a["debug"]["verify"]["cut"] == 2 and not a["debug"]["verify"]["accepted"]
     print("position veto and proposal withdrawal checks passed")
