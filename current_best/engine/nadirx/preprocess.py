@@ -96,9 +96,15 @@ def _check_map_inputs(files, out, cfg, log, *, prep):
     _write_text_atomic(stamp, current)
 
 
+def _maplora(models):
+    """The MapLoRA checkpoint, or None when the config disables it (maplora "none", the submission configs): stock network only."""
+    p = models.get("maplora")
+    return None if str(p).lower() == "none" else p
+
+
 def _check_token_checkpoint(out, models, *, prep):
     stamp = out / "token_checkpoint.sha256"
-    checkpoint = models.get("maplora")
+    checkpoint = _maplora(models)
     if stamp.exists():
         if not checkpoint or not Path(checkpoint).is_file() or stamp.read_text().strip() != _sha(checkpoint):
             raise ValueError(f"MapLoRA checkpoint changed or is missing for {out}. Use the original checkpoint or a fresh output directory.")
@@ -361,7 +367,7 @@ def build(out, src, models, cfg, log, shard=(0, 1), dev="cuda"):
     if not sides and not toks:
         return
     workers = int(cfg.get("workers", 4))
-    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev, lora=models["maplora"])
+    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev, lora=_maplora(models))
     if sides:
         heads = DS.Heads(ext, models["heads_dir"], dev)
         desc = DS.Descriptors(ext, heads, dev)       # the map side is stock BoQ / MegaLoc
@@ -416,7 +422,7 @@ def finish(out, src, epsg, models, cfg, log, t_all, dev="cuda"):
             d = out / sub / f"L{lev}"
             if not _done(d):
                 if ext is None:     # only for the checkpoint's PCA: the CPU is enough, so finish needs no GPU
-                    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], "cpu", lora=models["maplora"])
+                    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], "cpu", lora=_maplora(models))
                 ext_v, _, pcas = token_setup(out, ext, var, "cpu")
                 PL.Store.finish(d, sc, ext_v, lev, pcas, log, PL.DEFAULTS["facet"])
                 _mark(d)
