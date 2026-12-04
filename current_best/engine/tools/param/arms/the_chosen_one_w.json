@@ -1,5 +1,5 @@
 {
- "_comment": "the_chosen_one_w = the_chosen_one (with early fine) + coarse adapter W: photo-side DINOv2 LoRA (engine/weights/coarse_photo_lora.pt) on the stock token store (maplora none), with main end-term last_answer_z 6.1. Needs the store's tokens_stock (on the board: mount /data/tokens_stock).",
+ "_comment": "the_chosen_one_w = the_chosen_one (with early fine) + coarse adapter W: photo-side DINOv2 LoRA (engine/weights/coarse_photo_lora.pt) on the stock token store (maplora none), with main end-term last_answer_z 6.1. Needs the store's tokens_stock (on the board: mount /data/tokens_stock). 5 Dec abstention review (docs/ABSTENTION_REVIEW.md): verify_gate_only, verify_far_pos, verify_pool 16, verify_two_pass and veto_drops_coarse on; untested on data, baseline = arm tcw_baseline.",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -57,7 +57,11 @@
   "ambiguity_min_sigma": 8.0,
   "verify_reserve_s": 4.0,
   "verify_mid": 3.5,
-  "veto_before_verify": true
+  "veto_before_verify": true,
+  "verify_gate_only": true,
+  "verify_far_pos": true,
+  "verify_pool": 16,
+  "verify_two_pass": true
  },
  "fine_cuda_graph": false,
  "corr_batch": 8,
@@ -86,5 +90,6 @@
   "tokens_variants": [
    "stock"
   ]
- }
+ },
+ "veto_drops_coarse": true
 }

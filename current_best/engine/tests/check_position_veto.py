@@ -21,7 +21,7 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
     engine.cfg.update(
         topk=2, accept_thr=accept, fallback_ranks=(3, 2), fallback_accept_thr=188,
         verify_accept=None if verify_z is None else [20, 5, 1], verify_threads=1, ambiguity_rho=engine.cfg["ambiguity_rho"] if veto else 0.0,
-        two_pass=False, gsd_retry=None,
+        two_pass=bool(extra.pop("two_pass", False)), gsd_retry=None,
         centre_fallback=False,
     )
     engine.cfg.update(extra)
@@ -75,7 +75,7 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
          patch.object(ie, "verify_z", side_effect=lambda _q, crop, _h: (verify_z or {}).get(int(crop[0, 0]) - 1, float("nan"))), \
          patch.object(ie.uav_position, "ground_point", side_effect=lambda _h, _q, tile, _s: (tile["lat"], 72.0)):
         answer = engine.infer(dict(height_agl_m=120, camera={"f_px": 200, "width": 320}), lambda: 0.0 if cut and len(attempted) == 2 else 7 - elapsed, emitted.append)
-    assert attempted == queued == [0, 1]
+    assert queued == [0, 1] and attempted[:2] == [0, 1]
     if verify_z is not None:
         return answer
     assert [p["confidence"] for p in emitted] == [240]
@@ -118,4 +118,16 @@ if __name__ == "__main__":
     assert a["status"] == "no_match" and not a["debug"]["verify"]["accepted"]
     a = run(veto=False, accept=1000, verify_z={0: 8.0, 1: 8.0}, gate_fail=(240,), verify_gate_only=True)     # tile 1 passes the gate, but gate-failed tile 0 is an equally peaked far rival
     assert a["status"] == "no_match"
+    # verify_far_pos: tiles 0 and 1 matched the same spot (ground points 11 m apart) though their tile centres are 2.2 km apart
+    same = dict(veto=False, accept=1000, verify_z={0: 8.0, 1: 8.0}, rival_lat=27.0001)
+    assert run(**same)["status"] == "no_match"                         # tile centres: counted as an equally peaked far rival
+    a = run(**same, verify_far_pos=True)                                 # matched positions: not a rival
+    assert a["status"] == "matched" and a["stage"] == "verify"
+    a = run(veto=False, accept=1000, verify_z={0: 8.0, 1: 8.0}, verify_far_pos=True)     # matched 2.2 km apart: still a rival
+    assert a["status"] == "no_match"
+    # verify_two_pass: the tightened near miss joins the verify candidates
+    a = run(veto=False, accept=1000, verify_z=z, two_pass=True)
+    assert "two_pass" not in [c[1] for c in a["debug"]["verify"]["cands"]]
+    a = run(veto=False, accept=1000, verify_z=z, two_pass=True, verify_two_pass=True)
+    assert "two_pass" in [c[1] for c in a["debug"]["verify"]["cands"]]
     print("position veto and proposal withdrawal checks passed")

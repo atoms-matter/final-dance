@@ -1,5 +1,5 @@
 {
- "_comment": "5 Dec abstention review (docs/ABSTENTION_REVIEW.md): the_chosen_one_w (submission config) + all three abstention-review switches together. Pair against the_chosen_one_w on the same frames.",
+ "_comment": "5 Dec: the_chosen_one_w as it was before the abstention review (docs/ABSTENTION_REVIEW.md), the baseline for a paired run against the reviewed submission config.",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -57,9 +57,7 @@
   "ambiguity_min_sigma": 8.0,
   "verify_reserve_s": 4.0,
   "verify_mid": 3.5,
-  "veto_before_verify": true,
-  "verify_gate_only": true,
-  "veto_verify": true
+  "veto_before_verify": true
  },
  "fine_cuda_graph": false,
  "corr_batch": 8,
@@ -88,6 +86,5 @@
   "tokens_variants": [
    "stock"
   ]
- },
- "veto_drops_coarse": true
+ }
 }
