@@ -560,6 +560,11 @@ def peaks(S, allow, nms, k):
     return ix[ok] % S.shape[1], ix[ok] // S.shape[1], v[ok]
 
 
+def peak_coordinates(xx, yy, ix, iy):
+    """Transfer the ranked (x, y) coordinates to the host in one batch."""
+    return [tuple(point) for point in torch.stack((xx[iy, ix], yy[iy, ix]), dim=1).tolist()]
+
+
 def windows_at(M, ys, xs, n, pad):
     """Map windows of the kernel at candidate cells -> (K, C, n, n), zero outside the crop. (A one-gather version was 1.81x on a full A100 but
     0.36x at Orin size, 4 SMs: job 801821. The slice copies stay.)"""
@@ -678,7 +683,7 @@ class Locator:
                 return [], -1e9
             ix, iy, z = r
             k = self.cfg["n_out"]
-            return [(float(xx[b, a]), float(yy[b, a])) for a, b in zip(ix[:k].tolist(), iy[:k].tolist())], z
+            return peak_coordinates(xx, yy, ix[:k], iy[:k]), z
 
         # reported metadata
         P, mk = embed([(*canvas(), False)])[0]

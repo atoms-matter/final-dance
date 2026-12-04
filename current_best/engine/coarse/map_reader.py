@@ -96,9 +96,8 @@ class Pan:
         return np.asarray(x), np.asarray(y)
 
     def north_az(self, lat, lon):
-        x0, y0 = self.to_map([lat], [lon])
-        x1, y1 = self.to_map([lat + 100 / 111_320], [lon])
-        return math.degrees(math.atan2(x1[0] - x0[0], y1[0] - y0[0]))
+        x, y = self.to_map([lat, lat + 100 / 111_320], [lon, lon])
+        return math.degrees(math.atan2(x[1] - x[0], y[1] - y[0]))
 
     def window(self, x_left, y_top, px, mpp):
         import rasterio

@@ -22,7 +22,7 @@ import torch.nn.functional as F
 import cuda_ops
 from coarse.common import HIT_M, PRIOR_M
 from coarse.photo import canvas_of, load_frame
-from coarse.rankers.dino_tokens import peaks
+from coarse.rankers.dino_tokens import peak_coordinates, peaks
 
 LADDER = (2.0, 4.0, 8.0, 16.0, 32.0)    # fine scales, m per pixel
 BINS, SIGMA = 9, 1.0
@@ -242,15 +242,24 @@ class Cfog:
             out[r1 - r0:r2 - r0, c1 - c0:c2 - c0] = a[r1:r2, c1:c2]
         return out, m["x0"] + c0 * gsd, m["y0"] - r0 * gsd
 
-    def one(self, f, img, north, folder, gsd, px, py, err_cfg, feat=cfog, dyaw=0.0, dscale=1.0):
-        """One photo at one scale. -> (spots best first, z). A spot is the photo's centre."""
-        dev = self.dev
+    def _prepare(self, f, img, north, folder, gsd, px, py, err_cfg, dyaw, dscale):
         canvas, mask = canvas_of(f, img, north, gsd, CELL, err_cfg, dyaw, dscale, antialias=self.antialias)
         mask = cv2.erode((mask > 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
-        hq, wq = canvas.shape
-        half = PRIOR_M + hq * gsd / 2
+        half = PRIOR_M + canvas.shape[0] * gsd / 2
         n = int(math.ceil(2 * half / gsd))
         crop, wx0, wy0 = self.crop(folder, gsd, px - half, py + half, n)
+        return canvas, mask, crop, wx0, wy0
+
+    def one(self, f, img, north, folder, gsd, px, py, err_cfg, feat=cfog, dyaw=0.0, dscale=1.0):
+        """One photo at one scale. -> (spots best first, z). A spot is the photo's centre."""
+        prepared = self._prepare(f, img, north, folder, gsd, px, py, err_cfg, dyaw, dscale)
+        return self._rank(prepared, feat, gsd, px, py)
+
+    def _rank(self, prepared, feat, gsd, px, py):
+        dev = self.dev
+        canvas, mask, crop, wx0, wy0 = prepared
+        hq, wq = canvas.shape
+        n = crop.shape[0]
         fused = self.fused and feat in FUSED
         if fused:
             fm, sq = FUSED[feat](torch.from_numpy(crop).to(dev), True)
@@ -272,7 +281,7 @@ class Cfog:
             return [], -1e9
         ix, iy, v = peaks(ncc, allow, max(1, int(HIT_M / gsd)), N_OUT)
         z = float((v[0] - ncc[allow].mean()) / ncc[allow].std().clamp(min=1e-9))
-        return [(float(xx[b, a]), float(yy[b, a])) for a, b in zip(ix.tolist(), iy.tolist())], z
+        return peak_coordinates(xx, yy, ix, iy), z
 
     def locate(self, f, scene, folder, px, py, err_cfg=None, dyaw=0.0, dscale=1.0):
         """One photo, one check at a time to keep memory low. -> {"cfog_fine" | "cfog_coarse" | "struct": (spots best first, z)}.
@@ -281,8 +290,14 @@ class Cfog:
         north = scene.north_az(float(f["lat"]), float(f["lon"]))
         out = {}
         fine, coarse = band_of(f["gsd"])
+        err_cfg = err_cfg or {}
+        # Both fine-scale rankers read the same pixels. Share only CPU arrays within this call.
+        prepared_fine = self._prepare(f, img, north, folder, fine, px, py, err_cfg, dyaw, dscale)
         for name, gsd, feat in (("cfog_fine", fine, cfog), ("cfog_coarse", coarse, cfog), ("struct", fine, structural)):
-            out[name] = self.one(f, img, north, folder, gsd, px, py, err_cfg or {}, feat, dyaw, dscale)
-            if self.dev == "cuda":
-                torch.cuda.empty_cache()
+            if gsd == fine:
+                out[name] = self._rank(prepared_fine, feat, gsd, px, py)
+            else:
+                out[name] = self.one(f, img, north, folder, gsd, px, py, err_cfg, feat, dyaw, dscale)
+        if self.dev == "cuda":   # 3 Dec: once per photo, not after each of the three rankers (~37 ms a call on the laptop); the blocks one ranker
+            torch.cuda.empty_cache()   # frees are reused by the next, and no value depends on when the cache is returned to the driver
         return out

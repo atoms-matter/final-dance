@@ -779,6 +779,7 @@ class Engine:
         self._pv = []  # audit 20 Nov: near misses for pose_verify (this pass)
         if self._hmult == 1.0:  # not inside a fallback retry (the retry keeps the first pass's notes)
             self._hnote = dict(takeoff_elev=("missing" if self.dem is not None and self._dem_ctx is None else None))
+            self._tilt_memo = []  # 3 Dec: the per-frame tilt memo starts empty every frame
         if self._hmult != 1.0 and self._hnote.get("takeoff_elev") == "implausible":  # a fallback retry keeps the first pass's verdict
             self._dem_ctx = None
         chk = self.cfg.get("takeoff_elev_check_m")
@@ -1394,7 +1395,28 @@ class Engine:
         h = float(rec["height_agl_m"])
         return dict(h_given=round(h, 2), h_matched=round(h * float(np.clip(raw, 0.6, 1.6)), 2), ray_scale_raw=round(float(raw), 4))
 
+    _TILT_NOTES = ("tilt_refined", "tilt_refine_error", "tilt_rms3", "tilt_rmsp", "tilt_dem_rejected", "tilt_var")
+
     def _image_tilt(self, best, rq):
+        """3 Dec: per-frame memo of _image_tilt_impl. The emitted proposal and the final answer of a frame are usually the same match, and the
+        tilt fit (sub-pixel refinement + DEM PnP, ~0.2 s on a laptop) was solved again for each. A hit needs the very same match result object
+        (identity, not id()), the same rectifier object and the same matching gsd; it returns the stored value and re-writes the same height notes,
+        so outputs and debug are unchanged. The memo is cleared at the start of every frame (see _pass), so nothing carries between frames."""
+        memo = getattr(self, "_tilt_memo", None)
+        if memo is None:
+            memo = self._tilt_memo = []
+        g_ = (best.get("g"), self._g)
+        for res_, rq_, gk, val, notes in memo:
+            if res_ is best["res"] and rq_ is rq and gk == g_:
+                self._hnote.update(notes)
+                return None if val is None else np.array(val, copy=True)
+        before = {k: self._hnote[k] for k in self._TILT_NOTES if k in self._hnote}
+        val = self._image_tilt_impl(best, rq)
+        notes = {k: self._hnote[k] for k in self._TILT_NOTES if k in self._hnote and (k not in before or self._hnote[k] is not before[k])}
+        memo.append((best["res"], rq, g_, None if val is None else np.array(val, copy=True), notes))
+        return val
+
+    def _image_tilt_impl(self, best, rq):
         """This frame's camera tilt from the image, relative to the IMU (degrees about camera x, y): planar PnP (IPPE, LM-refined, lowest reprojection with the camera above the ground)
         on the RANSAC inliers traced back to the original frame, object points = map crop pixels on the ground plane. None with < 30 inliers or no pose."""
         pts = np.asarray(best["res"].get("inlier_pts", []), float).reshape(-1, 4)
@@ -1550,20 +1572,27 @@ class Engine:
             if fire:
                 rot = rot_d
                 ray = OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], k, rot)
-        try:
-            pnp = OB.position_pnp(best["res"].get("inlier_pts", []), rq, best["tile"], best["shape"], ((best["tile"]["lat_max"] - best["tile"]["lat_min"]) * 111320.0 / best["shape"][0]) if self.dem is not None else (best.get("g") or self._g or self.cfg["crop_gsd"]))
-        except Exception:
-            pnp = None
         tilt = float(np.degrees(np.arccos(np.clip(rq.R[2, 2], -1.0, 1.0))))  # camera optical axis vs NED down (rq.R = camera -> NED)
-        use = pnp if pnp is not None and (self.cfg["oblique"] == "c" or tilt >= (self.cfg.get("pnp_min_tilt_deg") or 1e9)) else ray  # cfg pnp_min_tilt_deg: PnP for clearly oblique frames only (planar PnP is ill-conditioned near nadir)
+        can_use_pnp = self.cfg["oblique"] == "c" or tilt >= (self.cfg.get("pnp_min_tilt_deg") or 1e9)
+        pnp = None
+        if final or can_use_pnp:
+            try:
+                crop_gsd = ((best["tile"]["lat_max"] - best["tile"]["lat_min"]) * 111320.0 / best["shape"][0]
+                            if self.dem is not None else (best.get("g") or self._g or self.cfg["crop_gsd"]))
+                pnp = OB.position_pnp(best["res"].get("inlier_pts", []), rq, best["tile"], best["shape"], crop_gsd)
+            except Exception:
+                pass
+        use = pnp if can_use_pnp and pnp is not None else ray
         lat, lon = (use["lat"], use["lon"]) if use is pnp else self.boresight(use["lat"], use["lon"], rec)
         lat, lon = self.map_shift(lat, lon)
         out = dict(status="matched", latitude=lat, longitude=lon, confidence=float(best["inl"]))
         if final:
             hm = self.height_variants(best["res"]["H"], (2 * rq.centre[1], 2 * rq.centre[0]), rec)
             if hm is not None:  # the position under the given and the matched height, whichever one is reported
-                hm["ray_given"] = {c: OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], 1.0)[c] for c in ("lat", "lon")}
-                hm["ray_matched"] = {c: OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], hm["ray_scale_raw"])[c] for c in ("lat", "lon")}
+                given = OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], 1.0)
+                matched = OB.position_ray(best["res"]["H"], rq, best["tile"], best["shape"], hm["ray_scale_raw"])
+                hm["ray_given"] = {c: given[c] for c in ("lat", "lon")}
+                hm["ray_matched"] = {c: matched[c] for c in ("lat", "lon")}
             out["debug"] = dict(dbg, answer=dict(rank=best["rank"], stage=best["stage"], policy=best["policy"], inliers=best["inl"], height_match=dict(applied=bool(self.cfg.get("height_match")), ray_scale=round(k, 4), **(hm or {})), ray=ray, pnp=pnp, pnp_fallback=pnp is None, tilt_deg=round(tilt, 2), rot_guard=rot_log, height_notes=dict(self._hnote, hmult=self._hmult), used="pnp" if use is pnp else "ray",
                                                 valid_fraction=rq.valid_fraction, ground_lat=ray["ground_lat"], ground_lon=ray["ground_lon"]))
         return out
