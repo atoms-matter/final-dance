@@ -182,7 +182,9 @@ class Supervisor:
             left = min(self.busy_until, deadline - 1.0) - now
             # A finished worker can have its terminal message queued when requests arrive slowly.
             if not self.conn.poll(max(0.0, left)):
-                if time.monotonic() >= self.busy_until:
+                # 4 Dec: decided by which limit the wait was aimed at, not only by the clock: poll() can return a little before
+                # busy_until, which used to drop this frame as previous_frame_busy and leave the stuck worker for the next one
+                if self.busy_until <= deadline - 1.0 or time.monotonic() >= self.busy_until:
                     log("worker still busy after the kill margin: restarting it in the background")
                     self.start_async()
                 else:
