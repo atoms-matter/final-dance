@@ -1,5 +1,5 @@
 {
- "_comment": "Submission config = board arm tools/param/arms/the_chosen_one_w.json (identical apart from this comment; tests/test_submission_config.py). the_chosen_one (verify_mid, early fine level 2, RANSAC recount, board speed keys) + coarse adapter W: photo-side DINOv2 LoRA (weights/coarse_photo_lora.pt) on the stock token store (maplora none), last_answer_z 6.1. ./preprocess builds that store (<preprocess>/tokens_stock) from preprocess_cfg tokens_variants. Board, Orin NX 15 W, 27 s: J0091 52 varying d1 frames 378 vs 294 (the_chosen_one), 0 wrong; J0092 d1 c1 770 vs 690, 0 wrong. fallback true and veto_before_verify true keep the verify order and 86-version search these runs were measured with.",
+ "_comment": "Submission config = board arm tools/param/arms/the_chosen_one_w.json (identical apart from this comment; tests/test_submission_config.py). the_chosen_one (verify_mid, early fine level 2, RANSAC recount, board speed keys) + coarse adapter W: photo-side DINOv2 LoRA (weights/coarse_photo_lora.pt) on the stock token store (maplora none), last_answer_z 6.1. ./preprocess builds that store (<preprocess>/tokens_stock) from preprocess_cfg tokens_variants. Board, Orin NX 15 W, 27 s: J0091 52 varying d1 frames 378 vs 294 (the_chosen_one), 0 wrong; J0092 d1 c1 770 vs 690, 0 wrong. veto_before_verify true keeps the verify order these runs were measured with; fallback false (5 Dec): the 86-version search is off as on main, since with rescue off it only filled the unscored no_match guess (0 points on J0067 / J0069 / J0091 / J0092; it ran on 1-5 of 100 frames at 27 s and took 8-9 s, ending them at 27-28 s).",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -66,7 +66,7 @@
  "no_desc": true,
  "s250": "cs250_d2ns_s1500.ckpt",
  "fallback_min_s": 6.0,
- "fallback": true,
+ "fallback": false,
  "v2_corr": "half_bf16",
  "v2_rerank": "fused",
  "v2_cfog": "lean_num",

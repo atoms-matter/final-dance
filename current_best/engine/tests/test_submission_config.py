@@ -20,8 +20,9 @@ def test_entry_points_default_to_the_submission_config():
 
 
 def test_board_arms_keep_their_measured_verify_order():
-    """main defaults to verify-then-veto and the 86-version search off (PR 11, 4 Dec); the board numbers of these arms used the older order."""
+    """main defaults to verify-then-veto (PR 11, 4 Dec); the board numbers of these arms used the older order. The 86-version search is off
+    in them as on main (it only filled the unscored no_match guess)."""
     for name in PAIRS:
         for p in (ENGINE / "configs" / f"{name}.json", ENGINE / "tools" / "param" / "arms" / f"{name}.json"):
             d = json.loads(p.read_text())
-            assert d["fine_over"]["veto_before_verify"] is True and d["fallback"] is True, p
+            assert d["fine_over"]["veto_before_verify"] is True and d["fallback"] is False, p
