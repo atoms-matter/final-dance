@@ -407,23 +407,27 @@ class Pipeline:
         q1_ll = sc.to_ll_many(c["q1"])
         guess = q1_ll[0] if q1_ll else None
         tau = self.cfg.get("flat_tau")
-        guard_ok = tau is None or c.get("info_frac", 1.0) >= float(self.cfg.get("flat_min_frac", 0.0))
+        flat_ok = tau is None or c.get("info_frac", 1.0) >= float(self.cfg.get("flat_min_frac", 0.0))
+        tex_min, tex = self.cfg.get("low_texture_min"), c.get("texture_share")      # 5 Dec: stretch-free texture guard (photo.texture_share)
+        low_tex = tex_min is not None and tex is not None and tex < float(tex_min)
+        guard_ok = flat_ok and not low_tex
         z = c.get("z_sweep")
         if guess and guard_ok and z is not None and z >= float(self.cfg["last_answer_z"]):
             coarse_dec = decision("match", guess, self.cfg["coarse_conf"], "last_answer")
         else:
-            coarse_dec = decision("no_match", guess, None, "coarse_guess" if guard_ok else "flat_guard")
+            coarse_dec = decision("no_match", guess, None, "coarse_guess" if guard_ok else "low_texture" if low_tex else "flat_guard")
         send(coarse_dec)
         if not pf_on:       # early fine started this frame's cache already (on_tokens), with its rank-1 match in it
             self.fine.cache_frame(f"{key}|{err}")
-        dbg = dict(masked=bool(mask), takeoff_datum=self._takeoff_datum, masked_dropped=c.get("masked_dropped"), coarse=dict(r1_ll=guess, z_sweep=z, z_reported=c.get("z_reported"), info_frac=c.get("info_frac"), level=c.get("level"),
+        dbg = dict(masked=bool(mask), takeoff_datum=self._takeoff_datum, masked_dropped=c.get("masked_dropped"), coarse=dict(r1_ll=guess, z_sweep=z, z_reported=c.get("z_reported"), info_frac=c.get("info_frac"), texture_share=tex, texture_noise=c.get("texture_noise"), level=c.get("level"),
                                rep_levels=c.get("rep_levels"), side=c.get("side"), t=c["t"], q1=c["q1"], hyp=c.get("hyp"), tok_shape=c.get("tok_shape"),
                                # C3: every ranker's own list and z (map x, y), for per-ranker recall
                                sweep=xy(c.get("sweep")), reported=xy(c.get("reported")), lists={k: xy(v) for k, v in (c.get("lists") or {}).items()},
                                z={k[2:]: float(v) for k, v in c.items() if k.startswith("z_") and v is not None}), t_coarse=time.time() - t0)
         final = coarse_dec
         out, arec, t_fine_end = None, None, None
-        if q1_ll and remaining() > 0.5 and not self.cfg.get("coarse_only"):     # coarse_only: diagnostic arm (C3), no fine matching
+        skip_fine = low_tex and self.cfg.get("low_texture_scope") == "all"     # "all": a low-texture frame is not matched at all (no_match)
+        if q1_ll and remaining() > 0.5 and not self.cfg.get("coarse_only") and not skip_fine:     # coarse_only: diagnostic arm (C3), no fine matching
             rec = self.fine.prefetch_rec() if pf_on else None     # early fine: the thread's record (the same function on the same inputs)
             if rec is None:
                 rec = FR.fine_record(m, img, self.scratch, key, err)

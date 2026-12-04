@@ -24,6 +24,27 @@ def load_frame(path, cam):
     return np.clip((und - lo) / max(hi - lo, 1) * 255, 0, 255).astype(np.uint8)
 
 
+_LAP = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], np.float32)
+
+
+def texture_share(path, cell=16, blur=2.0, k=1.0, min_valid=0.7):
+    """Share of the frame with real detail, on the raw 16-bit counts (5 Dec). -> (share 0..1, sensor noise in counts).
+    A cell (cell x cell px, at least min_valid of it non-zero) has detail when the std of the blurred counts is at least k x the frame's
+    own sensor noise (robust Laplacian estimate, Immerkaer 1996). Unlike info_frac it does not depend on the 1-99 % stretch of load_frame,
+    which turns pure noise into full contrast and a field with a few hot spots into a flat picture."""
+    raw = cv2.imread(str(path), cv2.IMREAD_UNCHANGED).astype(np.float32)
+    valid = raw > 0
+    lap = cv2.filter2D(raw, -1, _LAP)[1:-1, 1:-1][valid[1:-1, 1:-1]]
+    noise = max(1.4826 * float(np.median(np.abs(lap))) / 6.0, 1e-6) if lap.size else 1e-6
+    sm = cv2.GaussianBlur(raw, (0, 0), blur)
+    h, w = (raw.shape[0] // cell) * cell, (raw.shape[1] // cell) * cell
+    blocks = lambda a: a[:h, :w].reshape(h // cell, cell, w // cell, cell).swapaxes(1, 2).reshape(-1, cell * cell)
+    ok = blocks(valid).mean(1) >= min_valid
+    if not ok.any():
+        return 0.0, noise
+    return float((blocks(sm)[ok].std(1) >= k * noise).mean()), noise
+
+
 def rectify(img, cam, h, mpp, north_az, cell, margin=1.1, antialias=False):
     """Undistorted frame -> nadir, grid north up, canvas centre = the UAV's nadir point; canvas side a multiple of cell. -> (canvas uint8, mask).
     antialias: Gaussian blur before shrinking, sigma (r - 1) / 2 at a shrink factor r > 1.25 (scikit-image's default rule, fixed a priori, 30 Nov).

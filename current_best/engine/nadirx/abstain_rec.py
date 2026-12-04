@@ -30,7 +30,7 @@ def build(m, f, c, fine_out, scene, cfg, timed_out=False, search=None, truth=Non
     reported = [off(p) for p in c.get("reported") or []]
     lists = c.get("lists") or {}
     rec = dict(key=str(f["key"])[-40:], site=m.get("site") or m.get("region") or "map", alt=float(m["alt"]), gsd=float(f["gsd"]),
-               sig=sigma(m["alt"], m["cam_fx"]), info_frac=c.get("info_frac"), z_sweep=c.get("z_sweep"),
+               sig=sigma(m["alt"], m["cam_fx"]), info_frac=c.get("info_frac"), texture_share=c.get("texture_share"), z_sweep=c.get("z_sweep"),
                last_answer_z=float(cfg.get("last_answer_z", 7.0)), flat_min_frac=float(cfg.get("flat_min_frac") or 0.0),
                searched=[off(p) for p in c.get("sweep") or []], z_searched=c.get("z_sweep"), hyp=c.get("hyp"),
                reported=reported, z_reported=c.get("z_reported"),

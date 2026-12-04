@@ -21,7 +21,7 @@ import torch.nn.functional as F
 from coarse import fusion
 from coarse.common import HIT_M, PRIOR_M, level_of, mpp_of
 from coarse.map_reader import Pan
-from coarse.photo import canvas_of, load_frame, reach
+from coarse.photo import canvas_of, load_frame, reach, texture_share
 from coarse.rankers import cfog as CF, descriptors as DS, dino_tokens as PL
 from nadirx.trained.boq_model import TrainedBoQ
 from nadirx.trained.megaloc_model import TrainedMegaLoc
@@ -520,6 +520,10 @@ class Coarse:
             cv, mk = canvas_of(f, img, self.scene.north_az(float(f["lat"]), float(f["lon"])), mpp_of(L), self.ext.cell, err_cfg)
             cells = (F.avg_pool2d(torch.from_numpy(mk.astype(np.float32))[None, None], self.ext.cell) >= PL.CELL_VALID).float()[0]
             out["info_frac"] = info_frac(cv, cells, self.ext.cell, tau)
+        try:        # 5 Dec: stretch-free texture share, always logged; used only when low_texture_min is set (pipeline)
+            out["texture_share"], out["texture_noise"] = texture_share(f["path"])
+        except Exception:
+            out["texture_share"] = out["texture_noise"] = None
         out["t"]["total"] = time.time() - t0
         return out
 

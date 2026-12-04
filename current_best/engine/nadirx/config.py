@@ -11,6 +11,9 @@ DEFAULTS = dict(
     # coarse (decisions 4, 5, 12, Q1; T8)
     finer_level=True, finer_below_m=1000.0,       # closest + one finer level (floor L0) under 1000 m, closest only at and above (T12 may change it)
     flat_tau=4.13, flat_min_frac=0.926,           # flat-photo guard: share check only, blocks coarse-only answers
+    # 5 Dec stretch-free texture guard (coarse.photo.texture_share, logged as coarse.texture_share on every frame). low_texture_min: refuse when
+    # the share is below it (None = off). low_texture_scope: "coarse" = only the coarse last-answer match (as the flat guard), "all" = no fine stage.
+    low_texture_min=None, low_texture_scope="coarse",
     # speed (orin_speed_ups; KERNELS.md). Same results: fp16-stored DINO weights (bit-identical under autocast on the GPU), batched correlation.
     half_weights=True, corr_batch=8,             # half_weights also covers the trained BoQ / MegaLoc photo side (run under autocast only)
     # Fused CFOG / structural kernels (cuda_ops; close to the torch code, not bit-identical): on. A/B on the A100 (r15b, 9 Nov): same answers
