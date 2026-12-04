@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fine_bs"))
 from nadir import ir_engine as ie
 
 
-def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, cut=False, verify_s_min=None):
+def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, cut=False, verify_s_min=None, gate_fail=(), **extra):
     engine = ie.Engine.__new__(ie.Engine)
     engine.cfg = {name.lower(): value for name, value in vars(ie.D).items() if name.isupper()}
     arm = Path(__file__).resolve().parents[1] / "tools/param/arms/endterm_ours_no_abstention.json"
@@ -21,9 +21,10 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
     engine.cfg.update(
         topk=2, accept_thr=accept, fallback_ranks=(3, 2), fallback_accept_thr=188,
         verify_accept=None if verify_z is None else [20, 5, 1], verify_threads=1, ambiguity_rho=engine.cfg["ambiguity_rho"] if veto else 0.0,
-        two_pass=False, gsd_retry=None,
+        two_pass=bool(extra.pop("two_pass", False)), gsd_retry=None,
         centre_fallback=False,
     )
+    engine.cfg.update(extra)
     if verify_s_min is not None:
         engine.cfg["verify_s_min"] = verify_s_min
     engine.last_candidate_s = 1.0
@@ -43,7 +44,7 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
     engine.retrieve = lambda *_: (np.arange(3), None)
     engine._tile_alt = lambda *_: None
     engine._match_feats = lambda *_: {}
-    engine.gate_ok = lambda *_a, **_k: True
+    engine.gate_ok = lambda _h, _w, _hh, inliers=None, **_k: inliers not in gate_fail
     engine.query_images = lambda _: (np.ones((64, 64), dtype=np.uint8),) * 2
     attempted, queued, emitted = [], [], []
     elapsed = 0.0
@@ -74,7 +75,7 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
          patch.object(ie, "verify_z", side_effect=lambda _q, crop, _h: (verify_z or {}).get(int(crop[0, 0]) - 1, float("nan"))), \
          patch.object(ie.uav_position, "ground_point", side_effect=lambda _h, _q, tile, _s: (tile["lat"], 72.0)):
         answer = engine.infer(dict(height_agl_m=120, camera={"f_px": 200, "width": 320}), lambda: 0.0 if cut and len(attempted) == 2 else 7 - elapsed, emitted.append)
-    assert attempted == queued == [0, 1]
+    assert queued == [0, 1] and attempted[:2] == [0, 1]
     if verify_z is not None:
         return answer
     assert [p["confidence"] for p in emitted] == [240]
@@ -103,4 +104,30 @@ if __name__ == "__main__":
     assert a["status"] == "no_match" and "verify" not in a["debug"]
     a = run(veto=True, accept=1000, verify_z=z, cut=True, verify_s_min=-1.0)      # gate off: each z call sees the clock out, nothing scored, nothing accepted
     assert a["status"] == "no_match" and a["debug"]["verify"]["cut"] == 2 and not a["debug"]["verify"]["accepted"]
+
+    # 5 Dec abstention review, in the shipped order (veto_before_verify): verify answers bypassed the veto and the geometry gate
+    a = run(veto=True, accept=1000, verify_z=z, veto_before_verify=True)     # the hole: a verify answer with a far 120-inlier rival is kept
+    assert a["status"] == "matched" and a["stage"] == "verify"
+    a = run(veto=True, accept=1000, verify_z=z, veto_before_verify=True, veto_verify=True)     # veto_verify: refused, and withdrawn
+    assert a["status"] == "no_match" and a["debug"]["verify"]["vetoed_far"] == 120 and not a["debug"]["verify"]["accepted"]
+    a = run(veto=True, accept=1000, verify_z=z, veto_before_verify=True, veto_verify=True, gate_fail=(120,))     # the rival failed the gate: not counted
+    assert a["status"] == "matched" and a["stage"] == "verify"
+    a = run(veto=False, accept=1000, verify_z=z, gate_fail=(240,))     # the hole: tile 0 failed the geometry gate yet verify answers with it
+    assert a["status"] == "matched" and a["debug"]["verify"]["gate"] == [False, True]
+    a = run(veto=False, accept=1000, verify_z=z, gate_fail=(240,), verify_gate_only=True)     # verify_gate_only: refused
+    assert a["status"] == "no_match" and not a["debug"]["verify"]["accepted"]
+    a = run(veto=False, accept=1000, verify_z={0: 8.0, 1: 8.0}, gate_fail=(240,), verify_gate_only=True)     # tile 1 passes the gate, but gate-failed tile 0 is an equally peaked far rival
+    assert a["status"] == "no_match"
+    # verify_far_pos: tiles 0 and 1 matched the same spot (ground points 11 m apart) though their tile centres are 2.2 km apart
+    same = dict(veto=False, accept=1000, verify_z={0: 8.0, 1: 8.0}, rival_lat=27.0001)
+    assert run(**same)["status"] == "no_match"                         # tile centres: counted as an equally peaked far rival
+    a = run(**same, verify_far_pos=True)                                 # matched positions: not a rival
+    assert a["status"] == "matched" and a["stage"] == "verify"
+    a = run(veto=False, accept=1000, verify_z={0: 8.0, 1: 8.0}, verify_far_pos=True)     # matched 2.2 km apart: still a rival
+    assert a["status"] == "no_match"
+    # verify_two_pass: the tightened near miss joins the verify candidates
+    a = run(veto=False, accept=1000, verify_z=z, two_pass=True)
+    assert "two_pass" not in [c[1] for c in a["debug"]["verify"]["cands"]]
+    a = run(veto=False, accept=1000, verify_z=z, two_pass=True, verify_two_pass=True)
+    assert "two_pass" in [c[1] for c in a["debug"]["verify"]["cands"]]
     print("position veto and proposal withdrawal checks passed")

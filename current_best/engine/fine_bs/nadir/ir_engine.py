@@ -887,8 +887,9 @@ class Engine:
         qshape = q05.shape
         t_match = t_crop = 0.0
 
-        def ambiguous(b):
-            """cfg ambiguity_rho: an answer is refused when a candidate on a DIFFERENT place (tile centre > 600 m away) also got >= rho x its inliers: repetitive terrain / no real match (a wrong answer costs -20)."""
+        def ambiguous(b, rivals_ok=False):
+            """cfg ambiguity_rho: an answer is refused when a candidate on a DIFFERENT place (tile centre > 600 m away) also got >= rho x its inliers: repetitive terrain / no real match (a wrong answer costs -20).
+            rivals_ok (veto_verify, 5 Dec): with ambiguity_pos, only rivals that passed the geometry gate count (a verify answer has as few as 20 inliers, so any 10-inlier junk homography would refuse it)."""
             rho = self.cfg.get("ambiguity_rho") or 0
             if not rho or b["inl"] < 0:
                 return False
@@ -901,7 +902,7 @@ class Engine:
                 la0, lo0 = uav_position.ground_point(b["res"]["H"], b.get("qshape", qshape), b["tile"], b["shape"])   # a verify answer from the gsd retry has its own query shape
                 far = 0
                 for c in dbg.get("candidates", []):
-                    if c.get("glat") is None:
+                    if c.get("glat") is None or (rivals_ok and not c.get("ok")):
                         continue
                     if np.hypot((c["glat"] - la0) * 111320.0, (c["glon"] - lo0) * 111320.0 * np.cos(np.radians(la0))) > dmin:
                         far = max(far, c["inliers"])
@@ -970,7 +971,7 @@ class Engine:
             if am_runs is not None:  # cfg accept_model (Stage 4 veto): every window this candidate ran, with validity and position
                 am_runs.append(self._am_windows(res, tile, gray.shape, qshape, ti, rec, stage_name, rank, policy))
             if self.cfg.get("verify_accept") and res["H"] is not None and res["inliers"] >= 12:
-                vcands.append((res["inliers"], ti, np.asarray(res["H"], np.float64), rank, stage_name, look[0], res, tile, g_raw, q_raw, rq_raw, gm_raw))
+                vcands.append((res["inliers"], ti, np.asarray(res["H"], np.float64), rank, stage_name, look[0], res, tile, g_raw, q_raw, rq_raw, gm_raw, bool(ok)))   # [12] ok: passed homography_ok + the geometry gate
             gpos = {}
             if self.cfg.get("ambiguity_pos") and res["H"] is not None:   # TM6: this candidate's matched ground point, for the ambiguity check (cheap: no pose)
                 try:
@@ -987,7 +988,7 @@ class Engine:
                 if not ambiguous(best):
                     emit(self.result(best, rec, qshape, dbg))  # a verified proposal: kept if the deadline hits
             elif stage_name == "top5" and ok and self.cfg["two_pass_min"] <= res["inliers"] < thr and res["inliers"] > near["inl"]:
-                near.update(inl=res["inliers"], res=res, tile=tile, gray=gray, q=q_use, rank=rank, ti=ti)  # a near miss: its H places the footprint for the second pass
+                near.update(inl=res["inliers"], res=res, tile=tile, gray=gray, q=q_use, rank=rank, ti=ti, raw=(g_raw, q_raw, rq_raw, gm_raw))  # a near miss: its H places the footprint for the second pass
             if self.cfg.get("cand_wall_budget"):  # cfg cand_wall_budget (default off): the next-candidate guard uses this candidate's whole wall time (crop wait, matcher,
                 # logging hook, verify bookkeeping), not the matcher time only, and a matcher-cache hit (< 0.05 s) leaves the estimate as it was instead of halving it
                 self.last_candidate_s = lcs0 if dt < 0.05 else max(min(time.perf_counter() - tc0, 8.0), 0.5 * lcs0)
@@ -1023,7 +1024,11 @@ class Engine:
             info["h_scale"], info["h_rot"] = (round(v, 3) for v in homography_similarity(res["H"], w, h))
             if self.cfg.get("log_shadow"):
                 info.update(self.shadow(res, near["tile"], gray.shape, rec, qshape), ok=bool(homography_ok(res["H"], w, h, gray.shape[1], gray.shape[0]) and self.gate_ok(res["H"], w, h)))
-            if homography_ok(res["H"], w, h, gray.shape[1], gray.shape[0]) and self.gate_ok(res["H"], w, h, alt=self._tile_alt(near["ti"]) if "ti" in near else None) and res["inliers"] >= self.thr_of(near["rank"], "top5"):  # 26 Nov fix: the second pass uses the candidate's own bar (x1.50 below 1 km with NADIR_LOWALT_THR)
+            ok2 = bool(homography_ok(res["H"], w, h, gray.shape[1], gray.shape[0]) and self.gate_ok(res["H"], w, h, alt=self._tile_alt(near["ti"]) if "ti" in near else None))
+            if self.cfg.get("verify_two_pass") and self.cfg.get("verify_accept") and res["inliers"] >= 12 and "raw" in near:
+                # cfg verify_two_pass (5 Dec, default off): the tightened near miss is offered to verify-accept like any other candidate
+                vcands.append((res["inliers"], near["ti"], np.asarray(res["H"], np.float64), near["rank"], "two_pass", look[0], res, near["tile"], *near["raw"], ok2))
+            if ok2 and res["inliers"] >= self.thr_of(near["rank"], "top5"):  # 26 Nov fix: the second pass uses the candidate's own bar (x1.50 below 1 km with NADIR_LOWALT_THR)
                 best = dict(inl=res["inliers"], res=res, tile=near["tile"], shape=gray.shape, rank=near["rank"], stage="two_pass", policy="grid", tile_id=self.tid[int(top[near["rank"] - 1])], gray=near["gray"])
                 info["accepted"] = True
                 emit(self.result(best, rec, qshape, dbg))
@@ -1051,7 +1056,9 @@ class Engine:
             nonlocal best
             va = self.cfg.get("verify_accept")
             t0 = time.perf_counter()
-            vtop = sorted(vcands, key=lambda c: -c[0])[:8]
+            # cfg verify_pool (5 Dec, default 8): how many candidates (by inliers) are scored. Only the top 8 can win; the rest are scored as
+            # far rivals, so a rival with a strong edge peak but fewer inliers is seen (z runs on the GPU with v2_verify fused)
+            vtop = sorted(vcands, key=lambda c: -c[0])[:max(8, int(self.cfg.get("verify_pool") or 8))]
             cut = []    # candidates left unscored because the frame clock ran out (clock_cut only)
 
             def vz(c):
@@ -1066,20 +1073,45 @@ class Engine:
             else:
                 zs = [vz(c) for c in vtop]
             da_ = self.cfg.get("deep_accept")  # [min_rank, thr] (default off): a candidate at rank >= min_rank needs at least thr inliers
-            ok_i = [i for i, c in enumerate(vtop) if c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
+            gonly = bool(self.cfg.get("verify_gate_only"))   # cfg verify_gate_only (5 Dec, default off): only a candidate that passed the geometry gate can win; gate-rejected ones are still scored as far rivals
+            ok_i = [i for i, c in enumerate(vtop) if i < 8 and (c[12] or not gonly) and c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
             info = dict(z=[None if not np.isfinite(z) else round(z, 2) for z in zs], inliers=[c[0] for c in vtop], accepted=False,
-                        cands=[[int(c[3]), c[4], c[5]] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
+                        cands=[[int(c[3]), c[4], c[5]] for c in vtop], gate=[c[12] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
             if cut:     # an unscored candidate could be the far rival the margin needs: accept nothing (a wrong answer costs -20)
                 info["cut"] = len(cut)
             elif ok_i:
                 b = max(ok_i, key=lambda i: zs[i])
-                cen = lambda ti: ((self.T.lat_min.values[ti] + self.T.lat_max.values[ti]) / 2, (self.T.lon_min.values[ti] + self.T.lon_max.values[ti]) / 2)
-                la0, lo0 = cen(vtop[b][1])
-                far = max([zs[i] for i, c in enumerate(vtop) if np.isfinite(zs[i]) and np.hypot((cen(c[1])[0] - la0) * 111320.0, (cen(c[1])[1] - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0] + [-9.0])
+                if self.cfg.get("verify_far_pos"):
+                    # cfg verify_far_pos (5 Dec, default off): a far rival is a candidate whose MATCHED ground point is more than ambiguity_min_sigma
+                    # sigma from the winner's (as the position veto), not one on a tile whose centre is 600 m away: two tiles that matched the same
+                    # spot are not rivals, and a rival on the winner's own tile that matched elsewhere is seen
+                    cam = rec["camera"]; sg = float(np.hypot(8.0, 3.0 * max(float(rec["height_agl_m"]), 100.0) / float(cam["f_px"])))
+                    dmin = float(self.cfg.get("ambiguity_min_sigma", 8.0)) * sg
+
+                    def gp(c):
+                        try:
+                            return uav_position.ground_point(c[2], c[9].shape, c[7], c[8].shape)
+                        except Exception:
+                            return None
+                    g0 = gp(vtop[b])
+                    def is_far(c):
+                        g = gp(c)
+                        if g0 is None or g is None:
+                            return True     # cannot place it: count it as a rival (the safe side)
+                        return np.hypot((g[0] - g0[0]) * 111320.0, (g[1] - g0[1]) * 111320.0 * np.cos(np.radians(g0[0]))) > dmin
+                else:
+                    cen = lambda ti: ((self.T.lat_min.values[ti] + self.T.lat_max.values[ti]) / 2, (self.T.lon_min.values[ti] + self.T.lon_max.values[ti]) / 2)
+                    la0, lo0 = cen(vtop[b][1])
+                    is_far = lambda c: np.hypot((cen(c[1])[0] - la0) * 111320.0, (cen(c[1])[1] - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0
+                far = max([zs[i] for i, c in enumerate(vtop) if i != b and np.isfinite(zs[i]) and is_far(c)] + [-9.0])
                 if zs[b] >= va[1] and zs[b] >= far + va[2]:
                     c = vtop[b]
                     best = dict(inl=c[0], res=c[6], tile=c[7], shape=c[8].shape, rq=c[10], g=c[11], rank=c[3], stage="verify", policy="grid", tile_id=self.tid[c[1]], gray=c[8], qshape=c[9].shape)
                     info.update(accepted=True, rank=c[3], stage=c[4], look=c[5], far=round(far, 2))
+                    if self.cfg.get("veto_verify") and ambiguous(best, rivals_ok=True):   # cfg veto_verify (5 Dec, default off): the position veto on a verify answer too, gate-passing rivals only
+                        info.update(accepted=False, vetoed_far=best.get("far"))
+                        dbg["ambiguous_far"] = best.get("far")
+                        best = {"inl": -1}
             info["s"] = round(time.perf_counter() - t0, 3)
             dbg[key] = info
             return bool(info["accepted"])
