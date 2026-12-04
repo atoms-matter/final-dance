@@ -950,7 +950,7 @@ class Engine:
             if am_runs is not None:  # cfg accept_model (Stage 4 veto): every window this candidate ran, with validity and position
                 am_runs.append(self._am_windows(res, tile, gray.shape, qshape, ti, rec, stage_name, rank, policy))
             if self.cfg.get("verify_accept") and res["H"] is not None and res["inliers"] >= 12:
-                vcands.append((res["inliers"], ti, np.asarray(res["H"], np.float64), rank, stage_name, look[0], res, tile, g_raw, q_raw, rq_raw, gm_raw))
+                vcands.append((res["inliers"], ti, np.asarray(res["H"], np.float64), rank, stage_name, look[0], res, tile, g_raw, q_raw, rq_raw, gm_raw, bool(ok)))   # ok: passed homography_ok + the geometry gate
             gpos = {}
             if self.cfg.get("ambiguity_pos") and res["H"] is not None:   # TM6: this candidate's matched ground point, for the ambiguity check (cheap: no pose)
                 try:
@@ -1114,9 +1114,10 @@ class Engine:
             else:
                 zs = [vz(c) for c in vtop]
             da_ = self.cfg.get("deep_accept")  # [min_rank, thr] (default off): a candidate at rank >= min_rank needs at least thr inliers
-            ok_i = [i for i, c in enumerate(vtop) if c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
+            # 5 Dec: only a candidate that passed the geometry gate can be accepted; gate-rejected ones are still scored, as far rivals for the margin
+            ok_i = [i for i, c in enumerate(vtop) if c[12] and c[0] >= va[0] and np.isfinite(zs[i]) and not (da_ and c[3] >= da_[0] and c[0] < da_[1])]
             info = dict(z=[None if not np.isfinite(z) else round(z, 2) for z in zs], inliers=[c[0] for c in vtop], accepted=False,
-                        cands=[[int(c[3]), c[4], c[5]] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
+                        cands=[[int(c[3]), c[4], c[5]] for c in vtop], gate=[c[12] for c in vtop])  # logging only: (rank, stage, look) of each z, for the abstention layer
             if cut:     # an unscored candidate could be the far rival the margin needs: accept nothing (a wrong answer costs -20)
                 info["cut"] = len(cut)
             elif ok_i:
