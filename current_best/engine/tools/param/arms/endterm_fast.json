@@ -1,0 +1,61 @@
+{
+ "_comment": "endterm_ours_no_abstention + fft_cache on, corr_batch 8 (fine_cuda_graph stays off: out of memory on the Orin NX). Board J0018, 60 slowest d1 frames: 182 -> 282 points, token search 15.3 -> 4.9 s, 0 frames over 30 s (was 24).",
+ "env": {
+  "NADIR_COARSE_ONLY": "1",
+  "NADIR_RANSAC_PX": "8",
+  "HIF_ALLOW_CKPT": "1",
+  "NADIR_SEED_RANSAC": "1",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+  "NADIR_SWAP_BASE": "minima_loftr_ft_s250.ckpt",
+  "NADIR_ADAPTER_MAX_ALT": "1000",
+  "NADIR_LOWALT_THR": "1.50:1000",
+  "NADIR_LCS_PER_FRAME": "1"
+ },
+ "fine_over": {
+  "loftr_thr": 0.0,
+  "accept_thr": 145,
+  "fallback_accept_thr": 188,
+  "centre_accept_thr": 188,
+  "early_exit": 322,
+  "match_canvas": "fit",
+  "dem_height": true,
+  "rot_turn_min_deg": 7.0,
+  "image_tilt_weight": 0.25,
+  "rot_roll_slope": -0.16,
+  "rot_guard_max_roll": 30.0,
+  "image_tilt_refine": true,
+  "image_tilt_dem": true,
+  "image_tilt_quality_pct": 40.0,
+  "scale_consistency_max": 0.2,
+  "takeoff_elev_check_m": 30.0,
+  "image_tilt_max_deg": 3.0,
+  "dem_gate_m": 20.0,
+  "image_tilt_dem_nogate": true,
+  "image_tilt_weight_frame": {
+   "bands": [
+    350,
+    1000,
+    1500
+   ],
+   "s_imu": [
+    1.7,
+    0.77,
+    0.75,
+    0.89
+   ],
+   "cal": [
+    94.7,
+    15.36,
+    5.406,
+    5.736
+   ]
+  },
+  "image_tilt_dem_select": true
+ },
+ "fine_cuda_graph": false,
+ "corr_batch": 8,
+ "fft_cache": true,
+ "mag_declination": true,
+ "no_desc": true,
+ "s250": "cs250_d2ns_s1500.ckpt"
+}

@@ -1,0 +1,1 @@
+{"_comment": "ar1: v2_exact with planar3m correlation (planar was 2x slower than bmm in the cached config)", "v2_corr": "planar3m", "v2_rerank": "fused", "v2_cfog": "lean_num", "v2_verify": "fused", "v2_fine": "exact", "v2_search": "exact", "v2_dino": "trim"}

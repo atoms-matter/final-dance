@@ -1,5 +1,5 @@
 {
- "_comment": "END-TERM BEST (1 Dec 2026), portable: our current best g20_tiltsel_hs_f150_s1500 (pose layer g20_tiltsel; MINIMA-LoFTR adapter cs250_d2ns s1500 below 1 km, s250 at and above via NADIR_ADAPTER_MAX_ALT; accept bars x1.50 below 1 km + second-pass fix; per-frame reset NADIR_LCS_PER_FRAME) + MVP_Orin abstention preset (final_rules, corro_safe, second rescue, coarse consensus, ivw4 position via switch_v4) + coarse adapter W (coarse_photo_lora 3d2b9e4a, maplora none, last_answer_z 6.1). W is ON by request but did NOT pass its rule (dev2 + d1 pooled +0.0057 [-0.0038, +0.0188]); see current_best/ENDTERM_BEST.md. Models are bare names in models/ (s250 slot = cs250_d2ns_s1500.ckpt, NADIR_SWAP_BASE = minima_loftr_ft_s250.ckpt, checked = s250); the DEM is <preprocess>/dem (preprocess dem stage from models/dem). W needs the stock token store (preprocess --tokens-variants stock). 3 Dec: BoQ/MegaLoc on (no_desc false; shipped boq_main + megaloc_main photo side, stock map bank); preprocess --bank auto builds the bank because no_desc is false (see the desc-on pull request).",
+ "_comment": "4 Dec merged end-term config (branch endterm-merge = main + clean-1203 + PR 11 with the 3 s verify gate kept). Our current best (g20_tiltsel_hs_f150_s1500 routing, x1.5 bars below 1 km, per-frame reset) with: position ambiguity veto ON (rho 0.5, rivals by matched position > 8 sigma; removing it gave 16 new > 8 sigma answers on own masked HyTES / TUAV sets, 4 Dec); MVP_Orin abstention preset OFF (neutral accuracy, 1.6-1.8x slower fine stage, deadline losses: ENDTERM_BEST.md 2.3); W ON and BoQ / MegaLoc rankers ON (team decision; neither a demonstrated gain); speed keys corr_batch 8, fft_cache, fine_skip_fpn, fine_ransac_thread (decision-identical, board memory check pending); NADIR_FIT_DIRECT 1 (tall canvases on the coarse path: Thermal-UAV val 352 +0.0119, 332 -> 337 answered, 0 wrong, 120 masks clean, HyTES < 1 km identical; Orin memory pending); 86-version search off (score-neutral with rescue off).",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -9,7 +9,8 @@
   "NADIR_SWAP_BASE": "minima_loftr_ft_s250.ckpt",
   "NADIR_ADAPTER_MAX_ALT": "1000",
   "NADIR_LOWALT_THR": "1.50:1000",
-  "NADIR_LCS_PER_FRAME": "1"
+  "NADIR_LCS_PER_FRAME": "1",
+  "NADIR_FIT_DIRECT": "1"
  },
  "fine_over": {
   "loftr_thr": 0.0,
@@ -50,48 +51,40 @@
     5.736
    ]
   },
-  "image_tilt_dem_select": true
+  "image_tilt_dem_select": true,
+  "ambiguity_rho": 0.5,
+  "ambiguity_pos": true,
+  "ambiguity_min_sigma": 8.0
  },
  "fine_cuda_graph": false,
- "corr_batch": 2,
- "fft_cache": false,
+ "corr_batch": 8,
+ "fft_cache": true,
  "mag_declination": true,
  "no_desc": false,
- "final_rules": true,
- "corroborate_t": 0.98,
- "corro_safe": true,
- "corro_reach_z": "off",
- "corro_require": [
-  "margin"
- ],
- "corro_checks": [
-  "margin",
-  "ratio",
-  "vz",
-  "geom",
-  "hull"
- ],
- "corro_need": 2,
- "corro_margin": 2.0,
- "corro_vz_family": 2.5,
- "corro_n_min": 3,
- "corro_inl_min": 20,
- "corro_hull_min": 0.06,
- "corro_consensus": true,
- "switch_model": "configs/switch_v4.json",
- "second_rescue": {
-  "t": 1.652,
-  "rule": {
-   "families": 2,
-   "lookalike": 0.7
-  }
- },
- "position_rule": "ivw4",
  "s250": "cs250_d2ns_s1500.ckpt",
  "maplora": "none",
  "coarse_photo_lora": "coarse_photo_lora.pt",
  "last_answer_z": 6.1,
  "rank1_fusion_below_z": 4.0,
  "looks": "tail",
- "looks_dirs": [[1, 1], [-1, -1], [-1, 1], [1, -1]]
+ "looks_dirs": [
+  [
+   1,
+   1
+  ],
+  [
+   -1,
+   -1
+  ],
+  [
+   -1,
+   1
+  ],
+  [
+   1,
+   -1
+  ]
+ ],
+ "fine_skip_fpn": true,
+ "fine_ransac_thread": true
 }

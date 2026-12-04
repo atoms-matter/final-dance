@@ -17,6 +17,7 @@ nadirx/fine.py installs these on its FineChain, each behind a setting
 3. fused coarse matching (fine_fused_match, off): LoFTR's dual-softmax matching in the cuda_ops kernels (nadirx/fused_match.py, KERNELS.md).
 """
 import collections
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -26,7 +27,7 @@ class QueryCacheMinima:
     """Callable like the matcher load_matcher returns (MINIMA's DataIOWrapper.from_cv_imgs): (qc, tc) uint8 gray canvases -> dict(mkpts0, mkpts1,
     mconf) in canvas pixels. Canvases the cached path does not cover (a size the wrapper would resize, or padding on) go to the wrapper."""
 
-    def __init__(self, match, fp16=True, cuda_graph=False):
+    def __init__(self, match, fp16=True, cuda_graph=False, skip_fine_fpn=False):
         import torch
         self.torch, self.orig = torch, match
         self.wrapper = match.__self__
@@ -36,6 +37,30 @@ class QueryCacheMinima:
         self.trt_coarse = None
         self.cuda_graph = bool(cuda_graph) and str(self.dev).startswith("cuda")
         self._g = {}        # shape -> (backbone graph, coarse graph), see _graphs
+        self._prefix = self._coarse_prefix() if skip_fine_fpn and not self.cuda_graph else None
+
+    def _coarse_prefix(self):
+        """Reuse the loaded ResNet and adapter up to the coarse output."""
+        from third_party.LoFTR_minima.src.loftr.backbone.resnet_fpn import ResNetFPN_8_2
+        import swap_bb
+
+        backbone = self.model.backbone
+        swapped = type(backbone) is swap_bb.SwapBB
+        resnet = backbone.resnet if swapped else backbone
+        if type(resnet) is not ResNetFPN_8_2 or resnet.training:
+            return None
+        if swapped and backbone.kind not in ("resnet", "resnet1x1"):
+            return None
+
+        def features(img):
+            x = resnet.relu(resnet.bn1(resnet.conv1(img)))
+            x = resnet.layer3(resnet.layer2(resnet.layer1(x)))
+            coarse = resnet.layer3_outconv(x)
+            if swapped and not swap_bb.BYPASS:
+                coarse = backbone.adapter(coarse.float()).to(coarse.dtype)
+            return coarse
+
+        return features
 
     def _graphs(self, shape):
         """CUDA graphs of the two fixed-size parts for windows of `shape`: the CNN on one window, and the position encoding + coarse
@@ -101,10 +126,12 @@ class QueryCacheMinima:
     def reset_query(self):
         self._qkey = self._qobj = self._qfeat = None
 
-    def _query(self, qc):
+    def _query(self, qc, prefix=None):
         """(coarse, fine) CNN features of the query canvas, recomputed only when the canvas changes."""
-        if self._qobj is not qc and (self._qkey is None or self._qkey.shape != qc.shape or not np.array_equal(self._qkey, qc)):
-            self._qfeat = self._cnn(self._image(qc))
+        needs_fine = prefix is None and self._qfeat is not None and self._qfeat[1] is None
+        if needs_fine or (self._qobj is not qc and (self._qkey is None or self._qkey.shape != qc.shape or not np.array_equal(self._qkey, qc))):
+            x = self._image(qc)
+            self._qfeat = (prefix(x), None) if prefix is not None else self._cnn(x)
             self._qkey = np.array(qc, copy=True)
         self._qobj = qc
         return self._qfeat
@@ -117,13 +144,17 @@ class QueryCacheMinima:
             return self.orig(qc, tc)
         torch, m = self.torch, self.model
         from einops import rearrange
+        coarse_only = bool(os.environ.get("NADIR_COARSE_ONLY"))
+        prefix = self._prefix if coarse_only else None
         with torch.no_grad():
             t = self._image(tc)
             with torch.autocast("cuda", dtype=torch.float16, enabled=self.fp16):
-                c0, f0 = self._query(qc)
-                c1, f1 = self._cnn(t)
+                c0, f0 = self._query(qc, prefix)
+                c1, f1 = (prefix(t), None) if prefix is not None else self._cnn(t)
                 hw = t.shape[2:]
-                data = dict(bs=1, hw0_i=hw, hw1_i=hw, hw0_c=c0.shape[2:], hw1_c=c1.shape[2:], hw0_f=f0.shape[2:], hw1_f=f1.shape[2:])
+                data = dict(bs=1, hw0_i=hw, hw1_i=hw, hw0_c=c0.shape[2:], hw1_c=c1.shape[2:])
+                if f0 is not None and f1 is not None:
+                    data.update(hw0_f=f0.shape[2:], hw1_f=f1.shape[2:])
                 if getattr(self, "trt_coarse", None) is not None:      # nadirx/trt.py part minima_coarse (off by default)
                     a, b = self.trt_coarse(c0, c1)
                 elif self.cuda_graph:
@@ -137,7 +168,7 @@ class QueryCacheMinima:
                     b = rearrange(m.pos_encoding(c1), "n c h w -> n (h w) c")
                     a, b = m.loftr_coarse(a, b, None, None)
                 m.coarse_matching(a, b, data, mask_c0=None, mask_c1=None)
-                if __import__("os").environ.get("NADIR_COARSE_ONLY"):     # hif_fine_v1 benchmark copy: layer-8 brute force = coarse matches as they are (with loftr_thr 0: every mutual nearest neighbour), no fine stage
+                if coarse_only:     # hif_fine_v1 benchmark copy: layer-8 brute force = coarse matches as they are (with loftr_thr 0: every mutual nearest neighbour), no fine stage
                     one = np.ones(2, dtype=np.float64)
                     mk1 = data["mkpts1_c"].float()
                     if __import__("os").environ.get("NADIR_SUBCELL") and len(data["j_ids"]):   # round 11: map-side sub-cell position, parabola through the cosine similarity of the 4 neighbouring cells
@@ -186,7 +217,10 @@ def threaded_match_candidate(mm, me, depth=2):
     workers = ThreadPoolExecutor(1, thread_name_prefix="ransac")
 
     def match_candidate(match, method, qimg, timg, early_exit=0, policy="grid", pool=None):
-        if policy != "grid" or getattr(match, "batch", 1) > 1 or pool or mm.DUMP is not None:
+        if (policy != "grid" or getattr(match, "batch", 1) > 1 or pool or mm.DUMP is not None
+                or getattr(mm, "LOG_WINDOWS", False) or getattr(mm, "WHOLE_MAP", False) or getattr(mm, "FILL_MASK", False)):
+            # 3 Dec: the original also covers per-window logging (abstain hook / accept_model veto / exhaustive pass: res["wins"]),
+            # map_side "whole" and fill_mask, which this copy does not reproduce
             return orig(match, method, qimg, timg, early_exit, policy, pool=pool)
         best, nwin = dict(me.NO_MATCH), 0
         pending = collections.deque()
@@ -232,8 +266,11 @@ def install(chain, cfg, log=print):
         fused(model.coarse_matching)
         done.append("fused_match")
     if cfg.get("fine_query_cache", True) and not fast and hasattr(chain.match, "__self__"):
-        chain.match = QueryCacheMinima(chain.match, chain.cfg["fp16"], cuda_graph=cfg.get("fine_cuda_graph", False))
+        chain.match = QueryCacheMinima(chain.match, chain.cfg["fp16"], cuda_graph=cfg.get("fine_cuda_graph", False),
+                                      skip_fine_fpn=cfg.get("fine_skip_fpn", False))
         done.append("query_cache" + (" + cuda_graph" if chain.match.cuda_graph else ""))
+        if chain.match._prefix is not None:
+            done.append("skip_fine_fpn")
     vt = int(cfg.get("fine_verify_threads", 1) or 1)
     if vt > 1:
         chain.cfg["verify_threads"] = vt

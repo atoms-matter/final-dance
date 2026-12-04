@@ -13,6 +13,8 @@ Layout written:
                               only when the pipeline reads it (not with no_desc)
   tokens/L<level>/            maplora token store per zoom level, maplora's own PCA
   dem/dem.tif (+ dem.json)    the declared DEM tiles (cfg dem_src, default <models>/dem) cut to the map + 20 km (nadirx/dem.py); skipped without tiles
+  map_inputs.json             raw map inventory and stretch settings used to check resumed builds
+  token_checkpoint.sha256     MapLoRA hash used to prevent mixing incompatible token bands
   manifest.json               every file with its size and sha256 of the small ones, and the settings it was built with
 """
 import glob
@@ -57,6 +59,53 @@ def map_files(map_dir):
     fs = sorted(str(p) for p in Path(map_dir).rglob("*") if p.is_file() and p.suffix.lower() in MAP_EXT)
     assert fs, f"no GeoTIFF (.tif / .tiff, any case) under {map_dir}"
     return fs
+
+
+def _map_files(map_input):
+    return map_files(map_input) if os.path.isdir(map_input) else [os.fspath(map_input)]
+
+
+def _write_text_atomic(path, text):
+    pending = path.with_suffix(".tmp")
+    pending.write_text(text)
+    pending.replace(path)
+
+
+def _check_map_inputs(files, out, cfg, log, *, prep):
+    """Make sure resume markers belong to the current map and stretch."""
+    stamp = out / "map_inputs.json"
+    if not stamp.exists():
+        if not prep:
+            return
+        # Historical stores lack the input metadata. Keep supporting them without
+        # recording the current input as if it were verified against their outputs.
+        if any((out / name).exists() for name in ("source.json", "map.vrt", "coarse_lohi.json", "warped")):
+            log(f"WARNING {out}: map input metadata unavailable for legacy preprocessing output")
+            return
+
+    inputs = []
+    for file in files:
+        path = Path(file).resolve()
+        stat = path.stat()
+        inputs.append(dict(path=os.path.relpath(path, out.resolve()), size=stat.st_size, mtime_ns=stat.st_mtime_ns))
+    current = json.dumps(dict(files=inputs, local_stretch=cfg.get("local_stretch")), sort_keys=True)
+    if stamp.exists():
+        if stamp.read_text() != current:
+            raise ValueError(f"map files or stretch changed since preprocessing began in {out}. Use a fresh output directory.")
+        return
+    _write_text_atomic(stamp, current)
+
+
+def _check_token_checkpoint(out, models, *, prep):
+    stamp = out / "token_checkpoint.sha256"
+    checkpoint = models.get("maplora")
+    if stamp.exists():
+        if not checkpoint or not Path(checkpoint).is_file() or stamp.read_text().strip() != _sha(checkpoint):
+            raise ValueError(f"MapLoRA checkpoint changed or is missing for {out}. Use the original checkpoint or a fresh output directory.")
+    elif prep and checkpoint and Path(checkpoint).is_file() and not (out / "tokens").exists():
+        # Legacy token files may already have a different checkpoint. Avoid
+        # certifying their provenance retroactively.
+        _write_text_atomic(stamp, _sha(checkpoint) + "\n")
 
 
 def to_zone(f, epsg, out, log):
@@ -231,7 +280,8 @@ def dem_stage(src, out, cfg, log):
 def prep(map_dir, out, cfg, log):
     """Stage 1, one process: the single map source, the offline DEM cut (dem_stage) and the coarse stretch, which every build unit reads.
     -> (src, epsg)."""
-    files = map_files(map_dir) if os.path.isdir(map_dir) else [map_dir]
+    files = _map_files(map_dir)
+    _check_map_inputs(files, out, cfg, log, prep=True)
     src = single_source(files, out, log)
     log(f"map: {len(files)} file(s) -> {src}")
     import rasterio
@@ -245,12 +295,13 @@ def prep(map_dir, out, cfg, log):
     if not lohi.exists():
         t = time.time()
         p = Pan(src, "pan", (1, 2, 3), None, local=cfg.get("local_stretch"))      # local_stretch: map_reader.local_grid settings; off by default
-        json.dump(dict(lo=float(p.lo), hi=float(p.hi), **({"local": p.local} if p.local else {})), open(lohi, "w"))
+        _write_text_atomic(lohi, json.dumps(dict(lo=float(p.lo), hi=float(p.hi), **({"local": p.local} if p.local else {}))))
         log(f"coarse stretch lo {float(p.lo)!r} hi {float(p.hi)!r}{' + local ' + str(cfg['local_stretch']) if p.local else ''} ({time.time() - t:.0f} s)")
     if cfg.get("fine_ref") and not (out / "fine").exists():
         os.symlink(cfg["fine_ref"], out / "fine")       # eval maps: reuse the existing fine working copy (reference_map/<name>/ref.tif)
         log(f"fine -> {cfg['fine_ref']}")
-    json.dump(dict(src=src, src_rel=os.path.relpath(Path(src).resolve(), out.resolve()), epsg=epsg), open(out / "source.json", "w"))
+    source = dict(src=src, src_rel=os.path.relpath(Path(src).resolve(), out.resolve()), epsg=epsg)
+    _write_text_atomic(out / "source.json", json.dumps(source))
     return src, epsg
 
 
@@ -389,6 +440,7 @@ def run(map_dir, out, models, cfg=None, dev="cuda", stage="all", shard=(0, 1)):
     out.mkdir(parents=True, exist_ok=True)
     log = _log(out)
     t_all = time.time()
+    _check_token_checkpoint(out, models, prep=stage in ("all", "prep"))
     if stage in ("all", "prep"):
         src, epsg = prep(map_dir, out, cfg, log)
         levels, sides, scales = needed(cfg)
@@ -397,6 +449,8 @@ def run(map_dir, out, models, cfg=None, dev="cuda", stage="all", shard=(0, 1)):
     else:
         sj = json.load(open(out / "source.json"))
         src, epsg = sj["src"], sj["epsg"]
+        if (out / "map_inputs.json").exists():
+            _check_map_inputs(_map_files(map_dir), out, cfg, log, prep=False)
     if stage == "prep":
         return None
     if stage in ("all", "build"):
@@ -444,7 +498,7 @@ if __name__ == "__main__":
     if a.dem_only:
         o = Path(a.out)
         man_p = o / "manifest.json"
-        src_ = json.load(open(man_p))["source"] if man_p.exists() else single_source(map_files(a.map) if os.path.isdir(a.map) else [a.map], o)
+        src_ = json.load(open(man_p))["source"] if man_p.exists() else single_source(_map_files(a.map), o)
         rep_ = dem_stage(Path(src_), o, pc, _log(o))
         if rep_ is not None and man_p.exists():
             m_ = json.load(open(man_p))

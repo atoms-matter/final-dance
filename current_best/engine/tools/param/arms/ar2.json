@@ -1,0 +1,1 @@
+{"_comment": "ar2: ar1 + CFOG cascade_shared K32", "v2_corr": "planar3m", "v2_rerank": "fused", "v2_cfog": "cascade_shared", "v2_verify": "fused", "v2_fine": "exact", "v2_search": "exact", "v2_dino": "trim", "v2_cfog_opts": {"K": 32}}

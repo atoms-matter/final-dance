@@ -11,6 +11,7 @@ Evidence for each choice: Nadir-spider/coarse-final/README.md.
 import copy
 import json
 import math
+import os
 import time
 from pathlib import Path
 
@@ -119,7 +120,12 @@ class Dino:
             half = net is None
         if net is None:
             # Offline: load the cached hub repo (TORCH_HOME/hub/facebookresearch_dinov2_main); PARAM nodes cannot reach GitHub.
-            local = Path(torch.hub.get_dir()) / "facebookresearch_dinov2_main"
+            hub_dir = Path(torch.hub.get_dir())
+            local = hub_dir / "facebookresearch_dinov2_main"
+            if os.environ.get("NADIR_OFFLINE") == "1":
+                for required in (local / "hubconf.py", hub_dir / "checkpoints" / f"{hub}_pretrain.pth"):
+                    if not required.is_file():
+                        raise FileNotFoundError(f"Offline DINOv2 asset missing: {required}")
             net = (torch.hub.load(str(local), hub, source="local") if local.is_dir()
                    else torch.hub.load("facebookresearch/dinov2:main", hub, trust_repo=True, skip_validation=True))
         self.net = net.to(dev).eval().requires_grad_(False)
@@ -560,6 +566,11 @@ def peaks(S, allow, nms, k):
     return ix[ok] % S.shape[1], ix[ok] // S.shape[1], v[ok]
 
 
+def peak_coordinates(xx, yy, ix, iy):
+    """Transfer the ranked (x, y) coordinates to the host in one batch."""
+    return [tuple(point) for point in torch.stack((xx[iy, ix], yy[iy, ix]), dim=1).tolist()]
+
+
 def windows_at(M, ys, xs, n, pad):
     """Map windows of the kernel at candidate cells -> (K, C, n, n), zero outside the crop. (A one-gather version was 1.81x on a full A100 but
     0.36x at Orin size, 4 SMs: job 801821. The slice copies stay.)"""
@@ -678,7 +689,7 @@ class Locator:
                 return [], -1e9
             ix, iy, z = r
             k = self.cfg["n_out"]
-            return [(float(xx[b, a]), float(yy[b, a])) for a, b in zip(ix[:k].tolist(), iy[:k].tolist())], z
+            return peak_coordinates(xx, yy, ix[:k], iy[:k]), z
 
         # reported metadata
         P, mk = embed([(*canvas(), False)])[0]
@@ -694,7 +705,7 @@ class Locator:
         t2 = time.time()
         pols = (False, True) if self.cfg["polarity"] else (False,)
         done = {(0.0, 1.0, False): reported}      # versions already scored: the reported one (and its inverse with polarity_from="reported")
-        pool, best = [], None
+        state = dict(pool=[], best=None)          # the sweep's scored versions and its winner (kept in a dict so _scale_sweep can replace them)
 
         def zmap(Pc, Sh):
             """The peak's z on a centred score map, over the circle; None if fewer than 2 cells could be scored."""
@@ -714,7 +725,6 @@ class Locator:
             out["polarity_pick"] = dict(inverted=pols[0], z_normal=zs[False], z_inverted=zs[True])
 
         def hyp(pairs):
-            nonlocal best
             keys = [(dy, ds, inv) for dy, ds in pairs for inv in pols]
             canvases = {p: canvas(*p) for p in pairs}
             new = [k for k in keys if k not in done]
@@ -724,9 +734,9 @@ class Locator:
                 z = zmap(Pc, Sh)
                 if z is None:
                     continue
-                pool.append((z, *k))
-                if best is None or z > best[0][0]:
-                    best = pool[-1], (Pc, mkh, Sh)
+                state["pool"].append((z, *k))
+                if state["best"] is None or z > state["best"][0][0]:
+                    state["best"] = state["pool"][-1], (Pc, mkh, Sh)
 
         grid = [(float(dy), float(ds)) for dy in self.cfg["hyp_yaw"] for ds in self.cfg["hyp_scale"]]
         if mode == "yaw":
@@ -740,6 +750,8 @@ class Locator:
             hyp([p for p in grid if p not in first])
         else:
             hyp(grid)
+        self._scale_sweep(out, state, hyp, answer)
+        pool, best = state["pool"], state["best"]
         if pool:
             b = best[0]
             if mode != "all":
@@ -754,3 +766,33 @@ class Locator:
         out["t_search"] = time.time() - t2
         out["n_hyp"], out["n_versions"] = len(pool), nv[0]
         return out
+
+    def _scale_sweep(self, out, state, hyp, answer):
+        """One extra sweep at a single scale the caller predicts from this frame's own row and a terrain model
+        (cfg predict_seed_scale: a callable seed map point -> height ratio, or None). The predicted sweep runs on its
+        own, not as one more competing version, so it has to win on its own evidence; when it finds nothing the reported
+        answer and the seed sweep stand and predict(None) records the attempt. Needs the one-scale sweep: with a scale
+        grid or a refinement the "second sweep" would not be a single hypothesis. Default off (no callable in cfg)."""
+        predict = self.cfg.get("predict_seed_scale")
+        if predict is None:
+            return
+        if self.cfg["hyp_scale"] != [1.0] or self.cfg["ref_yaw"] != [0] or self.cfg["ref_scale"] != [1.0] or (
+                self.cfg["polarity"] and self.cfg["polarity_from"] != "all"):
+            raise ValueError("predict_seed_scale needs hyp_scale [1.0], ref_yaw [0], ref_scale [1.0] and polarity_from 'all'")
+        seeds = (answer(*state["best"][1])[0] if state["best"] else []) or out.get("reported") or []
+        scale = predict(seeds[0]) if seeds else None
+        if scale is None or float(scale) == 1.0:
+            return
+        seed = state["best"], state["pool"]
+        seed_z = seed[0][0][0] if seed[0] else None
+        state["best"], state["pool"] = None, []
+        hyp([(float(dy), float(scale)) for dy in self.cfg["hyp_yaw"]])
+        out["scale_expansions"] = out.get("scale_expansions", 0) + 1
+        pred_z = state["best"][0][0] if state["best"] else None
+        gain = float(self.cfg.get("predict_seed_scale_min_z") or 0.0)
+        # the predicted sweep replaces the seed when it finds anything (the arm as first ported); with
+        # predict_seed_scale_min_z > 0 it must instead beat the seed's peak z by that margin
+        if (not out.get("reported") and (state["best"] is None or not answer(*state["best"][1])[0])) or (
+                gain > 0.0 and seed_z is not None and (pred_z is None or pred_z < seed_z + gain)):
+            state["best"], state["pool"] = seed
+            predict(None)
