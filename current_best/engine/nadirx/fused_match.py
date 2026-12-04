@@ -18,9 +18,10 @@ import torch
 import cuda_ops
 
 
-def install(cm):
+def install(cm, version="v1"):
     """Make a MINIMA CoarseMatching module use the fused path for single-pair inference without masks; anything else (training, sinkhorn,
-    masks, batches, no kernels for the device) still goes through its original forward."""
+    masks, batches, no kernels for the device) still goes through its original forward. version "v2" (cfg fine_cmatch_v2): cuda_ops/v2_cmatch.cu
+    (log-domain arg-max, no transposed copy, temperature inside the kernels); it falls back to v1 where its kernels can't be built."""
     orig = cm.forward
 
     def forward(feat_c0, feat_c1, data, mask_c0=None, mask_c1=None):
@@ -30,12 +31,27 @@ def install(cm):
             return orig(feat_c0, feat_c1, data, mask_c0, mask_c1)
         # as the original, line for line, up to the similarity matrix
         feat_c0, feat_c1 = map(lambda feat: feat / feat.shape[-1] ** .5, [feat_c0, feat_c1])
-        sim = torch.einsum("nlc,nsc->nls", feat_c0, feat_c1) / cm.temperature
+        raw = torch.einsum("nlc,nsc->nls", feat_c0, feat_c1)
+        if version == "v2":
+            from cuda_ops import v2_cmatch
+            K2 = v2_cmatch.ops(feat_c0.device)
+            if K2 is not None:
+                data.update(**match_v2(K2, raw[0].contiguous(), v2_cmatch.inv_temperature(cm.temperature), cm.thr, cm.border_rm, data))
+                return
+        sim = raw / cm.temperature
         data.update(**match(K, sim[0].contiguous(), cm.thr, cm.border_rm, data))
 
     cm.forward = forward
-    cm.fused = True
+    cm.fused = version
     return cm
+
+
+def match_v2(K2, raw, inv_t, thr, border, data):
+    """raw (L, S) = einsum before / temperature -> the dict get_coarse_match returns at inference (batch of one, no masks)."""
+    (h0, w0), (h1, w1) = (int(v) for v in data["hw0_c"]), (int(v) for v in data["hw1_c"])
+    valid, arg, best = K2.match(raw, inv_t, thr, border, h0, w0, h1, w1)
+    i_ids = torch.nonzero(valid)[:, 0]
+    return _outputs(i_ids, arg[i_ids].long(), best[i_ids], data)
 
 
 def match(K, sim, thr, border, data):
@@ -55,11 +71,12 @@ def match(K, sim, thr, border, data):
     valid = torch.empty(L, device=dev, dtype=torch.uint8)
     K.match_finalize(rbest, rarg, cbest, valid, float(thr), int(border), h0, w0, h1, w1)
     i_ids = torch.nonzero(valid)[:, 0]
-    j_ids = rarg[i_ids].long()
-    b_ids = torch.zeros_like(i_ids)
-    mconf = rbest[i_ids]
+    return _outputs(i_ids, rarg[i_ids].long(), rbest[i_ids], data)
 
-    # from here as get_coarse_match
+
+def _outputs(i_ids, j_ids, mconf, data):
+    """From here as get_coarse_match."""
+    b_ids = torch.zeros_like(i_ids)
     coarse_matches = {"b_ids": b_ids, "i_ids": i_ids, "j_ids": j_ids}
     scale = data["hw0_i"][0] / data["hw0_c"][0]
     scale0 = scale * data["scale0"][b_ids] if "scale0" in data else scale
