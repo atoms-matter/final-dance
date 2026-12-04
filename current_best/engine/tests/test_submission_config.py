@@ -49,3 +49,9 @@ def test_single_verify_pass():
         for d in (ENGINE / "configs" / f"{name}.json", ENGINE / "tools" / "param" / "arms" / f"{name}.json"):
             fo = json.loads(d.read_text())["fine_over"]
             assert fo["verify_end"] is False and fo["verify_mid"], d   # verify_accept itself comes from fine_bs/container/config/mvp.json ([20, 5, 1])
+
+
+def test_final_config_vetoes_verify_answers():
+    """5 Dec (user): the position veto also checks verify answers in the submission config."""
+    for p in (ENGINE / "configs" / "the_chosen_one_final.json", ENGINE / "tools" / "param" / "arms" / "the_chosen_one_final.json"):
+        assert json.loads(p.read_text())["fine_over"]["veto_verify"] is True, p
