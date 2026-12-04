@@ -20,7 +20,7 @@ Every fix below is a switch, **off by default**: the submission config answers e
 | 10 | Verify-accept: veto | **hole** | `veto_verify` (arm `tcw_vveto`) |
 | 11 | Withdrawing a sent proposal | keep | test `revoke_weak 60` |
 | 12 | Position solve checks | correct, never refuse | consider refusing extreme scale |
-| 13 | 86-version search | no points, costs time | `fallback: false` |
+| 13 | 86-version search | done: off since `26718ba` | none |
 
 ## Coarse stage
 
@@ -89,9 +89,9 @@ Every fix below is a switch, **off by default**: the submission config answers e
 ## After the fine stage
 
 ### 13. 86-version search
-- **What:** the submission config sets `fallback: true` (`fallback_min_s 6`) to keep what the board runs measured. Its spot only goes on an unscored `no_match` row.
-- **Cost:** compute time on every unanswered frame with 6 s or more left, which counts in the first tiebreaker.
-- **Do:** `fallback: false` gives identical points. It changes timing only, so a short board check is enough.
+- **What:** turned off in the submission config on 4 Dec (`26718ba`, `fallback: false`). Its spot only went on an unscored `no_match` row.
+- **Done:** no action left.
+- **Note:** the board runs (J0091, J0092) were measured with it on; only timing differs.
 
 ## How to test the switches
 

@@ -68,7 +68,7 @@
  "no_desc": true,
  "s250": "cs250_d2ns_s1500.ckpt",
  "fallback_min_s": 6.0,
- "fallback": true,
+ "fallback": false,
  "v2_corr": "half_bf16",
  "v2_rerank": "fused",
  "v2_cfog": "lean_num",
