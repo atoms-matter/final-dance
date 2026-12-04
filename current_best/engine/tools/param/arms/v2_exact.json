@@ -1,0 +1,1 @@
+{"_comment": "speed_v2 exact tier: same answers expected up to float rounding (and deadline effects)", "v2_corr": "planar", "v2_rerank": "fused", "v2_cfog": "lean_num", "v2_verify": "fused", "v2_fine": "exact", "v2_search": "exact", "v2_dino": "trim"}

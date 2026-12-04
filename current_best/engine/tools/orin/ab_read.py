@@ -3,7 +3,7 @@ import json, re, statistics, sys
 from pathlib import Path
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "/out/ab")
-REF, FAST = "endterm_ref_a0b11cc", "endterm_ours_no_abstention"
+REF, FAST = "endterm_ref_a0b11cc", (sys.argv[2] if len(sys.argv) > 2 else "the_chosen_one")
 
 
 def rows(arm):
@@ -11,10 +11,9 @@ def rows(arm):
     d = {}
     if p.exists():
         for l in p.open():
-            try:
-                x = json.loads(l)
-            except ValueError:
-                continue
+            x = json.loads(l)
+            if x["filename"] in d:
+                raise ValueError(f"{p}: duplicate result for {x['filename']}")
             d[x["filename"]] = x
     return d
 
@@ -33,33 +32,35 @@ def p90(v):
 
 
 def answer(x):
-    a = ((x.get("debug") or {}).get("fine") or {}).get("answer")
-    if x.get("why") == "fine" and isinstance(a, dict):
-        u = a.get(a.get("used") or "ray") or {}
-        return (x["status"], x["points"], u.get("lat"), u.get("lon"))
-    return (x["status"], x["points"], x.get("why"))
+    return (x["status"], x["physical_points"], x["lat"], x["lon"]) if x["status"] == "match" else ("no_match",)
 
 
 R, F = rows(REF), rows(FAST)
 K = sorted(set(R) & set(F))
+expected = int((root / "expected_count").read_text())
 err = any((root / a / "error.txt").exists() for a in (REF, FAST))
-oom = [k for k in F if ((F[k].get("debug") or {}).get("fine") or {}).get("oom")]
-over = [k for k in F if F[k]["seconds"] > 30]
+oom = [k for arm in (R, F) for k, row in arm.items() if ((row.get("debug") or {}).get("fine") or {}).get("oom")]
+over = [k for arm in (R, F) for k, row in arm.items() if row["seconds"] > 30]
 mem = {a: peak_ram_mb(a) for a in (REF, FAST)}
-t = {a: [d[k]["seconds"] for k in K] for a, d in ((REF, R), (FAST, F))}
+t = {a: [d[k]["result_seconds"] for k in K] for a, d in ((REF, R), (FAST, F))}
 diff = [k for k in K if answer(R[k]) != answer(F[k])]
-deadline_only = all(max(R[k]["seconds"], F[k]["seconds"]) > 20 for k in diff)
+deadline_only = all(R[k]["result_seconds"] >= 26.5 or R[k]["timed_out"] for k in diff)
+ref_points = sum(R[k]["physical_points"] for k in K)
+fast_points = sum(F[k]["physical_points"] for k in K)
+new_wrong = [k for k in K if F[k]["physical_points"] == -20 and R[k]["physical_points"] != -20]
 print(f"frames ref {len(R)} fast {len(F)} common {len(K)}")
-print(f"score ref {sum(R[k]['points'] for k in K) / 10 / max(len(K), 1):.4f}  fast {sum(F[k]['points'] for k in K) / 10 / max(len(K), 1):.4f}")
+print(f"score ref {ref_points / 10 / max(len(K), 1):.4f}  fast {fast_points / 10 / max(len(K), 1):.4f}")
 for a in (REF, FAST):
     print(f"{a}: median {statistics.median(t[a]) if t[a] else float('nan'):.2f} s, p90 {p90(t[a]):.2f} s, peak RAM {mem[a]} MB")
 checks = {
-    "1 no OOM / error / >30 s": not err and not oom and not over,
+    "1 full matched cohort with no OOM / error / >30 s": expected > 0 and len(R) == len(F) == len(K) == expected and not err and not oom and not over,
     "2 peak RAM <= 14000 MB": mem[FAST] is not None and mem[FAST] <= 14000,
     "3 median and p90 not higher": bool(t[FAST]) and statistics.median(t[FAST]) <= statistics.median(t[REF]) and p90(t[FAST]) <= p90(t[REF]),
     "4 answers identical except near-deadline frames": deadline_only,
+    "5 no score regression or new >8 sigma answers": fast_points >= ref_points and not new_wrong,
 }
 for c, ok in checks.items():
     print(f"  [{'PASS' if ok else 'FAIL'}] {c}")
 print(f"  differing frames: {len(diff)} {[k[:16] for k in diff[:8]]}")
 print("VERDICT:", "adopt the fast arm" if all(checks.values()) else "keep the reference arm")
+sys.exit(0 if all(checks.values()) else 1)

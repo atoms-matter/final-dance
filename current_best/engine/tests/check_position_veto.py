@@ -27,6 +27,7 @@ def run(*, veto, rival_inliers=120, rival_lat=27.02, verify_z=None, accept=145, 
     if verify_s_min is not None:
         engine.cfg["verify_s_min"] = verify_s_min
     engine.last_candidate_s = 1.0
+    engine.last_crop_wait_s = engine.last_crop_read_s = 0.0     # crop-aware budget state (speed-port 652d8a2), set in Engine.__init__
     engine.dem = engine.coarse = None
     engine._g = 1.0
     engine._rq = None

@@ -1,6 +1,8 @@
 """Map ingest (preprocess.single_source) on small fake scenes shaped like the real Cartosat-3 deliveries: uppercase .TIF, overlapping scenes on
 fractional grids with nodata margins, a scene in the next UTM zone, folders moved after the build, mixed data types. rasterio only.
   python -m unittest tests.test_map_ingest"""
+import json
+import os
 import shutil
 import sys
 import tempfile
@@ -40,6 +42,76 @@ def scene(path, x0, y0, w, h, epsg=32642, margin=0, dtype="uint16"):
 
 
 class Ingest(unittest.TestCase):
+    def test_token_levels_allow_gaps_but_require_the_query_pca_width(self):
+        import torch
+        from coarse.common import mpp_of
+        from nadirx.coarse import Coarse, token_levels
+
+        with tempfile.TemporaryDirectory() as t:
+            store = Path(t)
+            pca = torch.zeros(768), torch.zeros(768, 128), None
+            with self.assertRaisesRegex(FileNotFoundError, "No prepared token levels"):
+                token_levels(store, pca)
+
+            for level in (1, 3):
+                directory = store / f"L{level}"
+                directory.mkdir()
+                (directory / "meta.json").write_text('{"C": 128}')
+            coarse = Coarse.__new__(Coarse)
+            coarse.cfg, coarse.log = {}, lambda message: None
+            coarse._built = token_levels(store, pca)
+            self.assertEqual(coarse.levels({"gsd": mpp_of(3), "h": 200}), (3, [3]))
+            self.assertEqual(coarse.levels({"gsd": mpp_of(4), "h": 200}), (3, [3]))
+
+            (store / "L3/meta.json").write_text('{"C": 64}')
+            with self.assertRaisesRegex(ValueError, "64 token channels"):
+                token_levels(store, pca)
+
+    def test_token_checkpoint_is_fixed_across_preprocessing_stages(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            raster = root / "scene.tif"
+            out = root / "preprocess"
+            checkpoint = root / "weights.pt"
+            checkpoint.write_bytes(b"first checkpoint")
+            scene(raster, 805000.0, 3000000.0, 96, 96)
+            PP.run(raster, out, {"maplora": checkpoint}, stage="prep", dev="cpu")
+            renamed = checkpoint.rename(root / "same-weights.pt")
+            PP.run(raster, out, {"maplora": renamed}, stage="prep", dev="cpu")
+            renamed.write_bytes(b"other checkpoint")
+            for stage in ("all", "build", "finish"):
+                with self.subTest(stage=stage), self.assertRaisesRegex(ValueError, "MapLoRA checkpoint changed"):
+                    PP.run(raster, out, {"maplora": renamed}, stage=stage, dev="cpu")
+            from nadirx.coarse import Coarse
+            with self.assertRaisesRegex(ValueError, "MapLoRA checkpoint does not match"):
+                Coarse(dict(maplora=renamed, preprocess=out), dev="cpu")
+
+    def test_resume_checks_map_inputs_before_reusing_map_outputs(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            raster = root / "scene.tif"
+            out = root / "preprocess"
+            out.mkdir()
+            scene(raster, 805000.0, 3000000.0, 96, 96)
+            log = lambda message: None
+            source = PP.prep(raster, out, {}, log)
+            self.assertEqual(PP.prep(raster, out, {}, log), source)
+            stamp = (out / "map_inputs.json").read_bytes()
+            stretch = (out / "coarse_lohi.json").read_bytes()
+
+            with self.assertRaisesRegex(ValueError, "map files or stretch changed"):
+                PP.prep(raster, out, {"local_stretch": {"block_m": 500}}, log)
+
+            previous = raster.stat()
+            with rasterio.open(raster, "r+") as dst:
+                dst.write(np.full((96, 96), 900, dtype=np.uint16), 1)
+            os.utime(raster, ns=(previous.st_atime_ns, previous.st_mtime_ns + 1_000_000_000))
+            for stage in ("all", "build", "finish"):
+                with self.subTest(stage=stage), self.assertRaisesRegex(ValueError, "map files or stretch changed"):
+                    PP.run(raster, out, {}, stage=stage, dev="cpu")
+            self.assertEqual((out / "map_inputs.json").read_bytes(), stamp)
+            self.assertEqual((out / "coarse_lohi.json").read_bytes(), stretch)
+
     def test_mosaic_zones_nodata_and_move(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
@@ -71,7 +143,6 @@ class Ingest(unittest.TestCase):
                 ref = a.copy()
             # move both folders together (PARAM -> Jetson): the VRT and the relative paths still resolve
             shutil.move(str(t / "data"), str(t / "moved"))
-            import json, os
             json.dump(dict(src=src, src_rel=os.path.relpath(src, out)), open(t / "moved" / "preprocess" / "source.json", "w"))
             j = json.load(open(t / "moved" / "preprocess" / "source.json"))
             self.assertFalse(Path(j["src"]).exists())

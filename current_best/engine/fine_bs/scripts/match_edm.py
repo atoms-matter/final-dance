@@ -251,6 +251,13 @@ def fit(mk0, mk1, conf, qshape, tshape, qscale, mask=None):
         return dict(NO_MATCH)
 
     inl = mask.ravel().astype(bool)
+    if os.environ.get("NADIR_RANSAC_RECOUNT"):  # 3 Dec (default off): OpenCV 4.x returns the inlier mask of the best RANSAC sample, from before its final
+        # refinement of H; OpenCV 5 recounts against the refined H. Same H, but 4.x counts ~7 % fewer inliers (0.933 median on 600 synthetic match sets;
+        # 0.931 on 502 identical board windows: the Orin image has OpenCV 4.10, PARAM's 0.947 run 5.0), so every accept bar tuned on PARAM is ~7 % harder
+        # on the board. Recounting here (squared reprojection error <= thr^2) gives 5.0's mask exactly (600/600 sets); a no-op on OpenCV 5.
+        thr = float(os.environ.get("NADIR_RANSAC_PX", 3.0))
+        p = np.c_[mk0, np.ones(len(mk0))] @ np.asarray(H, np.float64).T
+        inl = (((p[:, :2] / p[:, 2:3]) - mk1) ** 2).sum(1) <= thr * thr
     if inl.sum() < 4:  # degenerate homography; treat as no match
         return dict(NO_MATCH, inliers=int(inl.sum()), inlier_ratio=float(inl.mean()))
     fp = os.environ.get("NADIR_FIT_POS", "")

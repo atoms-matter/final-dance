@@ -217,7 +217,10 @@ def threaded_match_candidate(mm, me, depth=2):
     workers = ThreadPoolExecutor(1, thread_name_prefix="ransac")
 
     def match_candidate(match, method, qimg, timg, early_exit=0, policy="grid", pool=None):
-        if policy != "grid" or getattr(match, "batch", 1) > 1 or pool or mm.DUMP is not None:
+        if (policy != "grid" or getattr(match, "batch", 1) > 1 or pool or mm.DUMP is not None
+                or getattr(mm, "LOG_WINDOWS", False) or getattr(mm, "WHOLE_MAP", False) or getattr(mm, "FILL_MASK", False)):
+            # 3 Dec: the original also covers per-window logging (abstain hook / accept_model veto / exhaustive pass: res["wins"]),
+            # map_side "whole" and fill_mask, which this copy does not reproduce
             return orig(match, method, qimg, timg, early_exit, policy, pool=pool)
         best, nwin = dict(me.NO_MATCH), 0
         pending = collections.deque()

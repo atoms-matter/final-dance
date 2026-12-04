@@ -12,6 +12,7 @@ P(within 8 sigma) is below p_veto, and with cfg rescue it may answer an unanswer
 search's spot as one more candidate. Off = exactly the answers above.
 Every message is a full decision; the supervisor answers with the latest one ("last decision wins").
 """
+from nadirx import mem_probe as MP      # memory readings (MEM_PROBE, default off)
 import json
 import sys
 import math
@@ -105,6 +106,12 @@ class Pipeline:
         hook = {"abstain_hook": True} if (self.ev is not None or self.alog is not None or cfg.get("final_rules")) else {}     # final_rules (MVP_Orin abstention-best, 16 Nov) needs each candidate position
         if cfg.get("final_rules") and cfg.get("answer_z_min") is not None:
             hook["log_answer_z"] = True
+        if hook and cfg.get("abstain_hook_lite") and self.ev is None and self.alog is None and not cfg.get("switch_model"):
+            hook["abstain_hook_lite"] = True     # 2 Dec: rescue-only arms skip the jackknife and window positions (switch / ivw4 / logging need them)
+        if hook and cfg.get("abstain_hook_defer") and self.ev is None and self.alog is None:
+            hook["abstain_hook_defer"] = True    # 2 Dec: positions solved after the answer, only where the rules read them (_fill_positions)
+        if hook and cfg.get("abstain_hook_lazy") and self.ev is None and self.alog is None:
+            hook["abstain_hook_lazy"] = True     # 2 Dec: no window positions; the jackknife only for ivw4's members, after the answer (final_rules _fill_jack)
         self.dem_dir = None
         self.candidate_dem = False
         if fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl") or cand_dem:     # nadirx/dem.py: a machine-specific dem_dir that is not here falls back to <preprocess>/dem
@@ -145,6 +152,8 @@ class Pipeline:
         self.fine = FN.make(str(pre / "fine"), mdl["s250"], mdl["minima_repo"], over={**fo, **hook},
                             speed={k: v for k, v in cfg.items() if k.startswith("fine_") and k != "fine_over"}, log=log)
         self.scratch = self.fine.tmp
+        from nadirx import speed_v2      # speed_v2 stage versions from the v2_* settings (nadirx/speed_v2.py); the defaults switch nothing on
+        self.speed_v2 = speed_v2.install(self, cfg, log)
 
     def warm(self):
         """Run every GPU stage once on stand-in inputs at start-up (untimed), so the first photo does not pay for CUDA's lazy kernel loading,
@@ -192,6 +201,37 @@ class Pipeline:
             return dict(coarse_dec, why="abstain_kept")
         ll = sc.to_ll(d["pos"][0] + ox, d["pos"][1] + oy)
         return decision("match", ll, max(0.0, min(1.0, (d.get("ev") or 0.0) / 10.0)), f"abstain_{d['rule']}")
+
+    def _fill_positions(self, out, final, rec, m, remaining=None):
+        """2 Dec deferred positions (cfg abstain_hook_defer): solve the fine candidates' UAV positions now, only where the decision rules
+        will read them, so the rules see exactly what they saw when every position was solved during matching:
+          - the gates left the frame unanswered: every candidate (the rescue groups places and the ratio check reads all of them);
+          - the frame is answered and a rule reads positions of answered frames (ivw4 at this height, veto, swap, switch): the usable
+            candidates (geometry ok, >= 12 inliers), the only ones those rules read;
+          - otherwise none: an answered frame below position_min_alt costs nothing.
+        With remaining (the frame clock), it stops once less than cfg defer_min_left_s (default 1.5 s) is left: a solve never pushes
+        the frame past its budget; the rules then see only the positions solved in time (fewer places, never a later answer)."""
+        from nadirx import final_rules as FRU
+        cfg = self.cfg
+        fd = (out or {}).get("debug") or {}
+        lst = list(fd.get("candidates") or []) + ([fd["two_pass"]] if isinstance(fd.get("two_pass"), dict) else [])
+        answered = final.get("status") == "match"
+        need_all = not answered
+        need_usable = answered and bool(cfg.get("pose_veto") or cfg.get("answer_z_min") is not None or cfg.get("swap_vote_max") is not None
+                                         or (cfg.get("switch_model") and not cfg.get("position_rule"))
+                                         or (cfg.get("position_rule") and FRU._position_alt_ok(cfg, dict(height_agl_m=rec.get("height_agl_m"), alt=m.get("alt")))))
+        if not (need_all or need_usable):
+            return
+        left = float(cfg.get("defer_min_left_s", 1.5))
+        for d in lst:
+            if "_sid" not in d or d.get("lat") is not None:
+                continue
+            if remaining is not None and remaining() < left:
+                break
+            if need_all or (d.get("ok") and int(d.get("inliers", d.get("second")) or 0) >= 12):
+                ll = self.fine.position_of(d["_sid"])
+                if ll is not None:
+                    d["lat"], d["lon"] = ll
 
     def _dem_obj(self, path=None):
         """The pipeline's own GroundHeight for a DEM folder/file, cached per path (the fine engine keeps its own); None without one."""
@@ -317,13 +357,33 @@ class Pipeline:
             tx, ty = sc.to_map([mask[0]], [mask[1]])
             self.coarse.mask_xy = (float(tx[0]), float(ty[0]), float(mask[2]))
         diag = {}
+        ef = int(self.cfg.get("early_fine") or 0)
+        pf_on = []
+        if ef:
+            self.fine.prefetch_end()        # a thread left by a frame that ended in an error
+        use_ef = ef > 0 and not self.cfg.get("coarse_only") and not mask and os.environ.get("NADIR_ORACLE_OFF_M") is None
+
+        def on_tokens(sweep):
+            """early fine (cfg early_fine, default 0 = off; nadirx/fine.py FineChain.prefetch): start the fine stage's rank-1 work on the token
+            search's rank 1 while CFOG runs. The match cache starts this frame here (not after coarse), so the early match stays in it."""
+            if not sweep:
+                return
+
+            def make_rec(m=m, img=img, key=key, err=err, alt_take=self._alt_take):
+                r = FR.fine_record(m, img, self.scratch, key, err)
+                if alt_take is not None:      # as below (dem_agl)
+                    r["height_takeoff_m"] = alt_take * (r["height_agl_m"] / float(m["alt"])) if m["alt"] else alt_take
+                return r
+            self.fine.cache_frame(f"{key}|{err}")
+            pf_on.append(True)
+            self.fine.prefetch(make_rec, sc.to_ll_many([sweep[0]])[0], ef, bool(self.cfg.get("early_fine_stream", True)))
         try:
             if os.environ.get("NADIR_ORACLE_OFF_M") is not None:     # oracle test: no coarse search at all (the crop is set below)
                 c = dict(q1=[], t={}, z_sweep=None)
             elif self.candidate_dem:
                 c = self._coarse_candidate_dem(f, px, py, err, diag)
             else:
-                c = self.coarse.locate(f, px, py, err)
+                c = self.coarse.locate(f, px, py, err, on_tokens=on_tokens if use_ef else None)
         finally:
             self.coarse.mask_xy = None
         if mask:        # tests only: truth-masked (impostor) frame, best-ship's hard_negative_gt: every spot within mask[2] m of the truth is dropped
@@ -346,7 +406,8 @@ class Pipeline:
         else:
             coarse_dec = decision("no_match", guess, None, "coarse_guess" if guard_ok else "flat_guard")
         send(coarse_dec)
-        self.fine.cache_frame(f"{key}|{err}")
+        if not pf_on:       # early fine started this frame's cache already (on_tokens), with its rank-1 match in it
+            self.fine.cache_frame(f"{key}|{err}")
         dbg = dict(masked=bool(mask), takeoff_datum=self._takeoff_datum, masked_dropped=c.get("masked_dropped"), coarse=dict(r1_ll=guess, z_sweep=z, z_reported=c.get("z_reported"), info_frac=c.get("info_frac"), level=c.get("level"),
                                rep_levels=c.get("rep_levels"), side=c.get("side"), t=c["t"], q1=c["q1"], hyp=c.get("hyp"), tok_shape=c.get("tok_shape"),
                                # C3: every ranker's own list and z (map x, y), for per-ranker recall
@@ -355,9 +416,11 @@ class Pipeline:
         final = coarse_dec
         out, arec, t_fine_end = None, None, None
         if q1_ll and remaining() > 0.5 and not self.cfg.get("coarse_only"):     # coarse_only: diagnostic arm (C3), no fine matching
-            rec = FR.fine_record(m, img, self.scratch, key, err)
-            if self._alt_take is not None:      # dem_agl: height_agl_m = above ground at the search centre; height_takeoff_m = the metadata alt
-                rec["height_takeoff_m"] = self._alt_take * (rec["height_agl_m"] / float(m["alt"])) if m["alt"] else self._alt_take
+            rec = self.fine.prefetch_rec() if pf_on else None     # early fine: the thread's record (the same function on the same inputs)
+            if rec is None:
+                rec = FR.fine_record(m, img, self.scratch, key, err)
+                if self._alt_take is not None:      # dem_agl: height_agl_m = above ground at the search centre; height_takeoff_m = the metadata alt
+                    rec["height_takeoff_m"] = self._alt_take * (rec["height_agl_m"] / float(m["alt"])) if m["alt"] else self._alt_take
 
             def emit(v):
                 if isinstance(v, dict) and v.get("status") == "matched":
@@ -365,16 +428,22 @@ class Pipeline:
             t1 = time.time()
             out = self.fine.run(rec, q1_ll, remaining, emit)
             dbg["t_fine"] = time.time() - t1
+            MP.stage("after_fine")
+            dbg["t_hook"] = getattr(self.fine, "t_hook", None)     # 2 Dec timing: seconds of this frame's fine stage spent in the abstain hook
             fd = out.get("debug") or {}
             dbg["fine"] = dict(status=out.get("status"), answer=fd.get("answer"), stage_reached=fd.get("stage_reached"), revoked=fd.get("revoked"),
                                kept_proposal=out.get("kept_proposal", False), oom=fd.get("oom"),
                                # C2: why each candidate failed (ok=False: geometry gate; ok but few inliers: threshold) and the later checks
                                **{k: fd[k] for k in ("candidates", "candidates_matched", "ambiguous_far", "verify", "answer_z", "veto", "cons",
-                                                     "two_pass", "looks_tried", "accept_model", "vetoed_answer", "pose_verify", "fallback") if k in fd})
+                                                     "two_pass", "looks_tried", "accept_model", "vetoed_answer", "pose_verify", "fallback", "stages", "crop_skipped") if k in fd})
             if out.get("status") == "matched":
                 final = decision("match", (out["latitude"], out["longitude"]), min(float(out.get("confidence") or 0) / 100.0, 1.0), "fine")
             send(final)
             t_fine_end = remaining()
+        if pf_on:       # early fine: the thread has ended (normally long before this); its log
+            dbg["early_fine"] = self.fine.prefetch_end()
+        if c.get("early_fine_err"):
+            dbg["early_fine_err"] = c["early_fine_err"]
         if self.cfg.get("final_rules") and out is not None:     # abstention layer (MVP_Orin branch abstention-best, nadirx/final_rules.py; default off = unchanged)
             try:
                 from nadirx import abstain_rec as AR
@@ -383,8 +452,23 @@ class Pipeline:
                 def to_xy(la, lo):
                     x, y = sc.to_map([la], [lo])
                     return (float(x[0]), float(y[0]))
+                tr0 = time.time()
+                if self.cfg.get("abstain_hook_defer") and hasattr(self.fine, "position_of"):
+                    self._fill_positions(out, final, rec, m, remaining)
                 frec = AR.build(m, f, c, out, sc, self.cfg, timed_out=t_fine_end is not None and t_fine_end < 1.5, image=img)
+                frec["height_agl_m"] = rec.get("height_agl_m")     # 2 Dec: the height the matcher switch (NADIR_ADAPTER_MAX_ALT) used; final_rules position_min_alt reads it
+                if self.cfg.get("abstain_hook_lazy") or self.cfg.get("abstain_hook_defer"):
+                    def fill_jack(cs):
+                        for c_ in cs:
+                            if remaining() < float(self.cfg.get("defer_min_left_s", 1.5)):
+                                break     # 2 Dec: no jackknife solve past the frame's budget
+                            k = c_.get("_jk")
+                            if c_.get("jack_m") is None and k is not None:
+                                c_["jack_m"] = self.fine.jack_at(*k) if isinstance(k, tuple) else self.fine.jack_at(k)
+                    frec["_fill_jack"] = fill_jack
+                tr1 = time.time()
                 nf, info = FRU.apply(self.cfg, final, frec, to_xy, sc.to_ll, q1_ll[0] if q1_ll else None)
+                dbg["t_rules_build"], dbg["t_rules_apply"] = tr1 - tr0, time.time() - tr1     # 2 Dec timing
                 dbg["final_rules"] = info
                 if nf is not final:
                     final = nf
@@ -406,7 +490,7 @@ class Pipeline:
             except Exception as exc:          # the layer never costs a row: the current decision stands
                 dbg["abstain_err"] = f"{type(exc).__name__}: {exc}"[:200]
         logging = arec is not None and self.alog is not None
-        if (final["status"] != "match" or logging) and self.cfg.get("fallback", True) and remaining() > 0.5:
+        if (final["status"] != "match" or logging) and self.cfg.get("fallback", True) and remaining() > float(self.cfg.get("fallback_min_s", 0.5)):
             t2 = time.time()
             if mask:
                 self.coarse.mask_xy = (float(tx[0]), float(ty[0]), float(mask[2]))

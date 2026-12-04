@@ -138,16 +138,147 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             n, e = IE.OB.optical_ne(rec, conv)
             return [tuple(float(v) for v in IE.offset_latlon(la, lo, e, n)) for la, lo in spots_latlon]
 
+        # early fine (pipeline cfg early_fine, default 0 = off; runsandexps/runs/2026-12-04_early-fine-during-cfog). While the coarse stage runs
+        # CFOG, a thread prepares this frame's fine work on the token search's rank 1 (Q1's rank 1 is sweep[0]). Level 1: the fine record
+        # (undistorted image), the frame state (_frame_prefix), the query images and the rank-1 crop read. Level 2: also the rank-1 match, into
+        # the per-frame match cache (on its own CUDA stream with early_fine_stream). The fine pass then takes those values (same functions, same
+        # inputs) instead of computing them. A different rank 1 or any thread error = the pass computes everything itself, as without it.
+        _PF_STATE = ("_g", "_rg", "_src", "_rsrc", "_rq")     # what query_images sets on the engine
+
+        def prefetch(self, make_rec, spot_ll, level, stream=True):
+            """Start the early-fine thread. make_rec() -> the fine record (pipeline.py builds it as for the pass); spot_ll = rank 1 (lat, lon)."""
+            import time as _t
+            self.prefetch_end()
+            pf = dict(level=int(level), spot=tuple(float(v) for v in spot_ll), qtake=True, ctake=True, st=dict(level=int(level)),
+                      setup=threading.Event(), crop_ready=threading.Event(), done=threading.Event())
+            self._pf = pf
+            side = None
+            if pf["level"] >= 2 and stream:
+                import torch
+                if torch.cuda.is_available():
+                    if getattr(self, "_pf_stream", None) is None:
+                        self._pf_stream = torch.cuda.Stream()
+                    side = self._pf_stream
+
+            def body():
+                import torch
+                st, T0 = pf["st"], _t.perf_counter()
+                try:
+                    with torch.no_grad():
+                        rec = pf["rec"] = make_rec()
+                        self._frame_prefix(rec)
+                        q = IE.Engine.query_images(self, rec)
+                        pf.update(q=q, qstate={k: getattr(self, k) for k in self._PF_STATE if hasattr(self, k)})
+                        self.cands = self.centres(rec, [pf["spot"]])      # rank 1's tile exactly as retrieve() builds it in the pass
+                        self.retrieve(None, rec)
+                        g = self._g
+                        footprint_m = float(max(q[1].shape)) * (g if g is not None else self.cfg["crop_gsd"])      # as _pass want()
+                        pf["geom"] = tuple(self._crop_geometry(0, g, footprint_m))
+                        st["setup_s"] = round(_t.perf_counter() - T0, 3)
+                        pf["setup"].set()
+                        t1 = _t.perf_counter()
+                        pf["crop"] = IE.Engine._crop_at(self, *pf["geom"])
+                        st["crop_s"] = round(_t.perf_counter() - t1, 3)
+                        pf["crop_ready"].set()
+                        if pf["level"] >= 2 and not (self.cfg.get("accept_model") or self.cfg.get("match_dump") or (self.cfg.get("slow_factor") or 1) > 1):
+                            self._prefetch_match(pf, side)
+                except Exception as exc:      # never costs the frame: the pass computes what is missing
+                    st["err"] = f"{type(exc).__name__}: {exc}"[:200]
+                finally:
+                    st["thread_s"] = round(_t.perf_counter() - T0, 3)
+                    pf["setup"].set()
+                    pf["crop_ready"].set()
+                    pf["done"].set()
+            pf["thread"] = threading.Thread(target=body, name="early_fine", daemon=True)
+            pf["thread"].start()
+
+        def _prefetch_match(self, pf, side):
+            """Level 2: the rank-1 match as candidate(1, 'grid', 'top5') calls it, stored in the match cache under the key the pass will ask for."""
+            import contextlib
+            import time as _t
+            import torch
+            mm, me, cfg = self.mm, self.me, self.cfg
+            gray, q_use = IE.apply_look(pf["crop"][0], pf["q"][1], cfg.get("primary_look"))     # candidate(): look[0] = primary_look on the first pass
+            pool = cfg.get("pool_ransac") or (10 ** 9 if cfg.get("pool_log") else None)
+            with self._mlock:
+                before = set(self.mcache)
+                t0 = _t.perf_counter()
+                try:
+                    if cfg.get("match_canvas") == "fit":
+                        me.EDM_W, me.EDM_H = IE.fit_canvas(q_use.shape[0], q_use.shape[1])
+                    with (torch.cuda.stream(side) if side is not None else contextlib.nullcontext()):
+                        mm.match_candidate(self.match, "loftr", q_use, gray, cfg["early_exit"], "grid", pool=pool)
+                    if side is not None:
+                        side.synchronize()      # the query features QueryCacheMinima keeps are read on the default stream by the pass
+                finally:
+                    me.EDM_W, me.EDM_H = 640, 480      # restored before the lock is released (cached() re-applies its own canvas under the lock)
+                self._pf_keys = set(self.mcache) - before
+                pf["st"]["match_s"] = round(_t.perf_counter() - t0, 3)
+
+        def prefetch_rec(self):
+            """The early thread's fine record (None if early fine is off or it failed); waits for the thread's setup part."""
+            pf = getattr(self, "_pf", None)
+            if pf is None:
+                return None
+            pf["setup"].wait()
+            return pf.get("rec")
+
+        def prefetch_end(self):
+            """Wait for the early thread, drop its state. -> its per-frame log (None if none ran)."""
+            pf = getattr(self, "_pf", None)
+            if pf is None:
+                return None
+            pf["done"].wait()
+            self._pf, self._pf_keys = None, set()
+            return dict(pf["st"])
+
+        def query_images(self, rec):
+            pf = getattr(self, "_pf", None)
+            if (pf is not None and pf.get("rec") is rec and self._hmult == 1.0 and float(self.cfg.get("_g_mult") or 1.0) == 1.0 and pf.get("q") is not None
+                    and pf.pop("qtake", None) is not None):       # early fine: the thread's query images for this record (first call of the first pass only;
+                # the gsd retry's calls on the same record, at another gsd and back, compute as without it)
+                for k, v in pf["qstate"].items():
+                    setattr(self, k, v)
+                pf["st"]["query_hit"] = True
+                return pf["q"]
+            return IE.Engine.query_images(self, rec)
+
+        def _crop_at(self, lat, lon, size, gsd):
+            pf = getattr(self, "_pf", None)
+            if pf is not None and pf.get("geom") == (lat, lon, size, gsd) and pf.pop("ctake", None) is not None:
+                pf["done" if pf["level"] >= 2 else "crop_ready"].wait()      # level 2: the match finishes first, then the pass's rank 1 is a cache hit
+                if pf.get("crop") is not None:
+                    pf["st"]["crop_hit"] = True
+                    return pf["crop"]
+            return IE.Engine._crop_at(self, lat, lon, size, gsd)
+
         def shadow(self, res, tile, shape, rec, qshape):
             """Logging only (log_shadow): best-ship's shadow (the UAV position this candidate gives, its inlier spread), plus, with the
             abstain_hook setting, the abstention layer's signals (abstain.cand_feats): elongation, worst-case residual, MAGSAC support, the
             jackknife spread of the position (m) and every window with 8+ inliers as [index, inliers, lat, lon]. Every extra position
             goes through best-ship's own result(), so all are UAV positions. Never changes an answer; a failure is logged, not raised."""
-            d = super().shadow(res, tile, shape, rec, qshape)
+            import time as _time
+            _th0 = _time.perf_counter()     # 2 Dec timing: from here, so t_hook includes best-ship's shadow position (log_shadow) as well
+            defer = bool(self.cfg.get("abstain_hook") and self.cfg.get("abstain_hook_defer"))
+            if defer:
+                # 2 Dec deferred positions: best-ship's shadow() runs the full position solve (result(): tilt fit, DEM, PnP) for EVERY
+                # candidate, ~4 s a frame on a 3050. Keep what it needs and solve later (position_of), only for the candidates the rules
+                # read (pipeline.py _fill_positions). The inlier hull is cheap and the rescue reads it, so it is computed now.
+                if res.get("H") is None:
+                    return {}
+                d = dict(_sid=len(self._sctx))
+                self._sctx.append((res, tile, shape, rec, qshape))
+                q = np.asarray(res.get("inlier_pts", []), float)
+                if len(q) >= 3:
+                    import cv2 as _cv2
+                    d["hull"] = round(float(_cv2.contourArea(_cv2.convexHull(q[:, :2].astype(np.float32))) / (qshape[0] * qshape[1])), 4)
+            else:
+                d = super().shadow(res, tile, shape, rec, qshape)
             # best-ship builds the candidate as dict(..., **_match_feats, **shadow): both return "spread", which would raise TypeError.
             # _match_feats' spread (hull area / query area) is the one the layer uses; shadow keeps its own as "hull"-only.
             d.pop("spread", None)
-            if not self.cfg.get("abstain_hook") or "lat" not in d:
+            if not self.cfg.get("abstain_hook") or ("lat" not in d and "_sid" not in d):
+                self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - _th0)
                 return d
             from abstain import cand_feats as CFT
             try:
@@ -159,23 +290,82 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
                 d.update(elong=CFT.elongation(pts), res_p90=CFT.res_p90(res["H"], pts))
                 if res.get("mk") is not None:
                     d["magsac"] = CFT.magsac_support(res["H"], *res["mk"])
-                self._tl.no_tilt = True       # the extra positions only feed spreads: skip the image-tilt fit (5x the fine time on the final arm)
-                try:
-                    d["jack_m"] = CFT.spread_m([pos(H, res["inliers"]) for H in CFT.half_fits(pts)])
-                    d["wins"] = [[int(w[0]), int(w[1]), *pos(w[2], w[1])] for w in (res.get("wins") or []) if w[2] is not None and w[1] >= 8]
-                finally:
-                    self._tl.no_tilt = False
+                if self.cfg.get("abstain_hook_lazy") or defer:     # 2 Dec lazy hook: keep what the jackknife needs; jack_at() computes it later, only for ivw4's members
+                    self._jctx[d["_sid"] if defer else (round(float(d["lat"]), 7), round(float(d["lon"]), 7))] = (res, tile, shape, rec, qshape, pts)
+                elif not self.cfg.get("abstain_hook_lite"):     # 2 Dec lite hook: the rescue (corro_safe) reads neither; only switch / ivw4 / logging do
+                    self._tl.no_tilt = True       # the extra positions only feed spreads: skip the image-tilt fit (5x the fine time on the final arm)
+                    try:
+                        d["jack_m"] = CFT.spread_m([pos(H, res["inliers"]) for H in CFT.half_fits(pts)])
+                        d["wins"] = [[int(w[0]), int(w[1]), *pos(w[2], w[1])] for w in (res.get("wins") or []) if w[2] is not None and w[1] >= 8]
+                    finally:
+                        self._tl.no_tilt = False
             except Exception as exc:
                 d["hook_err"] = f"{type(exc).__name__}: {exc}"[:120]
+            self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - _th0)     # 2 Dec timing: abstain-hook seconds this frame
             return d
+
+        def position_of(self, sid):
+            """2 Dec deferred positions: (lat, lon) of the candidate shadow() kept as _sid, solved now by best-ship's own result() exactly as
+            its shadow() would have; cached; None if the solve fails. Counted in t_hook."""
+            if sid in self._spos:
+                return self._spos[sid]
+            import time as _time
+            t0 = _time.perf_counter()
+            res, tile, shape, rec, qshape = self._sctx[sid]
+            try:
+                o = self.result(dict(inl=res["inliers"], res=res, tile=tile, shape=shape, rank=0, stage="shadow", policy="grid"), rec, qshape, {}, final=False)
+                ll = (round(o["latitude"], 7), round(o["longitude"], 7))
+            except Exception:
+                ll = None
+            self._spos[sid] = ll
+            self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - t0)
+            return ll
+
+        def jack_at(self, key, lon=None):
+            """2 Dec lazy hook: the jackknife spread (m) of a candidate, computed now from what shadow() kept; key = its _sid (deferred
+            positions) or its (lat, lon) (lat, lon given as two arguments); None if it was not kept or the fit fails. Counted in t_hook."""
+            k = key if lon is None else (round(float(key), 7), round(float(lon), 7))
+            ctx = getattr(self, "_jctx", {}).get(k)
+            if ctx is None:
+                return None
+            from abstain import cand_feats as CFT
+            import time as _time
+            res, tile, shape, rec, qshape, pts = ctx
+            t0 = _time.perf_counter()
+
+            def pos(H, inl):
+                o = self.result(dict(inl=inl, res=dict(res, H=np.asarray(H, np.float64).tolist()), tile=tile, shape=shape, rank=0, stage="shadow",
+                                     policy="grid"), rec, qshape, {}, final=False)
+                return [round(float(o["latitude"]), 7), round(float(o["longitude"]), 7)]
+            self._tl.no_tilt = True
+            try:
+                return CFT.spread_m([pos(H, res["inliers"]) for H in CFT.half_fits(pts)])
+            except Exception:
+                return None
+            finally:
+                self._tl.no_tilt = False
+                self.t_hook = getattr(self, "t_hook", 0.0) + (_time.perf_counter() - t0)
 
         def run(self, rec, spots_latlon, remaining, emit):
             """The whole chain on these spots. -> best-ship's result dict, with the last matched proposal kept unless revoked (as best-ship's runner)."""
+            self.t_hook = 0.0                      # 2 Dec timing: abstain-hook seconds in this frame (read by pipeline.py)
+            self._jctx = {}                        # 2 Dec lazy hook: this frame's jackknife inputs, by candidate position (never carried to the next frame)
+            self._sctx, self._spos = [], {}        # 2 Dec deferred positions: this frame's unsolved candidates and the solved ones (per frame only)
             self._lcs0 = self.last_candidate_s     # Stage 1 exhaustive log: the deadline state this frame started with (it carries over between frames)
             if not os.environ.get("NADIR_LCS_CARRY"):   # end-term rule: no state from one image to the next. The candidate-time estimate starts at its
                 # start-up value every frame (3 Dec: the default; was opt-in via NADIR_LCS_PER_FRAME, so a config without it carried the previous
                 # frame's timing). NADIR_LCS_CARRY=1 restores the old carry-over, for replaying pre-1 Dec research logs only.
                 self.last_candidate_s = self._lcs0 = 1.0
+                self.last_crop_wait_s = self.last_crop_read_s = 0.0   # crop-aware budget: no carry-over between images either
+            pf = getattr(self, "_pf", None)
+            if pf is not None:      # early fine: the thread's setup is done before the pass sets the same state
+                import time as _t
+                tw = _t.perf_counter()
+                pf["setup"].wait()
+                pf["st"]["spot_hit"] = bool(spots_latlon) and tuple(float(v) for v in spots_latlon[0]) == pf["spot"]
+                if not pf["st"]["spot_hit"]:
+                    pf["done"].wait()       # another rank 1: crop and match not reusable, and the thread ends before the pass uses the matcher
+                pf["st"]["wait_s"] = round(_t.perf_counter() - tw, 3)
             self.cands = self.centres(rec, spots_latlon)
             em = []
 
@@ -203,7 +393,7 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             T0 = _t.perf_counter()
             keys = ("accept_thr", "fallback_accept_thr", "centre_accept_thr", "early_exit", "topk", "fallback_ranks", "centre_ranks", "centre_fallback",
                     "two_pass", "two_pass_min", "two_pass_margin", "gsd_retry", "verify_accept", "revoke_weak", "rot_override", "geom_gate", "deep_accept",
-                    "weak_defer", "ambiguity_rho", "early_stop_inl", "stage_order", "second_looks", "dense_windows")
+                    "weak_defer", "ambiguity_rho", "early_stop_inl", "stage_order", "second_looks", "dense_windows", "verify_mid", "verify_reserve_s", "cand_wall_budget")
             out = dict(v=1, lcs0=getattr(self, "_lcs0", None), stages=fd.get("stages"), total_s=fd.get("total_s"),
                        coarse_dec={k: coarse_dec.get(k) for k in ("status", "lat", "lon", "why")}, cfg={k: cfg.get(k) for k in keys},
                        lowalt=os.environ.get("NADIR_LOWALT_THR"), g={}, runs=[], two_pass=[])
@@ -386,18 +576,27 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
     import hashlib
     real = e.mm.match_candidate
     e.mcache, e.mkey, e.mstats = {}, "", dict(hits=0, misses=0)
+    e._pf, e._pf_keys, e._mlock = None, set(), threading.RLock()     # early fine (FineChain.prefetch; off = unused, the lock is never contended)
 
     def cached(match, method, q, gray, early, policy, **k):
         h = hashlib.md5()
-        h.update(e.mkey.encode()); h.update(q.tobytes()); h.update(gray.tobytes()); h.update(f"{q.shape}{gray.shape}{early}{policy}{sorted(k)}{e.me.EDM_W}x{e.me.EDM_H}".encode())     # + the matching canvas (hif_fine_v1: match_canvas fit and 640 x 480 calls on the same bytes are different matches)
+        edm = (e.me.EDM_W, e.me.EDM_H)
+        h.update(e.mkey.encode()); h.update(q.tobytes()); h.update(gray.tobytes()); h.update(f"{q.shape}{gray.shape}{early}{policy}{sorted(k)}{edm[0]}x{edm[1]}".encode())     # + the matching canvas (hif_fine_v1: match_canvas fit and 640 x 480 calls on the same bytes are different matches)
         key = h.hexdigest()
-        if key in e.mcache:
-            e.mstats["hits"] += 1
-            return copy.deepcopy(e.mcache[key])      # a copy: the chain may add fields to the result it gets
-        e.mstats["misses"] += 1
-        v = real(match, method, q, gray, early, policy, **k)
-        e.mcache[key] = copy.deepcopy(v)
-        return v
+        if key not in e.mcache:
+            with e._mlock:      # early fine: a match the early thread is still running ends first (then this is a hit); no two matcher calls overlap
+                if key not in e.mcache:
+                    e.mstats["misses"] += 1
+                    e.me.EDM_W, e.me.EDM_H = edm     # the canvas this key was made with (the early thread resets the canvas when it ends)
+                    v = real(match, method, q, gray, early, policy, **k)
+                    e.mcache[key] = copy.deepcopy(v)
+                    return v
+        e.mstats["hits"] += 1
+        if key in e._pf_keys:       # early fine log: the pass took the early thread's rank-1 match
+            e._pf_keys.discard(key)
+            if e._pf is not None:
+                e._pf["st"]["match_hit"] = True
+        return copy.deepcopy(e.mcache[key])      # a copy: the chain may add fields to the result it gets
 
     def cache_frame(key):
         if isinstance(e.match, FS.QueryCacheMinima):

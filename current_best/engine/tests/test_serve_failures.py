@@ -1,6 +1,7 @@
 """audit 19 Nov: the 3-failures rule. Every frame must be answered well inside the failure limit even when the worker hangs, crashes or
 restarts slowly. Times are scaled: answer at 2 s (real 27 s), failure limit 2 x 2.22 = 4.4 s (real 60 s), start-up 3 s (real ~25-40 s on the Orin)."""
 import io, os, sys, threading, time, unittest
+from unittest.mock import Mock, patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from nadirx import serve as S
@@ -9,6 +10,59 @@ LIMIT = 4.4
 
 
 class T(unittest.TestCase):
+    def test_pipe_failure_preserves_decision_and_reaps_worker(self):
+        sup = S.Supervisor(dict(answer_s=2.0))
+        worker = sup.p = Mock()
+        worker.is_alive.side_effect = [True, False]
+        conn = sup.conn = Mock()
+        conn.poll.return_value = True
+        expected = {"status": "match", "lat": 27.0, "lon": 71.4}
+        conn.recv.side_effect = [{"id": "123", "kind": "decision", "value": expected}, EOFError]
+        with patch.object(S.time, "monotonic_ns", return_value=123):
+            result, reason, _ = sup.infer({"filename": "crashing"})
+        self.assertEqual((result, reason), (expected, "worker_crash"))
+        conn.close.assert_called_once()
+        self.assertIs(sup.p, worker)
+        self.assertIsNone(sup.conn)
+        sup.stop()
+        worker.join.assert_called_once()
+
+    def test_closed_pipe_during_dispatch_or_recovery(self):
+        for operation in ("send", "recv"):
+            with self.subTest(operation=operation):
+                sup = S.Supervisor(dict(answer_s=2.0))
+                sup.p = Mock()
+                conn = sup.conn = Mock()
+                conn.poll.return_value = True
+                sup.ready = operation == "send"
+                getattr(conn, operation).side_effect = OSError("closed")
+                result, reason, _ = sup.infer({"filename": "disconnect"})
+                self.assertEqual((result, reason), (None, "worker_crash"))
+                conn.close.assert_called_once()
+                self.assertIsNone(sup.conn)
+
+    def test_finished_worker_is_reused_after_kill_margin(self):
+        sup = S.Supervisor(dict(answer_s=2.0))
+        sup.p = Mock()
+        sup.p.is_alive.return_value = True
+        sup.busy_until, sup._last = 99.0, "old"
+        sup.conn = Mock()
+        sup.conn.poll.return_value = True
+        expected = {"status": "match", "lat": 27.0, "lon": 71.4}
+        sup.conn.recv.side_effect = [
+            {"id": "old", "kind": "decision", "value": {"status": "no_match"}},
+            {"id": "old", "kind": "done"},
+            {"id": "123", "kind": "done", "value": expected, "debug": {}},
+        ]
+        with patch.object(S.time, "monotonic", return_value=100.0), \
+             patch.object(S.time, "monotonic_ns", return_value=123), \
+             patch.object(sup, "start_async") as restart:
+            result, reason, _ = sup.infer({"filename": "next"})
+        restart.assert_not_called()
+        self.assertIsNone(sup.busy_until)
+        self.assertEqual(reason, "completed")
+        self.assertEqual(result, expected)
+
     def test_hang_crash_slow_restart(self):
         cfg = dict(pipeline="fake_pipeline:Pipeline", answer_s=2.0, kill_after_s=1.0, ready_wait_s=1.0, fake_startup_s=3.0, startup_s=30)
         names = ["ok1", "hang1"] + [f"ok{i}" for i in range(2, 8)] + ["crash1"] + [f"ok{i}" for i in range(8, 14)]
