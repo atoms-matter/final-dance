@@ -1,0 +1,117 @@
+{
+ "_comment": "the_chosen_one_final (5 Dec, user's settings) = the_chosen_one_w as on main a18f25c (incl. the 5 Dec abstention-review verify switches) + BoQ / MegaLoc on (no_desc false), rank-1 fusion below sweep z 4, diagonal looks in the top positions (looks top + diagonal looks_dirs: the tail placement cost about 40 pts on d1 in J0080-J0084 by moving the look crops out of the top 5), NADIR_FIT_DIRECT 1 (full-size fit canvas to the matcher; Thermal-UAV val +0.012, not yet timed on the Orin) and a 26 s answer budget. Needs tokens_stock and the BoQ / MegaLoc bank (./preprocess builds both; on the board mount /data/tokens_stock and /data/bank). Not yet run on the board.",
+ "env": {
+  "NADIR_COARSE_ONLY": "1",
+  "NADIR_RANSAC_PX": "8",
+  "HIF_ALLOW_CKPT": "1",
+  "NADIR_SEED_RANSAC": "1",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+  "NADIR_SWAP_BASE": "minima_loftr_ft_s250.ckpt",
+  "NADIR_ADAPTER_MAX_ALT": "1000",
+  "NADIR_LOWALT_THR": "1.50:1000",
+  "NADIR_LCS_PER_FRAME": "1",
+  "NADIR_RANSAC_RECOUNT": "1",
+  "NADIR_FIT_DIRECT": "1"
+ },
+ "fine_over": {
+  "loftr_thr": 0.0,
+  "accept_thr": 145,
+  "fallback_accept_thr": 188,
+  "centre_accept_thr": 188,
+  "early_exit": 322,
+  "match_canvas": "fit",
+  "dem_height": true,
+  "rot_turn_min_deg": 7.0,
+  "image_tilt_weight": 0.25,
+  "rot_roll_slope": -0.16,
+  "rot_guard_max_roll": 30.0,
+  "image_tilt_refine": true,
+  "image_tilt_dem": true,
+  "image_tilt_quality_pct": 40.0,
+  "scale_consistency_max": 0.2,
+  "takeoff_elev_check_m": 30.0,
+  "image_tilt_max_deg": 3.0,
+  "dem_gate_m": 20.0,
+  "image_tilt_dem_nogate": true,
+  "image_tilt_weight_frame": {
+   "bands": [
+    350,
+    1000,
+    1500
+   ],
+   "s_imu": [
+    1.7,
+    0.77,
+    0.75,
+    0.89
+   ],
+   "cal": [
+    94.7,
+    15.36,
+    5.406,
+    5.736
+   ]
+  },
+  "image_tilt_dem_select": true,
+  "ambiguity_rho": 0.5,
+  "ambiguity_pos": true,
+  "ambiguity_min_sigma": 8.0,
+  "verify_reserve_s": 4.0,
+  "verify_mid": 3.5,
+  "veto_before_verify": true,
+  "verify_gate_only": true,
+  "verify_far_pos": true,
+  "verify_pool": 16,
+  "verify_two_pass": true
+ },
+ "fine_cuda_graph": false,
+ "corr_batch": 8,
+ "fft_cache": true,
+ "mag_declination": true,
+ "no_desc": false,
+ "s250": "cs250_d2ns_s1500.ckpt",
+ "fallback_min_s": 6.0,
+ "fallback": false,
+ "v2_corr": "half_bf16",
+ "v2_rerank": "fused",
+ "v2_cfog": "lean_num",
+ "v2_cfog_opts": {
+  "ncc": "auto"
+ },
+ "v2_verify": "fused",
+ "v2_search": "exact",
+ "fine_ransac_thread": true,
+ "fine_skip_fpn": true,
+ "early_fine": 2,
+ "early_fine_stream": true,
+ "maplora": "none",
+ "coarse_photo_lora": "coarse_photo_lora.pt",
+ "last_answer_z": 6.1,
+ "preprocess_cfg": {
+  "tokens_variants": [
+   "stock"
+  ]
+ },
+ "veto_drops_coarse": true,
+ "rank1_fusion_below_z": 4.0,
+ "looks": "top",
+ "looks_dirs": [
+  [
+   1,
+   1
+  ],
+  [
+   -1,
+   -1
+  ],
+  [
+   -1,
+   1
+  ],
+  [
+   1,
+   -1
+  ]
+ ],
+ "answer_s": 26.0
+}
