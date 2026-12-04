@@ -3,6 +3,7 @@
 #   sh run_set.sh [arm] [n frames] [budget s, default 27]        arm: a file name in tools/param/arms (default endterm_ours_no_abstention)
 # Mounts (read-only): /code = this repo, /data/pre = preprocessed store, /data/rawmap = raw map the store's map.vrt points at,
 # /data/dem = Copernicus GLO-30 tiles, /data/models_extra = cs250_d2ns_s1500.ckpt + maplora_ckpt.pt, /data/set = images/ + metadata.csv.
+# Optional mount: /data/tokens_stock = the plain token store (arms with maplora none).
 # The image's /opt/nadir/models supplies MINIMA, minima_loftr_ft_s250.ckpt and the DINOv2 torch hub. Output: /out.
 set -eu
 E=/code/current_best/engine
@@ -12,8 +13,9 @@ mkdir -p "$OUTDIR"
 M=/tmp/models; mkdir -p "$M"
 for f in /opt/nadir/models/* /data/models_extra/*; do ln -sfn "$f" "$M/$(basename "$f")"; done
 MAPJ=""; [ -n "${MAP:-}" ] && MAPJ="\"map\": \"$MAP\", "   # older preprocess manifests carry no source_rel: name the map explicitly
+TOKJ=""; [ -d /data/tokens_stock ] && TOKJ="\"tokens_dir\": \"/data/tokens_stock\", "   # plain token store, for arms with maplora none (coarse adapter W)
 cat > /tmp/cfg.json <<J
-{"models": "$M", "preprocess": "/data/pre", $MAPJ"fine_over": {"map_name": "$MAP_NAME", "fine_map_optional": false, "dem_dir": "/data/dem"}}
+{"models": "$M", "preprocess": "/data/pre", $MAPJ$TOKJ"fine_over": {"map_name": "$MAP_NAME", "fine_map_optional": false, "dem_dir": "/data/dem"}}
 J
 cd "$E"
 export PYTHONPATH="$E:$E/fine_bs:$E/fine_bs/scripts" PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX=/tmp/pyc HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1
