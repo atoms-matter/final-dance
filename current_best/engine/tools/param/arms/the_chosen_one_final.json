@@ -1,5 +1,5 @@
 {
- "_comment": "the_chosen_one_final (5 Dec, user's settings) = the_chosen_one_w as on main a18f25c (incl. the 5 Dec abstention-review verify switches) + BoQ / MegaLoc on (no_desc false), rank-1 fusion below sweep z 4, diagonal looks in the top positions (looks top + diagonal looks_dirs: the tail placement cost about 40 pts on d1 in J0080-J0084 by moving the look crops out of the top 5), NADIR_FIT_DIRECT 1 (full-size fit canvas to the matcher; Thermal-UAV val +0.012, not yet timed on the Orin) and a 26 s answer budget. Needs tokens_stock and the BoQ / MegaLoc bank (./preprocess builds both; on the board mount /data/tokens_stock and /data/bank). Not yet run on the board.",
+ "_comment": "the_chosen_one_final (5 Dec, user's settings) = the_chosen_one_w as on main a18f25c (incl. the 5 Dec abstention-review verify switches) + BoQ / MegaLoc on (no_desc false), rank-1 fusion below sweep z 4, diagonal looks in the top positions (looks top + diagonal looks_dirs: the tail placement cost about 40 pts on d1 in J0080-J0084 by moving the look crops out of the top 5), NADIR_FIT_DIRECT 1 (full-size fit canvas to the matcher; Thermal-UAV val +0.012, not yet timed on the Orin) and a 26 s answer budget. Needs tokens_stock and the BoQ / MegaLoc bank (./preprocess builds both; on the board mount /data/tokens_stock and /data/bank). Not yet run on the board. 5 Dec: centre fallback off (fine_over centre_fallback false): no effect on own true / masked sets (632 low-alt frames identical, >= 1 km 0 new > 8 sigma, 1 removed); d1 +0.002 / dev2 identical, report-only.",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -62,7 +62,8 @@
   "verify_gate_only": true,
   "verify_far_pos": true,
   "verify_pool": 16,
-  "verify_two_pass": true
+  "verify_two_pass": true,
+  "centre_fallback": false
  },
  "fine_cuda_graph": false,
  "corr_batch": 8,

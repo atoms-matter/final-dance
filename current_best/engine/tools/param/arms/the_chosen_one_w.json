@@ -1,5 +1,5 @@
 {
- "_comment": "the_chosen_one_w = the_chosen_one (with early fine) + coarse adapter W: photo-side DINOv2 LoRA (engine/weights/coarse_photo_lora.pt) on the stock token store (maplora none), with main end-term last_answer_z 6.1. Needs the store's tokens_stock (on the board: mount /data/tokens_stock). 5 Dec abstention review (docs/ABSTENTION_REVIEW.md): verify_gate_only, verify_far_pos, verify_pool 16, verify_two_pass and veto_drops_coarse on; untested on data, baseline = arm tcw_baseline.",
+ "_comment": "the_chosen_one_w = the_chosen_one (with early fine) + coarse adapter W: photo-side DINOv2 LoRA (engine/weights/coarse_photo_lora.pt) on the stock token store (maplora none), with main end-term last_answer_z 6.1. Needs the store's tokens_stock (on the board: mount /data/tokens_stock). 5 Dec abstention review (docs/ABSTENTION_REVIEW.md): verify_gate_only, verify_far_pos, verify_pool 16, verify_two_pass and veto_drops_coarse on; untested on data, baseline = arm tcw_baseline. 5 Dec: centre fallback off (fine_over centre_fallback false): no effect on own true / masked sets (632 low-alt frames identical, >= 1 km 0 new > 8 sigma, 1 removed); d1 +0.002 / dev2 identical, report-only.",
  "env": {
   "NADIR_COARSE_ONLY": "1",
   "NADIR_RANSAC_PX": "8",
@@ -61,7 +61,8 @@
   "verify_gate_only": true,
   "verify_far_pos": true,
   "verify_pool": 16,
-  "verify_two_pass": true
+  "verify_two_pass": true,
+  "centre_fallback": false
  },
  "fine_cuda_graph": false,
  "corr_batch": 8,

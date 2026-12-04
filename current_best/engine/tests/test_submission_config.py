@@ -34,3 +34,10 @@ def test_final_arm_carries_the_users_settings():
     assert d["no_desc"] is False and d["rank1_fusion_below_z"] == 4.0 and d["looks"] == "top"
     assert d["looks_dirs"] == [[1, 1], [-1, -1], [-1, 1], [1, -1]] and d["env"]["NADIR_FIT_DIRECT"] == "1" and d["answer_s"] == 26.0
     assert d["early_fine"] == 2 and d["v2_verify"] == "fused" and d["env"]["NADIR_RANSAC_RECOUNT"] == "1"
+
+
+def test_centre_fallback_off():
+    """5 Dec: the centre fallback stage is off in every submission config (no effect on own sets; d1 / dev2 unchanged)."""
+    for name in PAIRS:
+        for d in (ENGINE / "configs" / f"{name}.json", ENGINE / "tools" / "param" / "arms" / f"{name}.json"):
+            assert json.loads(d.read_text())["fine_over"]["centre_fallback"] is False, d
