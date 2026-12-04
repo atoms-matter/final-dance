@@ -132,6 +132,30 @@ So: **keep the default `orthometric`, do not rely on `auto` to discover an ellip
 where one reading leaves the DEM range entirely. The decisive label-free test would be the image's own scale consistency (the matched homography
 reads ≈ h_true / h_used; a wrong datum shifts it by N/height), which is not implemented here.
 
+## Candidate-DEM coarse scale (`coarse_candidate_dem: lean`, default off)
+
+The fine stage already re-cuts each candidate at the DEM height. This adds the same idea to the coarse search, where the
+height sets the token scale and a wrong `alt` moves the whole footprint:
+
+- the sweep runs at **one** scale (`hyp_scale [1.0]`) instead of the 0.93 / 1.0 / 1.07 grid;
+- `Locator._scale_sweep` may then run **one more** sweep at the scale this frame's own row implies:
+  `(alt + alt_takeoff_pt_dem - DEM(spot)) / alt`, with `spot` the reported/seed candidate;
+- the predicted sweep runs on its own, so it must win on its own evidence; if it finds nothing, the reported answer and
+  the first sweep stand (and the attempt is logged as `scale_attempt` with no `scale_prediction`);
+- only this frame's row and the DEM are read. The hook is installed for the one coarse call and removed in `finally`, so
+  nothing carries to the next frame.
+
+Set `"coarse_candidate_dem": "lean"` in the arm (`tools/param/arms/g20_best_w_dem_lean.json` is `g20_best_w_dem` plus
+that key). It needs a DEM **and** `alt_takeoff_pt_dem`; with either missing the engine logs a warning, keeps the stock
+scale grid and predicts nothing. `coarse_candidate_dem_min_frac` (default 0.25) rejects a DEM height below that fraction
+of `alt`. `sweep_polarity` must stay `all`; the arm is rejected at start-up otherwise.
+
+`[DECISION 2026-12-03]` This is the research baseline (`lean_dem`), not the submitted configuration. `[MEASURED]` On the
+paired laptop sets it reproduced the two-pass candidate-DEM arm on 376/376 frames, with median savings of 0.69 s (HyTES),
+1.35 s (d1) and 0.70 s (dev2), and +49 / −4 / +5 points against the stock sweep. Source:
+`20_repos/docs/structural-logs/ONE_SCALE.md` and the `AGENTS.md` entry "One predicted token scale". Not measured on Orin,
+and not run as an end-to-end arm from this branch yet.
+
 ## Evidence
 
 Checks and numbers: `40_experiments/dem_integration_20261130/` (`check1.txt`: datum and height agreement per site, no inference;

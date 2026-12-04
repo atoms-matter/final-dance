@@ -30,6 +30,18 @@ def xy(spots):
     return [[float(p[0]), float(p[1])] for p in (spots or [])]
 
 
+def candidate_scale(base_h, takeoff, ground, min_frac=0.25):
+    """Height ratio for the lean candidate-DEM coarse sweep (cfg coarse_candidate_dem), or None when the row cannot
+    support it: no take-off elevation, no DEM reading under the spot, or an implausible height. base_h is the frame's
+    alt (above take-off), takeoff the DEM elevation of the take-off point, ground the DEM height under the spot."""
+    if ground is None or takeoff is None or base_h is None or not (float(base_h) > 0.0):
+        return None
+    height = float(base_h) + float(takeoff) - float(ground)
+    if not math.isfinite(height) or height <= 0.0 or height < float(min_frac) * float(base_h):
+        return None
+    return height / float(base_h)
+
+
 def decision(status, ll=None, conf=None, why=""):
     return dict(status=status, lat=None if ll is None else float(ll[0]), lon=None if ll is None else float(ll[1]), conf=conf, why=why)
 
@@ -59,10 +71,11 @@ class Pipeline:
                 assert h == C.S250_SHA256, f"{mdl['s250']}: sha256 {h[:16]} is not s250 (ea5c4b0541d8d364); several files on PARAM share its name"
         pre = Path(cfg["preprocess"])
         fo = dict(cfg.get("fine_over") or {})
+        cand_dem = CO.check_candidate_dem(cfg)      # coarse candidate-DEM arm (lean): validated before anything loads
         dem_path = None
         dem_report = {}
         dem_error = None
-        if cfg.get("require_dem") or fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl"):
+        if cfg.get("require_dem") or fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl") or cand_dem:
             from nadirx import dem as DM
             dem_agl = cfg.get("dem_agl")
             dem_path = DM.resolve(fo.get("dem_dir") or (dem_agl if isinstance(dem_agl, str) and dem_agl != "auto" else None), pre)
@@ -93,18 +106,25 @@ class Pipeline:
         if cfg.get("final_rules") and cfg.get("answer_z_min") is not None:
             hook["log_answer_z"] = True
         self.dem_dir = None
-        if fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl"):     # nadirx/dem.py: a machine-specific dem_dir that is not here falls back to <preprocess>/dem
+        self.candidate_dem = False
+        if fo.get("dem_height") or fo.get("image_tilt_dem") or cfg.get("dem_agl") or cand_dem:     # nadirx/dem.py: a machine-specific dem_dir that is not here falls back to <preprocess>/dem
             d = dem_path
             if d is None:
                 log(f"ERROR {dem_error}: DEM OFF, heights stay above take-off")
                 fo.update(dem_height=False, image_tilt_dem=False)
                 cfg["dem_agl"] = None
+                if cand_dem:
+                    log("WARNING coarse_candidate_dem on but no DEM: keeping the scale grid, no predicted scale")
             else:
                 self.dem_dir = str(d)
                 if fo.get("dem_height") or fo.get("image_tilt_dem"):
                     fo["dem_dir"] = str(d)
                 if cfg.get("dem_agl"):
                     cfg["dem_agl"] = str(d)
+                if cand_dem:     # lean arm (branch dem-integration): one scale, plus one the DEM predicts under the spot
+                    self.coarse.loc_sweep.cfg["hyp_scale"] = [1.0]
+                    self.candidate_dem = True
+                    log("coarse candidate DEM: lean (one-scale sweep + one DEM-predicted scale)")
                 rep = dem_report
                 log(f"DEM {d} (map coverage {rep.get('coverage_map', '?')}, {rep.get('min_m', '?')} .. {rep.get('max_m', '?')} m)")
         self._geoid, self._dems = None, {}
@@ -195,6 +215,38 @@ class Pipeline:
         valid = [h for h in heights if h is not None]
         return (min(valid), max(valid)) if len(valid) >= 20 else None
 
+    def _coarse_candidate_dem(self, f, px, py, err, diag):
+        """The lean coarse pass (cfg coarse_candidate_dem): the sweep runs at one scale, and Locator._scale_sweep may
+        run one more at the height this frame's own take-off elevation and the DEM imply under the reported spot. Only
+        this frame's row and the DEM are read; the hook and the sweep's cfg are restored before returning."""
+        dem = self._dem_obj()
+        cam = f["cam"]
+        takeoff = cam.get("alt_takeoff_pt_dem")
+        if dem is not None and takeoff not in (None, "") and not cam.get("_takeoff_missing"):
+            base = float(f["h"])
+            min_frac = float(self.cfg.get("coarse_candidate_dem_min_frac") or 0.25)
+
+            def predict(seed):
+                if seed is None:
+                    diag.pop("scale_prediction", None)
+                    return None
+                diag["prediction_seed"] = [float(seed[0]), float(seed[1])]
+                ground = dem.ground(*self.coarse.scene.to_ll(*seed))
+                if ground is not None:
+                    diag["scale_attempt"] = base + float(takeoff) - ground
+                scale = candidate_scale(base, takeoff, ground, min_frac)
+                if scale is not None:
+                    diag["scale_prediction"] = base + float(takeoff) - ground
+                return scale
+
+            self.coarse.loc_sweep.cfg["predict_seed_scale"] = predict
+        try:
+            c = self.coarse.locate(f, px, py, err)
+        finally:
+            self.coarse.loc_sweep.cfg.pop("predict_seed_scale", None)
+        c.update(diag)
+        return c
+
     def run(self, row, remaining, send, err=None, key=None, prior_xy=None, image=None, mask=None, truth_xy=None, negative=False):
         """row: metadata dict (strings or floats). err: test-only metadata errors. prior_xy: test-only search centre in map coordinates
         (default: lat_sc / lon_sc). truth_xy / negative: logging runs only (abstain_log): positions in the record become offsets from the
@@ -264,9 +316,12 @@ class Pipeline:
         if mask:
             tx, ty = sc.to_map([mask[0]], [mask[1]])
             self.coarse.mask_xy = (float(tx[0]), float(ty[0]), float(mask[2]))
+        diag = {}
         try:
             if os.environ.get("NADIR_ORACLE_OFF_M") is not None:     # oracle test: no coarse search at all (the crop is set below)
                 c = dict(q1=[], t={}, z_sweep=None)
+            elif self.candidate_dem:
+                c = self._coarse_candidate_dem(f, px, py, err, diag)
             else:
                 c = self.coarse.locate(f, px, py, err)
         finally:

@@ -337,6 +337,20 @@ def photo_lora_path(cfg, log=print):
     return str(p)
 
 
+def check_candidate_dem(cfg):
+    """cfg coarse_candidate_dem: "lean" = one-scale sweep plus one scale predicted from the DEM at the reported spot
+    (branch dem-integration, lean_dem arm), or off. Rejects an arm this path cannot honour before any weights load:
+    the predicted sweep is a single hypothesis, so it needs the one-scale sweep with no refinement and all polarities."""
+    mode = cfg.get("coarse_candidate_dem")
+    if mode in (None, False, "off", "none"):
+        return None
+    if mode != "lean":
+        raise ValueError(f"coarse_candidate_dem: 'lean' or off, not {mode!r}")
+    if cfg.get("sweep_polarity", "all") != "all":
+        raise ValueError(f"coarse_candidate_dem 'lean' needs sweep_polarity 'all', not {cfg.get('sweep_polarity')!r}")
+    return mode
+
+
 class Coarse:
     def __init__(self, cfg, dev="cuda", log=print):
         self.cfg, self.dev, self.log = cfg, dev, log
@@ -366,6 +380,7 @@ class Coarse:
         speed = dict(corr_batch=int(cfg.get("corr_batch", PL.DEFAULTS["corr_batch"])), drop_blank=cfg.get("drop_blank"),
                      fft_cache=bool(cfg.get("fft_cache", PL.DEFAULTS["fft_cache"])))     # audit 19 Nov (as FoggyMIND fb1b50a): memory only (8 GB laptop GPU); default unchanged
         self.loc_sweep = PL.Locator(self.ext, pcas, self.facet, dev, {**SWEEP, **speed, "polarity_from": cfg.get("sweep_polarity", "all")})
+        check_candidate_dem(cfg)      # raises here, not mid-frame, if the arm cannot run with this sweep
         self.loc_rep = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="off", **speed))
         self.loc86 = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="always", **speed))
         pre = Path(cfg["preprocess"])
