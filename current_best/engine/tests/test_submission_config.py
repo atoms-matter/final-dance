@@ -71,3 +71,10 @@ def test_z_rescue_no_margin_no_time_floor():
         fo = json.loads(p.read_text())["fine_over"]
         assert fo["verify_accept"] == [20, 5, None] and fo["verify_mid_min_s"] == 0.0 and fo["verify_clock_stop"] is True, p
 
+
+def test_pooled_tilt_weight():
+    """5 Dec (user): one pooled tilt-weight calibration, no altitude bands."""
+    for p in (ENGINE / "configs" / "the_chosen_one_final.json", ENGINE / "tools" / "param" / "arms" / "the_chosen_one_final.json"):
+        w = json.loads(p.read_text())["fine_over"]["image_tilt_weight_frame"]
+        assert w == {"bands": [], "s_imu": [1.0], "cal": [17.49079468258229]}, p
+
