@@ -16,7 +16,7 @@ def test_submission_config_matches_board_arm():
 
 def test_entry_points_default_to_the_submission_config():
     for name in ("run", "preprocess"):
-        assert "configs/the_chosen_one_w.json" in (ENGINE / name).read_text()
+        assert "configs/the_chosen_one_final.json" in (ENGINE / name).read_text()
 
 
 def test_board_arms_keep_their_measured_verify_order():
