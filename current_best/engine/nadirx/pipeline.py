@@ -162,6 +162,7 @@ class Pipeline:
         self.scratch = self.fine.tmp
         from nadirx import speed_v2      # speed_v2 stage versions from the v2_* settings (nadirx/speed_v2.py); the defaults switch nothing on
         self.speed_v2 = speed_v2.install(self, cfg, log)
+        self.speed_v2_failed = getattr(self, "speed_v2_failed", [])     # audit 5 Dec: versions that did not switch on (also in every frame's debug)
 
     def warm(self):
         """Run every GPU stage once on stand-in inputs at start-up (untimed), so the first photo does not pay for CUDA's lazy kernel loading,
@@ -420,7 +421,10 @@ class Pipeline:
                                rep_levels=c.get("rep_levels"), side=c.get("side"), t=c["t"], q1=c["q1"], hyp=c.get("hyp"), tok_shape=c.get("tok_shape"),
                                # C3: every ranker's own list and z (map x, y), for per-ranker recall
                                sweep=xy(c.get("sweep")), reported=xy(c.get("reported")), lists={k: xy(v) for k, v in (c.get("lists") or {}).items()},
-                               z={k[2:]: float(v) for k, v in c.items() if k.startswith("z_") and v is not None}), t_coarse=time.time() - t0)
+                               z={k[2:]: float(v) for k, v in c.items() if k.startswith("z_") and v is not None},
+                               # audit 5 Dec: what the fixes did on this frame (absent keys = nothing happened)
+                               **{k: c[k] for k in ("desc_error", "cfog_error", "desc_cfog_dyaw", "early_fine_skipped") if k in c}),
+                   t_coarse=time.time() - t0, **({"speed_v2_failed": self.speed_v2_failed} if getattr(self, "speed_v2_failed", None) else {}))
         final = coarse_dec
         out, arec, t_fine_end = None, None, None
         if q1_ll and remaining() > 0.5 and not self.cfg.get("coarse_only"):     # coarse_only: diagnostic arm (C3), no fine matching

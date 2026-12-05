@@ -18,7 +18,9 @@ Keys and modules:
               (or a dict of fine_v2 options, see fine_v2.PRESETS)
 
 install() returns a list of what it switched on (logged), and never raises: a version that cannot be set up logs the reason and the
-stage keeps its current code.
+stage keeps its current code. audit 5 Dec: what failed is also kept (pipe.speed_v2_failed, one "SPEED_V2 FAILED" log line, and every frame's
+debug), since some versions change results; and a failed v2_corr makes v2_search use bmm too (it used to pass the failed v2_corr on, so
+every frame raised).
 """
 import types
 
@@ -250,24 +252,32 @@ def kernel_status(dev, modules=KERNEL_MODULES):
 def install(pipe, cfg, log=print):
     """Switch on every non-default speed_v2 version for this pipeline. -> list of what was switched on.
     Order: the fine chain's matcher wrapper (v2_fine) before the LoFTR module patches (v2_loftr), which find the model through it."""
-    done = []
-    for name, fn in (("corr", lambda: _corr(cfg, log)), ("search", lambda: _search(cfg, log)), ("dino", lambda: _dino(pipe, cfg, log)),
-                     ("rerank", lambda: _rerank(pipe, cfg, log)), ("cfog", lambda: _cfog(pipe, cfg, log)),
-                     ("fine", lambda: _fine(pipe, cfg, log)), ("loftr", lambda: _loftr(pipe, cfg, log)), ("verify", lambda: _verify(pipe, cfg, log))):
+    done, failed = [], []
+    eff = dict(cfg)      # the settings that really took: a failed v2_corr falls back to bmm for v2_search as well
+    for name, fn in (("corr", lambda: _corr(eff, log)), ("search", lambda: _search(eff, log)), ("dino", lambda: _dino(pipe, eff, log)),
+                     ("rerank", lambda: _rerank(pipe, eff, log)), ("cfog", lambda: _cfog(pipe, eff, log)),
+                     ("fine", lambda: _fine(pipe, eff, log)), ("loftr", lambda: _loftr(pipe, eff, log)), ("verify", lambda: _verify(pipe, eff, log))):
         try:
             r = fn()
             if r:
                 done.append(r)
         except Exception as e:       # a version that cannot be set up must never stop serving: keep the current code for that stage
             log(f"speed_v2 {name}: not switched on ({type(e).__name__}: {e}); keeping the current code")
+            failed.append(f"{name}: {type(e).__name__}: {e}"[:200])
+            if name == "corr":
+                eff["v2_corr"] = "bmm"
     if done:
         log("speed_v2: " + ", ".join(done))
+    if failed:
+        log("SPEED_V2 FAILED (results may differ from the measured arm): " + " | ".join(failed))
+    pipe.speed_v2_failed = failed
     mods = needed_kernels(cfg)
     if mods:          # build the kernels at start-up (not inside a CUDA-graph capture, not racing on verify threads) and say which backend runs
         st = kernel_status(getattr(pipe, "dev", "cuda"), mods)
         pipe.speed_v2_kernels = st
         for m, s in st.items():
             log(f"speed_v2 kernels {m}: {s}" + ("" if s == "ok" else " -> that stage runs its torch fallback"))
+        pipe.speed_v2_failed = failed + [f"kernel {m}: {s}"[:200] for m, s in st.items() if s != "ok"]
     if __import__("os").environ.get("FINE_PROFILE") and getattr(pipe, "fine", None) is not None:      # where the fine stage's time goes (nadirx/fine_profile.py)
         try:
             from nadirx import fine_profile

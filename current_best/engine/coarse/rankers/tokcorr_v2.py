@@ -89,6 +89,16 @@ def tile_mask_from_allow(allows, B, ny, nx):
     return out
 
 
+FALLBACK_LOG = []      # audit 5 Dec: what fell back to lower precision in this process, once each
+
+
+def _say_fallback(msg):
+    if msg not in FALLBACK_LOG:
+        FALLBACK_LOG.append(msg)
+        import sys
+        print(f"PRECISION FALLBACK: {msg}", file=sys.stderr, flush=True)
+
+
 class MapFFTv2(MapFFT):
     """MapFFT with selectable arithmetic / storage of the cached map spectra (see VERSIONS) and optional tile skipping.
 
@@ -212,14 +222,20 @@ class MapFFTv2(MapFFT):
     # ---- the product ------------------------------------------------------------------------------------------------------
     def _bmm32(self, a, b):
         """(P, 2V, 2c) x (P, 2c, nt), half-precision inputs -> float32. GPU: fp32 accumulation and fp32 output through bmm(out_dtype=float32) (torch >= 2.8);
-        if that op is missing, a half-precision output (one rounding of each sum to the storage dtype, relative 2^-11) then .float(). CPU: float32 math on the
-        already-rounded inputs, which is what the tensor core accumulates; emulate_fp16_out rounds the output the way the fallback does."""
+        if that op is missing, a half-precision output (one rounding of each sum to the storage dtype: relative 2^-11 for fp16, 2^-8 for bf16) then
+        .float(). CPU: float32 math on the already-rounded inputs, which is what the tensor core accumulates; emulate_fp16_out rounds the output the way
+        the fallback does. audit 5 Dec: the fallback is said once (FALLBACK_LOG), and an out-of-memory error is raised, not taken as a missing op
+        (it used to drop this map to the low-precision path for good, silently)."""
         if a.is_cuda:
             if self.out32_ok:
                 try:
                     return torch.bmm(a, b, out_dtype=torch.float32)
-                except (RuntimeError, TypeError):
+                except torch.OutOfMemoryError:
+                    raise
+                except (RuntimeError, TypeError) as e:
                     self.out32_ok = False
+                    _say_fallback(f"tokcorr_v2 {self.impl}: bmm(out_dtype=float32) unavailable ({type(e).__name__}: {str(e)[:120]}); "
+                                  f"sums rounded to {self.sdtype} before float32")
             return torch.bmm(a, b).float()
         r = torch.bmm(a.float(), b.float())
         return r.to(self.sdtype).float() if self.emulate_fp16_out else r
