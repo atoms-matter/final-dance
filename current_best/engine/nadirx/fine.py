@@ -28,7 +28,7 @@ def utm_lon0(path):
     return (e % 100) * 6 - 183
 
 
-def make(ref, s250, minima_repo, over, speed, dem_dir=None, log=print):
+def make(ref, s250, minima_repo, over, speed, dem_dir=None, log=print, s250_high=None):
     name = sorted(os.listdir(Path(ref) / "reference_map"))[0]
     tif = Path(ref) / "reference_map" / name / "ref.tif"
     os.environ["NADIR_UTM_LON0"] = str(utm_lon0(tif))
@@ -55,12 +55,29 @@ def make(ref, s250, minima_repo, over, speed, dem_dir=None, log=print):
             mm.autocast_fp16(self.match)
             mm.minima_pairs(self.match, np.zeros((me.EDM_H, me.EDM_W), np.uint8), np.zeros((me.EDM_H, me.EDM_W), np.uint8), "loftr")
             self.speed = FS.install(self, speed, log)
+            self._match_low, self._match_high = self.match, None
+            if s250_high is not None:
+                from nadirx.fused_match import install as fused
+                os.environ["NADIR_MINIMA_CKPT"] = str(s250_high)
+                mh = mm.load_matcher(self.cfg["minima_repo"], "loftr", float(self.cfg["loftr_thr"]))
+                os.environ["NADIR_MINIMA_CKPT"] = str(s250)
+                mm.autocast_fp16(mh)
+                mm.minima_pairs(mh, np.zeros((me.EDM_H, me.EDM_W), np.uint8), np.zeros((me.EDM_H, me.EDM_W), np.uint8), "loftr")
+                fused(mh.__self__.model.coarse_matching)
+                self._match_high = FS.QueryCacheMinima(mh)
+                log(f"fine high-alt matcher active (>= {os.environ.get('NADIR_ADAPTER_MAX_ALT', '?')} m)")
             self.last_candidate_s, self._alt, self.dem, self._dem_ctx, self._g, self._rg = 1.0, None, None, None, None, 1.0
             if dem_dir is not None:
                 from nadir.dem_height import GroundHeight
                 self.dem = GroundHeight(dem_dir)
                 log(f"dem_height on: {len(self.dem.tiles)} DEM tile(s) from {dem_dir}")
             self.cands = []
+
+        def _frame_prefix(self, rec):
+            IE.Engine._frame_prefix(self, rec)
+            if self._match_high is not None:
+                _ma = os.environ.get("NADIR_ADAPTER_MAX_ALT")
+                self.match = self._match_high if (_ma and float(rec["height_agl_m"]) >= float(_ma)) else self._match_low
 
         def retrieve(self, q1, rec):
             t = []
@@ -229,7 +246,9 @@ def make(ref, s250, minima_repo, over, speed, dem_dir=None, log=print):
         return copy.deepcopy(e.mcache[key])
 
     def cache_frame(key):
-        e.match.reset_query()
+        e._match_low.reset_query()
+        if e._match_high is not None:
+            e._match_high.reset_query()
         e.mcache.clear()
         e.mkey = key
         e.mstats.update(hits=0, misses=0)

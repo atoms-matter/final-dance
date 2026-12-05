@@ -50,6 +50,7 @@
  },
  "corr_batch": 8,
  "s250": "cs250_d2ns_s1500.ckpt",
+ "s250_high": "s0_1to3bb_C_seed0_s500.ckpt",
  "coarse_photo_lora": "coarse_photo_lora.pt",
  "early_fine": 2,
  "early_fine_stream": true,

@@ -46,6 +46,8 @@ def _cfog(pipe, log):
 def _loftr(pipe, log):
     from nadirx import loftr_v2
     loftr_v2.install(pipe.fine.match.model)
+    if getattr(pipe.fine, "_match_high", None) is not None:
+        loftr_v2.install(pipe.fine._match_high.model)
     return "v2_loftr=fused_layer"
 
 

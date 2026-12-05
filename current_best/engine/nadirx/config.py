@@ -36,7 +36,7 @@ FINE_OVER = {"loftr_thr", "accept_thr", "fallback_accept_thr", "early_exit", "to
              "z_rescue_accept", "z_rescue_mid_min_s", "z_rescue_late"} | set(FINE)
 
 KEYS = set(DEFAULTS) | set(MODEL_FILES) | {"env", "fine_over", "coarse_photo_lora", "early_fine", "early_fine_stream", "last_answer_z",
-                                          "rank1_fusion_below_z", "looks_top_z", "looks_dirs", "ready_wait_s"}
+                                          "rank1_fusion_below_z", "looks_top_z", "looks_dirs", "ready_wait_s", "s250_high"}
 
 S250_SHA256 = "ea5c4b0541d8d364eee6210c29701f5fea194dd509487efc222cf492344a4c12"
 

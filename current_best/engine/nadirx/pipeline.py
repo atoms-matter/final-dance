@@ -34,6 +34,10 @@ class Pipeline:
         log(f"SWAP_BASE = {sb} sha256 {hb[:16]}")
         h = hashlib.sha256(open(mdl["s250"], "rb").read()).hexdigest()
         log(f"MATCHER s250 slot = {mdl['s250']} sha256 {h[:16]}")
+        s250_high = C.model_path(cfg, cfg["s250_high"]) if cfg.get("s250_high") else None
+        if s250_high:
+            hh = hashlib.sha256(open(s250_high, "rb").read()).hexdigest()
+            log(f"MATCHER s250_high slot = {s250_high} sha256 {hh[:16]}")
         pre = Path(cfg["preprocess"])
         dem_report = {}
         dem_error = None
@@ -59,7 +63,7 @@ class Pipeline:
         else:
             dem_dir = str(dem_path)
             log(f"DEM {dem_path} (map coverage {dem_report.get('coverage_map', '?')}, {dem_report.get('min_m', '?')} .. {dem_report.get('max_m', '?')} m)")
-        self.fine = FN.make(str(pre / "fine"), mdl["s250"], mdl["minima_repo"], cfg["fine_over"], cfg, dem_dir=dem_dir, log=log)
+        self.fine = FN.make(str(pre / "fine"), mdl["s250"], mdl["minima_repo"], cfg["fine_over"], cfg, dem_dir=dem_dir, log=log, s250_high=s250_high)
         self.scratch = self.fine.tmp
         from nadirx import speed_v2
         self.speed_v2 = speed_v2.install(self, log)
