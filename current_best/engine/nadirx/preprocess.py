@@ -12,10 +12,13 @@ Layout written:
   bank/<side>/                BoQ/MegaLoc descriptors of every window, int8 with one fp32 scale per descriptor (T4 arm B), step 0.25;
                               only when the pipeline reads it (not with no_desc)
   tokens/L<level>/            maplora token store per zoom level, maplora's own PCA
+  tokens_stock/L<level>/      stock DINOv2 token store (the shipped one); its PCA: tokens_stock/pca.pt + pca_fit.json with pca_fit map_wide
+                              (fitted on real ground across the whole map before any band), else fitted on the first batch of reads (old)
   dem/dem.tif (+ dem.json)    the declared DEM tiles (cfg dem_src, default <models>/dem) cut to the map + 20 km (nadirx/dem.py); skipped without tiles
   map_inputs.json             raw map inventory and stretch settings used to check resumed builds
   token_checkpoint.sha256     MapLoRA hash used to prevent mixing incompatible token bands
-  manifest.json               every file with its size and sha256 of the small ones, and the settings it was built with
+  manifest.json               total bytes, the settings it was built with, sha256 of the models and code files, and seconds per stage
+                              (summed over every process that ran it, resumes included)
 """
 import glob
 import hashlib
@@ -44,7 +47,9 @@ def _log(out):
 
 
 def _done(p):
-    return Path(str(p) + ".done").exists()
+    """audit 5 Dec: a marker whose text starts with "skipped" (older builds wrote that for a bank side they left out) is not done, so it is rebuilt."""
+    q = Path(str(p) + ".done")
+    return q.exists() and not q.read_text()[:7].lower().startswith("skipped")
 
 
 def _mark(p):
@@ -395,12 +400,60 @@ def build(out, src, models, cfg, log, shard=(0, 1), dev="cuda"):
 
 
 
+def pca_mode(cfg):
+    m = cfg.get("pca_fit", "first_batch")
+    assert m in ("first_batch", "map_wide"), f"pca_fit {m!r}: first_batch | map_wide"
+    return m
+
+
+def check_pca_mode(out, cfg):
+    """A stock store keeps the PCA mode it was started with: mixing modes in one store would mix two PCA spaces."""
+    root = Path(out) / "tokens_stock"
+    if "stock" not in variants_of(cfg) or not root.exists():
+        return
+    built = json.load(open(root / "pca_fit.json"))["mode"] if (root / "pca_fit.json").exists() else (
+        "first_batch" if any(root.glob("L*/band_*.done")) or any(root.glob("L*/pca.pt")) else None)
+    assert built in (None, pca_mode(cfg)), f"{root} was built with pca_fit {built}; this run asks for {pca_mode(cfg)}: use a new --out"
+
+
+def fit_stock_pca(out, src, cfg, log, dev):
+    """pca_fit map_wide: fit the stock PCA once, on real ground across the whole map at the lowest level the build needs, and save it with its
+    record before any band is built. Shards and finish load it from there (this is what lets the stock store be split over GPUs)."""
+    from coarse.rankers import dino_tokens as PL
+    from nadirx.coarse import MapPan
+    root = Path(out) / "tokens_stock"
+    if pca_mode(cfg) != "map_wide" or "stock" not in variants_of(cfg) or (root / "pca.pt").exists():
+        return
+    import torch
+    root.mkdir(parents=True, exist_ok=True)
+    lh = json.load(open(Path(out) / "coarse_lohi.json"))
+    sc = MapPan(src, lh["lo"], lh["hi"], lh.get("local"))
+    lev = min(needed(cfg)[0])
+    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev)
+    t = time.time()
+    mpp = PL.mpp_of(lev)
+    pca, info = PL.fit_map_pca(sc, ext, mpp, PL.DEFAULTS["dims"], PL.DEFAULTS["facet"], int(cfg.get("workers", 4)), log=log)
+    info.update(level=lev, first_batch_real_share=PL.first_batch_share(sc, ext, mpp), seconds=time.time() - t)
+    PL.save_pca(root / "pca.pt.tmp", pca)
+    os.replace(root / "pca.pt.tmp", root / "pca.pt")
+    _write_text_atomic(root / "pca_fit.json", json.dumps(info, indent=1))
+    log(f"stock PCA (map_wide) saved: {info}")
+    del ext
+    if dev == "cuda":
+        torch.cuda.empty_cache()
+
+
 def token_setup(out, ext, var, dev):
     from coarse.rankers import dino_tokens as PL
     if var == "stock":
         ext_v, sub = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev), "tokens_stock"
-        made = sorted((out / sub).glob("L*/pca.pt"))
-        pcas = {PL.DEFAULTS["facet"]: PL.Store.load_pca(made[0].parent, dev)} if made else {}     # one PCA for every level, fitted on the first built
+        root = out / sub
+        if (root / "pca.pt").exists():      # pca_fit map_wide: fitted on the whole map in prep, before any band
+            return ext_v, sub, {PL.DEFAULTS["facet"]: PL.Store.load_pca(root, dev)}
+        # first_batch: one PCA for every level, fitted on the first batch of the first level built and saved with its first band (so a resume
+        # reloads it). Lowest level first by number (sorted() on names put L10 before L2; harmless only while every level holds the same PCA).
+        made = sorted(root.glob("L*/pca.pt"), key=lambda q: int(q.parent.name[1:]))
+        pcas = {PL.DEFAULTS["facet"]: PL.Store.load_pca(made[0].parent, dev)} if made else {}
         return ext_v, sub, pcas
     assert ext.fixed_pca is not None, "maplora checkpoint has no PCA"
     return ext, "tokens", {PL.DEFAULTS["facet"]: ext.fixed_pca}
@@ -409,6 +462,7 @@ def token_setup(out, ext, var, dev):
 def finish(out, src, epsg, models, cfg, log, t_all, dev="cuda"):
     """Stage 3, one process, after every shard: each token level's meta.json, then the manifest. Fails if a unit is missing."""
     from coarse.rankers import dino_tokens as PL
+    t_fin = time.time()
     allu, sc = units(out, src, cfg)
     for x in allu:
         p = {"fine": lambda: out / "fine" / "reference_map" / cfg.get("map_name", "contest") / "ref.tif",
@@ -426,14 +480,17 @@ def finish(out, src, epsg, models, cfg, log, t_all, dev="cuda"):
                 ext_v, _, pcas = token_setup(out, ext, var, "cpu")
                 PL.Store.finish(d, sc, ext_v, lev, pcas, log, PL.DEFAULTS["facet"])
                 _mark(d)
+    _stage_seconds(out, "finish", time.time() - t_fin)
     dj = out / "dem" / "dem.json"
     man = dict(built=time.strftime("%Y-%m-%d %H:%M:%S %z"), source=src, source_rel=os.path.relpath(Path(src).resolve(), out.resolve()), epsg=epsg, levels=levels, sides=sides if cfg.get("bank", True) else [],
                cfog_scales=scales, cfg=cfg, dem=json.load(open(dj)) if dj.exists() else None,
                models={k: _sha(v) for k, v in models.items() if os.path.isfile(v)}, seconds=time.time() - t_all,
+               stage_seconds=json.load(open(out / "stage_seconds.json")) if (out / "stage_seconds.json").exists() else None,
+               pca_fit=json.load(open(out / "tokens_stock" / "pca_fit.json")) if (out / "tokens_stock" / "pca_fit.json").exists() else None,
                code={f: _sha(ROOT / f) for f in CODE_FILES},     # the files that decide the outputs (PARAM copies carry no git)
                bytes=sum(p.stat().st_size for p in out.rglob("*") if p.is_file()))
     json.dump(man, open(out / "manifest.json", "w"), indent=1)
-    log(f"preprocess done: {man['bytes'] / 1e9:.2f} GB in {man['seconds'] / 3600:.2f} h (this stage's process; shards log their own times)")
+    log(f"preprocess done: {man['bytes'] / 1e9:.2f} GB; this process {man['seconds'] / 3600:.2f} h; stages (all processes) {man['stage_seconds']}")
     return man
 
 
@@ -447,22 +504,38 @@ def run(map_dir, out, models, cfg=None, dev="cuda", stage="all", shard=(0, 1)):
     log = _log(out)
     t_all = time.time()
     _check_token_checkpoint(out, models, prep=stage in ("all", "prep"))
+    check_pca_mode(out, cfg)
     if stage in ("all", "prep"):
         src, epsg = prep(map_dir, out, cfg, log)
         levels, sides, scales = needed(cfg)
         log(f"to build: token levels {levels}, bank sides {sides if cfg.get('bank', True) else 'none (bank off)'}, CFOG scales {scales}; "
-            f"{len(units(out, src, cfg)[0])} units")
+            f"{len(units(out, src, cfg)[0])} units; stock PCA {pca_mode(cfg) if 'stock' in variants_of(cfg) else '-'}")
+        fit_stock_pca(out, src, cfg, log, dev)
     else:
         sj = json.load(open(out / "source.json"))
         src, epsg = sj["src"], sj["epsg"]
         if (out / "map_inputs.json").exists():
             _check_map_inputs(_map_files(map_dir), out, cfg, log, prep=False)
+    _stage_seconds(out, "prep" if stage in ("all", "prep") else None, time.time() - t_all)
     if stage == "prep":
         return None
     if stage in ("all", "build"):
+        t = time.time()
         build(out, src, models, cfg, log, shard if stage == "build" else (0, 1), dev)
+        _stage_seconds(out, "build" if stage == "all" else f"build_{shard[0]}_{shard[1]}", time.time() - t)
     if stage in ("all", "finish"):
         return finish(out, src, epsg, models, cfg, log, t_all, dev)
+
+
+def _stage_seconds(out, name, sec):
+    """audit 5 Dec: seconds per stage, summed over every process that ran it (resumes, shards), in stage_seconds.json; the manifest copies it.
+    The manifest's old 'seconds' counted only the last process (a resumed d1 build said 0.28 h for about 1.29 h)."""
+    if name is None:
+        return
+    p = Path(out) / "stage_seconds.json"
+    d = json.load(open(p)) if p.exists() else {}
+    d[name] = d.get(name, 0.0) + sec
+    _write_text_atomic(p, json.dumps(d, indent=1))
 
 
 CODE_FILES = ("nadirx/preprocess.py", "coarse/map_reader.py", "coarse/rankers/dino_tokens.py", "coarse/rankers/cfog.py", "coarse/common.py",
@@ -490,6 +563,8 @@ if __name__ == "__main__":
                     help="all, or a split build: prep (map, offline DEM, stretch), then build x n at once, then finish")
     ap.add_argument("--shard", default="0/1", help="i/n with --stage build: this process builds units i, i + n, i + 2n, ...")
     ap.add_argument("--bank", choices=("auto", "on", "off"), default="auto", help="BoQ / MegaLoc bank; auto = off when the config sets no_desc")
+    ap.add_argument("--pca-fit", choices=("first_batch", "map_wide"), default=None,
+                    help="stock-token PCA: map_wide fits it on real ground across the whole map (audit 5 Dec); default: the config's, else first_batch")
     a = ap.parse_args()
     c = C.load(a.config)
     pc = dict(c.get("preprocess_cfg", {}))
@@ -499,6 +574,8 @@ if __name__ == "__main__":
     if a.tokens_variants:
         pc["tokens_variants"] = a.tokens_variants.split(",")
     pc["bank"] = (not c.get("no_desc", False)) if a.bank == "auto" else a.bank == "on"
+    if a.pca_fit:
+        pc["pca_fit"] = a.pca_fit
     i, n = map(int, a.shard.split("/"))
     assert 0 <= i < n
     if a.dem_only:
