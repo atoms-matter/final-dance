@@ -863,36 +863,19 @@ class Engine:
         look = [self.cfg.get("primary_look")]  # the photometric look of the pass in progress (cfg second_looks); hif_fine_v1 audit 4c: cfg primary_look (default None) = the first pass's look
         vcands = []  # cfg verify_accept: (inliers, tile idx, H, rank, stage, res, crop tile) of every candidate with a homography and >= 12 inliers
 
-        def ambiguous(b):
-            """cfg ambiguity_rho: an answer is refused when a candidate on a DIFFERENT place (tile centre > 600 m away) also got >= rho x its inliers: repetitive terrain / no real match (a wrong answer costs -20)."""
-            rho = self.cfg.get("ambiguity_rho") or 0
-            if not rho or b["inl"] < 0:
-                return False
-            if not hasattr(self, "_ixa"):
-                self._ixa = {t: i for i, t in enumerate(self.tid)}
-            ix = self._ixa
-            la0, lo0 = (self.T.lat_min.values[ix[b["tile_id"]]] + self.T.lat_max.values[ix[b["tile_id"]]]) / 2, (self.T.lon_min.values[ix[b["tile_id"]]] + self.T.lon_max.values[ix[b["tile_id"]]]) / 2
-            far = 0
-            for c in dbg.get("candidates", []):
-                if not c["ok"] or c["tile"] == b["tile_id"]:
-                    continue
-                la, lo = (self.T.lat_min.values[ix[c["tile"]]] + self.T.lat_max.values[ix[c["tile"]]]) / 2, (self.T.lon_min.values[ix[c["tile"]]] + self.T.lon_max.values[ix[c["tile"]]]) / 2
-                if np.hypot((la - la0) * 111320.0, (lo - lo0) * 111320.0 * np.cos(np.radians(la0))) > 600.0:
-                    far = max(far, c["inliers"])
-            b["far"] = far
-            return far >= rho * b["inl"]
-
         def candidate(rank, policy, stage_name):
             nonlocal best, t_match, t_crop
         qshape = q05.shape
         t_match = t_crop = 0.0
 
-        def ambiguous(b, rivals_ok=False):
+        def ambiguous(b, rivals_ok=None):
             """cfg ambiguity_rho: an answer is refused when a candidate on a DIFFERENT place (tile centre > 600 m away) also got >= rho x its inliers: repetitive terrain / no real match (a wrong answer costs -20).
             rivals_ok (veto_verify, 5 Dec): with ambiguity_pos, only rivals that passed the geometry gate count (a verify answer has as few as 20 inliers, so any 10-inlier junk homography would refuse it)."""
             rho = self.cfg.get("ambiguity_rho") or 0
             if not rho or b["inl"] < 0:
                 return False
+            if rivals_ok is None:     # audit 5 Dec, cfg ambiguity_rivals_ok (default off = old): gate-passing rivals only, on every veto, not just veto_verify
+                rivals_ok = bool(self.cfg.get("ambiguity_rivals_ok"))
             if not hasattr(self, "_ixa"):
                 self._ixa = {t: i for i, t in enumerate(self.tid)}
             ix = self._ixa
