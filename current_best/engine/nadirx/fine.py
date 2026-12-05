@@ -68,6 +68,8 @@ def _roma(repo, mm):
 
 def make(ref, s250, minima_repo, over=None, speed=None, log=print):
     """ref: a folder with reference_map/<map_name>/ref.tif (+ ref.tif.json naming the raw map for crops finer than 0.5 m)."""
+    from nadirx.config import z_rescue_keys
+    over = z_rescue_keys(over)
     name = (over or {}).get("map_name")
     if name is None:
         name = sorted(os.listdir(Path(ref) / "reference_map"))[0]

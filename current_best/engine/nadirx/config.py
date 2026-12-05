@@ -82,6 +82,25 @@ MODEL_FILES = dict(
 S250_SHA256 = "ea5c4b0541d8d364eee6210c29701f5fea194dd509487efc222cf492344a4c12"
 
 
+# 5 Dec (user): the photometric check is called "z rescue" in the configs. The engine, its logs and older arms keep the "verify" names.
+Z_RESCUE_KEYS = dict(z_rescue_accept="verify_accept", z_rescue_mid="verify_mid", z_rescue_mid_min_s="verify_mid_min_s",
+                     z_rescue_clock_stop="verify_clock_stop", z_rescue_late="verify_late", z_rescue_end="verify_end",
+                     z_rescue_reserve_s="verify_reserve_s", z_rescue_pool="verify_pool", z_rescue_gate_only="verify_gate_only",
+                     z_rescue_far_pos="verify_far_pos", z_rescue_two_pass="verify_two_pass", veto_z_rescue="veto_verify")
+
+
+def z_rescue_keys(over):
+    """fine_over with the z rescue names translated to the engine's keys (a copy). Both names of one setting with different values: error."""
+    out = dict(over or {})
+    for new, old in Z_RESCUE_KEYS.items():
+        if new in out:
+            v = out.pop(new)
+            if old in out and out[old] != v:
+                raise ValueError(f"fine_over sets both {new}={v!r} and {old}={out[old]!r}")
+            out[old] = v
+    return out
+
+
 def load(path=None):
     c = dict(DEFAULTS)
     path = path or os.environ.get("NADIRX_CONFIG")

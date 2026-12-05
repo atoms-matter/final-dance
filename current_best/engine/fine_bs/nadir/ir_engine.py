@@ -1051,7 +1051,8 @@ class Engine:
                 return r > 1.5 * self.last_candidate_s + 0.5 + vm
             return r > 1.5 * self.last_candidate_s + 0.5
 
-        def run_verify(key, clock_cut=False, rule=None, any_rank=False):
+        # z rescue: the photometric check (verify_z). Config names z_rescue_* (nadirx/config.py Z_RESCUE_KEYS) arrive here as verify_*.
+        def run_z_rescue(key, clock_cut=False, rule=None, any_rank=False):
             """verify_z on the 8 highest-inlier candidates so far; answers the frame if one passes cfg verify_accept. key: the debug field (verify / verify_mid).
             clock_cut (main PR 11, end-of-chain verify unless veto_before_verify): each z call checks the frame clock, and a cut candidate means nothing is accepted.
             rule / any_rank (cfg verify_late): another [T, Z, m] for this pass; any_rank: every candidate of the pool may win, not only the top 8.
@@ -1169,7 +1170,7 @@ class Engine:
                             want(1, k)
                 mid[0] = False
                 if best["inl"] < 0 and self.cfg.get("verify_mid") and self.cfg.get("verify_accept") and vcands and remaining() > float(self.cfg.get("verify_mid_min_s", 3.0)):
-                    if run_verify("verify_mid", clock_cut=bool(self.cfg.get("verify_clock_stop"))):   # answered before the late stages: emit now so a deadline keeps it
+                    if run_z_rescue("verify_mid", clock_cut=bool(self.cfg.get("verify_clock_stop"))):   # answered before the late stages: emit now so a deadline keeps it
                         emit(self.result(best, rec, qshape, dbg))
             for st in (self.cfg.get("stage_order") or ("fallback", "centre")):  # cfg stage_order (default fallback then centre): the order of the two late stages (G3 budget probe)
                 if st == "fallback" and "fallback" in stages and best["inl"] < max(0, self.cfg.get("weak_defer") or 0):  # nothing accepted, or (weak_defer) only a weak accept: the best top-5 candidate is under the accept threshold / the confidence bar
@@ -1226,10 +1227,10 @@ class Engine:
         # cfg verify_end (5 Dec, default true = unchanged): false = no end-of-chain verify-accept; verify_mid (after the top-5 / regsd stages) is
         # then the only verify pass, so a frame is never scored twice and a candidate verify_mid rejected gets no second chance
         if best["inl"] < 0 and va and vcands and self.cfg.get("verify_end", True) and remaining() > (3.0 if vbv else float(self.cfg.get("verify_s_min", 3.0))):
-            run_verify("verify", clock_cut=not vbv)
+            run_z_rescue("verify", clock_cut=not vbv)
         vl = self.cfg.get("verify_late")   # [T, Z] or [T, Z, m] (default None = off): one more pass after the late stages (fallback ranks), its own (lower) bars; no m = no far-rival comparison
         if best["inl"] < 0 and vl and va and vcands and remaining() > 0:
-            run_verify("verify_late", clock_cut=True, rule=[vl[0], vl[1], vl[2] if len(vl) > 2 else None], any_rank=True)
+            run_z_rescue("verify_late", clock_cut=True, rule=[vl[0], vl[1], vl[2] if len(vl) > 2 else None], any_rank=True)
         if not vbv and best["inl"] >= 0 and ambiguous(best):    # 4 Dec (PR 11): the final ambiguity veto runs once, after verify-accept, on the fine OR the verify answer
             dbg["ambiguous_far"] = best.get("far")
             best = {"inl": -1}

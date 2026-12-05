@@ -79,7 +79,7 @@ class Pipeline:
             else:
                 assert h == C.S250_SHA256, f"{mdl['s250']}: sha256 {h[:16]} is not s250 (ea5c4b0541d8d364); several files on PARAM share its name"
         pre = Path(cfg["preprocess"])
-        fo = dict(cfg.get("fine_over") or {})
+        fo = C.z_rescue_keys(cfg.get("fine_over"))     # z rescue_* settings -> the engine's verify_* keys, before any reader or hook
         cand_dem = CO.check_candidate_dem(cfg)      # coarse candidate-DEM arm (lean): validated before anything loads
         dem_path = None
         dem_report = {}
