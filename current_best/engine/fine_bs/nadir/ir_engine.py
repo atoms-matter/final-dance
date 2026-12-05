@@ -46,7 +46,7 @@ def rotation_ok(H, w, h, max_rot):
 def matching_gsd(cfg, height_agl_m, f_px):
     div, floor = cfg["adaptive_match_div"], cfg["crop_gsd"]
     native = height_agl_m / f_px
-    if height_agl_m < cfg["low_alt_m"] or native / div < cfg["crop_gsd"]:
+    if height_agl_m < cfg["low_alt_m"] or (cfg["low_gsd_fine"] and native / div < cfg["crop_gsd"]):
         div, floor = cfg["low_alt_div"], cfg["low_alt_floor"]
     return float(np.clip(native / div, floor, 8.0))
 
@@ -156,6 +156,8 @@ class Engine:
                     self.cfg["fine_map_bands"] = j["bands"]
                 else:
                     self.cfg["fine_map_src"], self.cfg["fine_map_limits"] = j["src"], [j["lo"], j["hi"]]
+        if not self.cfg.get("fine_map_src"):
+            self.cfg["low_alt_m"], self.cfg["low_gsd_fine"] = 0.0, False
 
     def _map(self, fine=False):
         if fine:
@@ -396,7 +398,7 @@ class Engine:
             nonlocal best
             va = rule
             t0 = time.perf_counter()
-            vtop = sorted(vcands, key=lambda c: -c[0])[:max(8, int(self.cfg["verify_pool"]))]
+            vtop = sorted(vcands, key=lambda c: -c[0])[:max(8, int(self.cfg["z_rescue_pool"]))]
             cut = []
 
             def vz(c):
@@ -446,8 +448,8 @@ class Engine:
             candidate(rank, "top5")
         if best["inl"] < 0 and near["inl"] >= 0 and can_continue():
             second_pass()
-        if best["inl"] < 0 and vcands and remaining() > float(self.cfg["verify_mid_min_s"]):
-            if verify_pass("verify_mid", self.cfg["verify_accept"]):
+        if best["inl"] < 0 and vcands and remaining() > float(self.cfg["z_rescue_mid_min_s"]):
+            if verify_pass("verify_mid", self.cfg["z_rescue_accept"]):
                 emit(self.result(best, rec, dbg))
         if best["inl"] < 0:
             lo, hi = self.cfg["fallback_ranks"]
@@ -466,7 +468,7 @@ class Engine:
         if best["inl"] >= 0 and best.get("stage") != "verify" and ambiguous(best):
             dbg["ambiguous_far"] = best.get("far")
             best = {"inl": -1}
-        vl = self.cfg["verify_late"]
+        vl = self.cfg["z_rescue_late"]
         if best["inl"] < 0 and vcands and remaining() > 0:
             verify_pass("verify_late", [vl[0], vl[1], None], any_rank=True)
         if best["inl"] < 0:

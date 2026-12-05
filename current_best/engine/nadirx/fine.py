@@ -11,20 +11,12 @@ import numpy as np
 import pandas as pd
 
 from nadirx import fine_speed as FS
+from nadirx.config import FINE
 
 ROOT = Path(__file__).resolve().parents[1]
 for p in (ROOT / "fine_bs" / "scripts", ROOT / "fine_bs"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
-
-FINE = dict(
-    crop_m=600, crop_gsd=0.5, crop_margin=1.0,
-    adaptive_match_div=1.5, low_alt_m=150.0, low_alt_div=1.0, low_alt_floor=0.3,
-    fine_map_src="auto",
-    geom_gate=[0.15, 15], rot_override=[100, 30],
-    two_pass_min=10, two_pass_margin=1.5,
-    revoke_weak=60, dem_min_frac=0.25,
-)
 
 
 def utm_lon0(path):
