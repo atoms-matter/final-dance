@@ -15,7 +15,7 @@ WEIGHTS = dict(tokens=2, desc=2, cfog_fine=1, cfog_coarse=1, struct=1)     # ord
 WINDOW_RANKERS = ("desc",)
 K = 60
 DEPTH = 10      # only a ranker's top spots vote. shortcut: picked on fake photos, where longer lists let weak agreement beat 4 rankers' first choice; set it on real photos
-N_OUT = 20
+N_OUT = 20      # (the final pipeline passes depth 20 / n_out 30 to fuse(); audit 5 Dec: it no longer overwrites these module values)
 
 
 def radii(gsd, side):
@@ -24,10 +24,11 @@ def radii(gsd, side):
     return near, max(near, side / 2)
 
 
-def vote_table(answers, near, wide=None, weights=WEIGHTS, k=K):
+def vote_table(answers, near, wide=None, weights=WEIGHTS, k=K, depth=None):
     """Every candidate spot and its votes. -> (spots (n, 2), votes (n,), {ranker: rank of its spot that votes for each candidate, -1 = none},
     most votes possible). Positions can be offsets from any fixed point: only distances count."""
-    lists = [(n, w, np.asarray(answers[n][:DEPTH], dtype=float)) for n, w in weights.items() if len(answers.get(n, ()))]
+    depth = DEPTH if depth is None else int(depth)
+    lists = [(n, w, np.asarray(answers[n][:depth], dtype=float)) for n, w in weights.items() if len(answers.get(n, ()))]
     if not lists:
         return np.zeros((0, 2)), np.zeros(0), {}, 0.0
     spots = np.concatenate([a for _, _, a in lists])
@@ -39,15 +40,17 @@ def vote_table(answers, near, wide=None, weights=WEIGHTS, k=K):
     return spots, votes, who, sum(w / (k + 1) for _, w, _ in lists)
 
 
-def fuse(answers, near, wide=None, weights=WEIGHTS, k=K):
-    """answers: {ranker: spots best first}. -> (fused spots best first, confidence: the winner's share of the most votes possible)."""
-    spots, votes, _, top = vote_table(answers, near, wide, weights, k)
+def fuse(answers, near, wide=None, weights=WEIGHTS, k=K, depth=None, n_out=None):
+    """answers: {ranker: spots best first}. -> (fused spots best first, confidence: the winner's share of the most votes possible).
+    depth / n_out: None = the module's DEPTH / N_OUT."""
+    n_out = N_OUT if n_out is None else int(n_out)
+    spots, votes, _, top = vote_table(answers, near, wide, weights, k, depth)
     if not len(spots):
         return [], -1e9
     out = []
     for i in np.argsort(-votes, kind="stable"):
         if all(np.hypot(*(spots[i] - p)) > near for p in out):
             out.append(spots[i])
-            if len(out) == N_OUT:
+            if len(out) == n_out:
                 break
     return [(float(x), float(y)) for x, y in out], float(votes.max() / top)

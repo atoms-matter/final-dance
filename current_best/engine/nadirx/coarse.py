@@ -1,8 +1,8 @@
 """Coarse retrieval of the final pipeline (docs/handoff/final-pipeline-build-plan.md, M3).
 
-Per photo: maplora token search ("reported" at the closest level, plus one finer level under `finer_below_m`; the 18-version sweep at the
-closest level), trained BoQ + MegaLoc on one stock pass of blocks 1-7, CFOG fine and coarse, structural. All four other rankers use the
-reported heading. The lists are fused into Q1: the sweep's first spot, then 4 wRRF spots with `reported` in the token seat, then ranks 6-30
+Per photo: token search (stock tokens + photo adapter W in the shipped config; "reported" at the closest level, plus one finer level under
+`finer_below_m`; the 18-version sweep at the closest level), trained BoQ + MegaLoc on one stock pass of blocks 1-7, CFOG fine and coarse,
+structural. The four other rankers use the reported heading, or the sweep's winning heading with cfg desc_cfog_heading "sweep" (audit 5 Dec). The lists are fused into Q1: the sweep's first spot, then 4 wRRF spots with `reported` in the token seat, then ranks 6-30
 from the same wRRF, every spot more than 128 m from the others. Coordinates are the map's CRS (metres); `to_ll` turns them into lat/lon.
 The 86-version search for the fallback layer is `search86`, which stops on the clock and keeps its best version so far.
 """
@@ -19,7 +19,7 @@ import torch
 import torch.nn.functional as F
 
 from coarse import fusion
-from coarse.common import HIT_M, PRIOR_M, level_of, mpp_of
+from coarse.common import HIT_M, PRIOR_M, level_of, mpp_of, nms_cells
 from coarse.map_reader import Pan
 from coarse.photo import canvas_of, load_frame, reach
 from coarse.rankers import cfog as CF, descriptors as DS, dino_tokens as PL
@@ -67,8 +67,8 @@ def load_crop(d, px, py, radius, dev, threads=4):
     if r1 < r0 or c1 < c0:
         return None
     h, w = min((r1 + 1) * k, m["H"]) - r0 * k, min((c1 + 1) * k, m["W"]) - c0 * k
-    C = min(int(m["C"]), int(PL.DEFAULTS["dims"]))     # a store built with more PCA channels (128) than the photo side now uses (64): its first
-    M = torch.empty((C, h, w), dtype=torch.float16, device=dev)     # C channels are that projection (PCA directions are ordered by spread)
+    C = min(int(m["C"]), int(PL.DEFAULTS["dims"]))     # a store with more PCA channels than the photo side uses (dims): its first C channels are
+    M = torch.empty((C, h, w), dtype=torch.float16, device=dev)     # that projection (PCA directions are ordered by spread). Both are 128 today.
     V = torch.empty((h, w), dtype=torch.float32, device=dev)
     ij = [(i, j) for i in range(r0, r1 + 1) for j in range(c0, c1 + 1)]
     read = lambda t: (t, np.load(d / f"m_{t[0]}_{t[1]}.npy"), np.load(d / f"v_{t[0]}_{t[1]}.npy"))
@@ -292,8 +292,8 @@ def merge_levels(lists):
 
 
 def wrrf(answers, tokens, gsd, side):
-    fusion.DEPTH, fusion.N_OUT = DEPTH, N_OUT
-    return fusion.fuse({**{m: answers[m] for m in EDGE + ("desc",)}, "tokens": tokens}, *fusion.radii(gsd, side))[0]
+    """audit 5 Dec: depth and length passed in (this used to overwrite fusion.DEPTH / N_OUT for the whole process)."""
+    return fusion.fuse({**{m: answers[m] for m in EDGE + ("desc",)}, "tokens": tokens}, *fusion.radii(gsd, side), depth=DEPTH, n_out=N_OUT)[0]
 
 
 LOOK_DIRS = ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))   # (east, north) unit steps: E, N, W, S (the 9 Nov looks test)
@@ -409,20 +409,43 @@ class Coarse:
             assert pp, f"no stock token store (pca.pt) under {self.store}"
             pcas[self.facet] = PL.Store.load_pca(pp[0].parent, dev)
             mu_, V_ = pcas[self.facet][0], pcas[self.facet][1]
-            if V_ is not None and V_.shape[1] > PL.DEFAULTS["dims"]:     # a 128-channel stock store with the 64-number PCA: keep its first dims (as load_crop)
+            if V_ is not None and V_.shape[1] > PL.DEFAULTS["dims"]:     # a store PCA wider than dims (both 128 today): keep its first dims (as load_crop)
                 pcas[self.facet] = (mu_, V_[:, :PL.DEFAULTS["dims"]].contiguous()) + tuple(pcas[self.facet][2:])
         self._built = token_levels(self.store, pcas.get(self.facet, self.ext.fixed_pca))
         speed = dict(corr_batch=int(cfg.get("corr_batch", PL.DEFAULTS["corr_batch"])), drop_blank=cfg.get("drop_blank"),
-                     fft_cache=bool(cfg.get("fft_cache", PL.DEFAULTS["fft_cache"])))     # audit 19 Nov (as FoggyMIND fb1b50a): memory only (8 GB laptop GPU); default unchanged
+                     fft_cache=bool(cfg.get("fft_cache", PL.DEFAULTS["fft_cache"])),
+                     invert_photo_only=bool(cfg.get("invert_photo_only", False)), nms_round=cfg.get("nms_round", "floor"))     # audit 5 Dec flags     # audit 19 Nov (as FoggyMIND fb1b50a): memory only (8 GB laptop GPU); default unchanged
         self.loc_sweep = PL.Locator(self.ext, pcas, self.facet, dev, {**SWEEP, **speed, "polarity_from": cfg.get("sweep_polarity", "all")})
-        check_candidate_dem(cfg)      # raises here, not mid-frame, if the arm cannot run with this sweep
+        if check_candidate_dem(cfg) and cfg.get("v2_search", "orig") != "orig":     # raises here, not mid-frame, if the arm cannot run with this sweep
+            log("COARSE_CANDIDATE_DEM IGNORED: v2_search runs search_v2, which never calls Locator._scale_sweep, so the DEM-predicted scale is not "
+                "searched (audit 5 Dec); set v2_search orig to use it")
         self.loc_rep = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="off", **speed))
         self.loc86 = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="always", **speed))
         self.bank = Path(cfg.get("bank_dir") or pre / "bank")
         self.cfog_dir = Path(cfg.get("cfog_dir") or pre / "cfog")
+        if not (cfg.get("no_desc") or cfg.get("desc_off")):
+            self.check_bank()
 
-    def _crop(self, f, level, px, py, err_cfg):
-        top = max(PL.DEFAULTS["hyp_scale"]) * max(PL.DEFAULTS["ref_scale"]) * (1 + float((err_cfg or {}).get("scale_err", 0)))
+    def check_bank(self):
+        """audit 5 Dec: say at start-up, loudly, if a bank side the altitude range needs is missing or was marked skipped (a frame that needs it
+        then gets empty BoQ / MegaLoc lists instead of an engine error, see locate)."""
+        from nadirx.preprocess import needed
+        sides = needed(dict(self.cfg.get("preprocess_cfg") or {}))[1]
+        bad = [s for s in sides if not (self.bank / str(s) / "meta.json").exists()]
+        self.bank_missing = bad
+        if bad:
+            self.log(f"BANK MISSING: sides {bad} m have no meta.json under {self.bank}; frames that need them run without BoQ / MegaLoc")
+        return bad
+
+    def _crop(self, f, level, px, py, err_cfg, loc=None):
+        """loc: the Locator this crop is for. cfg crop_scale "locator" (audit 5 Dec) sizes the crop for that locator's largest photo scale (1.07
+        for the sweep, 1.0 for reported-only); "defaults" (old) sizes every crop for the 86-version grid's 1.15 x 1.05 = 1.2075."""
+        if self.cfg.get("crop_scale", "defaults") == "locator" and loc is not None:
+            c = loc.cfg
+            top = 1.0 if c.get("search") == "off" else max(c["hyp_scale"]) * max(c["ref_scale"])
+        else:
+            top = max(PL.DEFAULTS["hyp_scale"]) * max(PL.DEFAULTS["ref_scale"])
+        top *= 1 + float((err_cfg or {}).get("scale_err", 0))
         far = reach(f, mpp_of(level), self.ext.cell, top)
         st = load_crop(self.store / f"L{level}", px, py, PRIOR_M + min(2000.0, far), self.dev)
         mk = getattr(self, "mask_xy", None)
@@ -457,7 +480,7 @@ class Coarse:
         reported_lists = []
         sweep, z_sweep, z_rep = [], -1e9, -1e9
         for lev in rep_levels:
-            st = self._crop(f, lev, px, py, err_cfg)
+            st = self._crop(f, lev, px, py, err_cfg, self.loc_sweep if lev == L else self.loc_rep)
             if st is None:
                 continue
             if lev == L:
@@ -476,6 +499,9 @@ class Coarse:
         reported = merge_levels(reported_lists) if reported_lists else []
         if self.dev == "cuda":
             torch.cuda.empty_cache()
+        fuse_below = self.cfg.get("rank1_fusion_below_z")
+        if (on_tokens is not None and self.cfg.get("early_fine_skip_low_z") and fuse_below is not None and z_sweep < float(fuse_below)):
+            on_tokens, out["early_fine_skipped"] = None, True     # audit 5 Dec: Q1 rank 1 will be wRRF #1, not sweep[0], so no head start on it
         if on_tokens is not None:     # early fine (pipeline cfg early_fine, default off): the token search's list goes out before CFOG runs
             try:
                 on_tokens(sweep)
@@ -483,12 +509,21 @@ class Coarse:
                 out["early_fine_err"] = f"{type(exc).__name__}: {exc}"[:200]
         t1 = time.time()
         answers = {}
+        hy = out.get("hyp") or {}
+        dyaw = float(hy.get("dyaw") or 0.0) if self.cfg.get("desc_cfog_heading", "reported") == "sweep" else 0.0
+        out["desc_cfog_dyaw"] = dyaw
         if self.cfg.get("no_desc") or self.cfg.get("desc_off"):     # desc_off (speed_v2 name) = no_desc. audit 19 Nov (default off): no BoQ / MegaLoc bank rankers (the banks are ~118 GB of ~278 GB at 100 x 100 km; alone they add the truth to the top 5 on 2 of 500 dev2 frames)
             for name in ("boq", "megaloc", "desc"):
                 answers[name], out[f"z_{name}"] = [], 0.0
         else:
-            for name, (spots, z) in self.desc.locate(f, self.scene, self.bank, px, py, err_cfg).items():
-                answers[name], out[f"z_{name}"] = spots, z
+            try:        # audit 5 Dec: a missing or broken bank side costs this ranker, not the frame (it was an engine error -> no_match)
+                for name, (spots, z) in self.desc.locate(f, self.scene, self.bank, px, py, err_cfg, dyaw=dyaw).items():
+                    answers[name], out[f"z_{name}"] = spots, z
+            except Exception as exc:
+                for name in ("boq", "megaloc", "desc"):
+                    answers[name], out[f"z_{name}"] = [], 0.0
+                out["desc_error"] = f"{type(exc).__name__}: {exc}"[:200]
+                self.log(f"desc ranker failed, frame goes on without it: {out['desc_error']}")
         out["t"]["desc"] = time.time() - t1
         t2 = time.time()
         zskip = self.cfg.get("cfog_skip_z")
@@ -497,8 +532,14 @@ class Coarse:
                 answers[name], out[f"z_{name}"] = [], 0.0
             out["cfog_skipped"] = True
         else:
-            for name, (spots, z) in self.cf.locate(f, self.scene, self.cfog_dir, px, py, err_cfg).items():
-                answers[name], out[f"z_{name}"] = spots, z
+            try:
+                for name, (spots, z) in self.cf.locate(f, self.scene, self.cfog_dir, px, py, err_cfg, dyaw=dyaw).items():
+                    answers[name], out[f"z_{name}"] = spots, z
+            except Exception as exc:
+                for name in EDGE:
+                    answers[name], out[f"z_{name}"] = [], 0.0
+                out["cfog_error"] = f"{type(exc).__name__}: {exc}"[:200]
+                self.log(f"CFOG / structural failed, frame goes on without them: {out['cfog_error']}")
         out["t"]["cfog"] = time.time() - t2
         MP.stage("after_cfog")
         side = DS.Descriptors.side_of(f)
@@ -507,11 +548,11 @@ class Coarse:
             shadow["finer_off"] = q1(sweep, reported_lists[0], answers, f["gsd"], side)
         if "mega_twin" in self.shadow and self.desc.tm_twin is not None:
             tw = dict(answers)
-            for name, (spots, z) in self.desc.locate_twin(f, self.scene, self.bank, px, py, err_cfg).items():
+            for name, (spots, z) in self.desc.locate_twin(f, self.scene, self.bank, px, py, err_cfg, dyaw=dyaw).items():
                 tw[name] = spots
             shadow["mega_twin"] = q1(sweep, reported, tw, f["gsd"], side)
         out["shadow"] = shadow
-        out.update(q1=add_looks(q1(sweep, reported, answers, f["gsd"], side, z_sweep, self.cfg.get("rank1_fusion_below_z")), self.cfg.get("looks"),
+        out.update(q1=add_looks(q1(sweep, reported, answers, f["gsd"], side, z_sweep, fuse_below), self.cfg.get("looks"),
                                 float(self.cfg.get("looks_m", 160.0)), self.cfg.get("looks_dirs"), z_sweep, self.cfg.get("looks_top_z")), sweep=sweep, reported=reported, z_sweep=z_sweep, z_reported=z_rep,
                    lists=answers, side=side, level=L, rep_levels=rep_levels)
         tau = self.cfg.get("flat_tau")
@@ -600,7 +641,7 @@ def _search_stoppable(loc, f, scene, st, px, py, err_cfg, level, remaining, marg
     Mc -= mu[:, None, None]
     Mc /= Mc.norm(dim=0, keepdim=True).clamp(min=1e-12)
     fft, fft_valid = (PL.MapFFT(a, self.cfg["fft_cache"], self.cfg.get("corr_batch", 1)) for a in (Mc, V))
-    nms = max(1, int(HIT_M / st.s))
+    nms = nms_cells(st.s, loc.cfg.get("nms_round", "floor"))
     img = load_frame(f["path"], f["cam"])
     north = scene.north_az(float(f["lat"]), float(f["lon"]))
     geo, nv = {}, [0]

@@ -1,5 +1,7 @@
 """Every setting of the final pipeline in one place. A JSON file (--config, or $NADIRX_CONFIG) overrides any key; paths default to the
-contest mounts (/data/models, /data/preprocess, /data/map). Values and their sources: docs/FINAL_PIPELINE_DECISIONS.md."""
+contest mounts (/data/models, /data/preprocess, /data/map). Values and their sources: the comments here and in configs/*.json; the decisions doc
+these comments number (FINAL_PIPELINE_DECISIONS.md) is in MVP_Orin-final, not in this repo. Which values have a measured ground and which do
+not: the 5 Dec audit (AUDIT/review/02_fd_main_preproc_coarse.md, 02_funny.md)."""
 import json
 import os
 from pathlib import Path
@@ -18,7 +20,8 @@ DEFAULTS = dict(
     # drop_blank (sparse DINO: leave blank canvas tokens out, keeping a ring of this many tokens; None = dense): on, ring 1. A/B on the A100
     # (r15c, 9 Nov, 120 frames per set): P4_test300 7.47 vs 7.25 points/frame (wrong 1 vs 2), d1 7.51 vs 7.53 (answered 96 vs 97); every
     # Q1 list changes. MPS 5%: tokens d1 1.63 -> 1.40 s, P4 0.82 -> 0.68 s. sweep_polarity (all | reported | yaw for the 18-version sweep,
-    # yaw = 12 versions): off; r15b: yaw 7.35 vs 7.50 points/frame on d1, no time gain.
+    # yaw = 12 versions): off; r15b: yaw 7.35 vs 7.50 points/frame on d1, no time gain. (That r15b 'yaw' run predates the UnboundLocalError
+    # the 'yaw' path had on main until the 5 Dec audit fix; it may have run another version of the code.)
     fused_kernels=True, drop_blank=1, sweep_polarity="all",
     merge_head_lora=False,                        # fold BoQ / MegaLoc's LoRA into their weights: fewer small matmuls, values move in the last bits
     # TensorRT (nadirx/trt.py): off until tests/check_trt.py passes on the board. Plans are built at start-up from <models>/onnx
@@ -39,6 +42,13 @@ DEFAULTS = dict(
                                                   # limit itself: an answer sent at that cap arrives after 30 s and counts as late (no_match)
     # fallback (decided 9 Nov): 86-version search after the main chain, no time gate; its spot is only the no_match guess until rescue passes
     veto_drops_coarse=False,                      # 5 Dec: True = a fine ambiguity refusal also withdraws the coarse last-answer match
+    # audit 5 Dec fixes that change answers: each off = the code before the fix, for the A/B (AUDIT/review/02_funny.md). Untested on data.
+    desc_cfog_heading="reported",                 # reported | sweep: BoQ / MegaLoc and CFOG / structural on the sweep's winning heading (dyaw)
+    invert_photo_only=False,                      # inverted sweep versions flip only the photo's pixels (the blank border stays 0, as W was trained)
+    crop_scale="defaults",                        # defaults (1.2075, the 86-version grid) | locator (the locator's own largest scale: 1.07 / 1.0)
+    nms_round="floor",                            # floor (int(128 / s) cells: 65-311 m) | round (nearest cell count to 128 m)
+    early_fine_skip_low_z=False,                  # no early-fine head start on sweep[0] when z < rank1_fusion_below_z (Q1 rank 1 is wRRF #1 then)
+    # (also: fine_over ambiguity_rivals_ok, the fine veto's rivals must pass the gate; preprocess_cfg pca_fit first_batch | map_wide)
     fallback=False, rescue=False,                 # 4 Dec: 86-version search off: with rescue off its spot only filled an unscored no_match row
     fallback_min_s=0.5,                           # the fallback starts only with this many seconds left (one 86-version pass at low altitude takes several s on the NX)
     cfog_skip_z=None,                             # number: skip CFOG / structural when the token sweep's z is at least this (None = always run)

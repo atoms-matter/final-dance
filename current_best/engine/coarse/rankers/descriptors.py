@@ -1,6 +1,7 @@
 """BoQ and MegaLoc: one descriptor per image, the photo compared with map windows of about its own size.
 
-Both are released models, not trained by us, and both start from DINOv2. Blocks 1-7 are identical to stock DINOv2, so they run once
+The map side (the bank) uses the released models, not trained by us; in the final pipeline the photo side is our fine-tuned copies
+(nadirx/trained, boq_main.pt / megaloc_main.pt; audit 5 Dec). Both start from DINOv2. Blocks 1-7 are identical to stock DINOv2, so they run once
 for the two models and use the same weights as the token ranker (tools/pack_weights.py checks this):
 
   322 px image -> blocks 1-7 -+-> stock 8-9 -> trained 10-12 -> BoQ aggregator      -> BoQ descriptor
@@ -230,7 +231,7 @@ class Descriptors:
 
     def locate(self, f, scene, bank, px, py, err_cfg=None, dyaw=0.0, dscale=1.0):
         """One photo against the bank folder of its map. -> {"boq" | "megaloc" | "desc": (spots best first, z)}.
-        dyaw, dscale: correction to the reported heading and height, normally the token search's winning hypothesis."""
+        dyaw, dscale: correction to the reported heading and height; nadirx.coarse passes the sweep's winning dyaw with cfg desc_cfog_heading "sweep", else 0 (the reported heading)."""
         side = self.side_of(f)
         d = Path(bank) / str(side)
         none = {k: ([], -1e9) for k in ("boq", "megaloc", "desc")}

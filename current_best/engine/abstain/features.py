@@ -30,6 +30,9 @@ import numpy as np
 from abstain.policy import accepted
 from coarse import fusion
 
+FULL_V_DEPTH = 20   # nadirx.coarse.DEPTH: wRRF depth of the pipeline whose records these are (was fusion.DEPTH, which read 10 or 20
+                    # depending on whether nadirx.coarse.wrrf had run in the process; audit 5 Dec)
+
 FAMILIES = dict(tokens=("searched", "reported"), desc=("desc", "boq", "megaloc"), edges=("cfog_fine", "cfog_coarse", "struct"))
 RANKERS = ("searched", "desc", "boq", "megaloc", "cfog_fine", "cfog_coarse", "struct")
 HYP_EDGE = dict(yaw=30.0, scale=(0.87, 1.15))      # the token search's first-pass grid (coarse.rankers.dino_tokens DEFAULTS)
@@ -53,12 +56,12 @@ def coarse_features(rec):
     fine = rec.get("fine") or {}
     near, wide = fine.get("near"), fine.get("wide")
     # full_v (nadirx.coarse.wrrf) votes with `reported` in the token seat at DEPTH 20: the record says so (vote_tokens, fusion_depth)
-    depth = int(rec.get("fusion_depth") or fusion.DEPTH)
+    depth = int(rec.get("fusion_depth") or FULL_V_DEPTH)
     answers = {"tokens": rec.get("vote_tokens") or rec.get("searched") or rec.get("reported") or []}
     answers.update({k: rec[k] for k in ("desc", "cfog_fine", "cfog_coarse", "struct") if rec.get(k)})
     answers = {k: list(v)[:depth] for k, v in answers.items()}
     if near and len(answers) > 1:
-        spots, votes, _, top = fusion.vote_table(answers, near, wide)
+        spots, votes, _, top = fusion.vote_table(answers, near, wide, depth=depth)
         if len(spots):
             i = int(np.argmax(votes))
             other = [v for s, v in zip(spots, votes) if _d(s, spots[i]) > near]
@@ -67,8 +70,8 @@ def coarse_features(rec):
 
 
 def support(rec, pos, near, wide):
-    """{ranker: rank of its first top-DEPTH spot within reach of pos, or None} (DEPTH: the record's fusion_depth, else fusion.DEPTH)."""
-    out, depth = {}, int(rec.get("fusion_depth") or fusion.DEPTH)
+    """{ranker: rank of its first top-DEPTH spot within reach of pos, or None} (DEPTH: the record's fusion_depth, else FULL_V_DEPTH)."""
+    out, depth = {}, int(rec.get("fusion_depth") or FULL_V_DEPTH)
     for r in RANKERS:
         spots = rec.get(r) or []
         reach = (wide or near) if r in fusion.WINDOW_RANKERS + ("boq", "megaloc") else near

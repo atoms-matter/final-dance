@@ -285,7 +285,7 @@ class Cfog:
 
     def locate(self, f, scene, folder, px, py, err_cfg=None, dyaw=0.0, dscale=1.0):
         """One photo, one check at a time to keep memory low. -> {"cfog_fine" | "cfog_coarse" | "struct": (spots best first, z)}.
-        dyaw, dscale: correction to the reported heading and height, normally the token search's winning hypothesis."""
+        dyaw, dscale: correction to the reported heading and height; nadirx.coarse passes the sweep's winning dyaw with cfg desc_cfog_heading "sweep", else 0 (the reported heading)."""
         img = load_frame(f["path"], f["cam"])
         north = scene.north_az(float(f["lat"]), float(f["lon"]))
         out = {}

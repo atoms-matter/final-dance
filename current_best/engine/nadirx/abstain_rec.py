@@ -41,12 +41,7 @@ def build(m, f, c, fine_out, scene, cfg, timed_out=False, search=None, truth=Non
             rec[r], rec[f"z_{r}"] = [off(p) for p in lists[r]], c.get(f"z_{r}")
     # the fused confidence of Q1's wRRF part, as nadirx.coarse.wrrf computes it (reported in the token seat, DEPTH 20)
     answers = {**{k: lists[k] for k in CO.EDGE + ("desc",) if k in lists}, "tokens": c.get("reported") or []}
-    old = fusion.DEPTH
-    try:
-        fusion.DEPTH = CO.DEPTH
-        rec["z_fused"] = fusion.fuse(answers, near, wide)[1]
-    finally:
-        fusion.DEPTH = old
+    rec["z_fused"] = fusion.fuse(answers, near, wide, depth=CO.DEPTH)[1]
     if image is not None:
         from abstain.features import query_quality
         rec["q_contrast"], rec["q_valid"] = query_quality(image)

@@ -25,7 +25,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from coarse.common import HIT_M, mpp_of
+from coarse.common import HIT_M, mpp_of, nms_cells
 from coarse.photo import canvas_of, load_frame
 from coarse.rankers import dino_tokens as PL
 
@@ -72,7 +72,7 @@ class _Ctx:
         self.group = _pass_size(n_hint, loc.cfg.get("corr_batch", 1), group)
         self.fft = _make_fft(Mc, loc.cfg["fft_cache"], self.group, fft_impl)
         self.fft_valid = _make_fft(self.V, loc.cfg["fft_cache"], self.group, fft_impl)
-        self.nms = max(1, int(HIT_M / st.s))
+        self.nms = nms_cells(st.s, loc.cfg.get("nms_round", "floor"))
         self.img = load_frame(f["path"], f["cam"])
         self.north = scene.north_az(float(f["lat"]), float(f["lon"]))
         self.geo, self.den, self.thr = {}, {}, {}

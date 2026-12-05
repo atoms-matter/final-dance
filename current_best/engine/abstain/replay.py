@@ -98,7 +98,7 @@ def replay(rec, kind="ship", model=None, lam=0.0, const=None, ev_cfg=None, ship_
 def runtime_view(rec, budget=15.0, ms_win=124.0, gate=None, max_rank=None, centre_first=False):
     """The record the runtime would have made from this exhaustive log: ship's chain cut at an answer or when `budget` seconds of fine
     matching at ms_win per window are spent; max_rank: only coarse ranks up to this get fine candidates (the team's pipeline matches 30).
-    Off by default (the user's 9 Nov decisions, full_v docs/FINAL_PIPELINE_DECISIONS.md), kept as options: gate = skip the heading search
+    Off by default (the user's 9 Nov decisions, docs/FINAL_PIPELINE_DECISIONS.md in MVP_Orin-final, not in this repo), kept as options: gate = skip the heading search
     when z_reported >= gate; centre_first = the centre stage before the grids. Fit on these so the model sees the pools the Jetson will.
     ponytail: the fine candidates and the fused list stay the ones logged with the searched heading; exact only with new logs."""
     r = dict(rec)

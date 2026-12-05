@@ -141,7 +141,8 @@ def make(ref, s250, minima_repo, over=None, speed=None, log=print):
             return [tuple(float(v) for v in IE.offset_latlon(la, lo, e, n)) for la, lo in spots_latlon]
 
         # early fine (pipeline cfg early_fine, default 0 = off; runsandexps/runs/2026-12-04_early-fine-during-cfog). While the coarse stage runs
-        # CFOG, a thread prepares this frame's fine work on the token search's rank 1 (Q1's rank 1 is sweep[0]). Level 1: the fine record
+        # CFOG, a thread prepares this frame's fine work on the token search's rank 1 (Q1's rank 1 is sweep[0], except when the sweep's z is below
+        # rank1_fusion_below_z: then wRRF #1 is rank 1 and the head start misses; cfg early_fine_skip_low_z skips it there, audit 5 Dec). Level 1: the fine record
         # (undistorted image), the frame state (_frame_prefix), the query images and the rank-1 crop read. Level 2: also the rank-1 match, into
         # the per-frame match cache (on its own CUDA stream with early_fine_stream). The fine pass then takes those values (same functions, same
         # inputs) instead of computing them. A different rank 1 or any thread error = the pass computes everything itself, as without it.

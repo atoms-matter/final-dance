@@ -19,7 +19,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from coarse.common import HIT_M, PRIOR_M, level_of, mpp_of
+from coarse.common import HIT_M, PRIOR_M, level_of, mpp_of, nms_cells
 from coarse.photo import canvas_of, load_frame
 
 SHARED_BLOCKS = 7   # blocks 1-7 are the same in stock DINOv2, BoQ and MegaLoc (tools/pack_weights.py checks this)
@@ -675,8 +675,11 @@ class Locator:
                 part = idx[k:k + self.cfg["batch"]]
                 x = torch.from_numpy(np.stack([jobs[i][0] for i in part]))[:, None].to(self.dev)
                 inv = torch.tensor([jobs[i][2] for i in part], device=self.dev)
-                x[inv] = 255 - x[inv]
                 m = torch.from_numpy(np.stack([jobs[i][1] for i in part]).astype(np.float32))[:, None].to(self.dev)
+                if self.cfg.get("invert_photo_only"):     # audit 5 Dec: only the photo's pixels flip; the blank border stays 0, as adapter W saw it
+                    x = torch.where(inv[:, None, None, None] & (m > 0), 255 - x, x)
+                else:                                     # old: the whole canvas, so the blank border becomes 255
+                    x[inv] = 255 - x[inv]
                 drop = self.cfg["drop_blank"]
                 feats = self.ext(x) if drop is None else self.ext(x, valid=m, ring=int(drop))
                 P = project(feats[self.facet], self.pcas[self.facet])
@@ -715,7 +718,7 @@ class Locator:
         Mc -= mu[:, None, None]
         Mc /= Mc.norm(dim=0, keepdim=True).clamp(min=1e-12)
         fft, fft_valid = (MapFFT(a, self.cfg["fft_cache"], self.cfg["corr_batch"]) for a in (Mc, V))
-        nms = max(1, int(HIT_M / st.s))
+        nms = nms_cells(st.s, self.cfg.get("nms_round", "floor"))
         out = dict(t_load=0.0)
         img = load_frame(f["path"], f["cam"])
         north = scene.north_az(float(f["lat"]), float(f["lon"]))
@@ -808,9 +811,10 @@ class Locator:
             mid = min(self.cfg["hyp_scale"], key=lambda s: abs(s - 1.0))
             first = [p for p in grid if p[1] == float(mid)]
             hyp(first)
-            if pool:
-                pols = (best[0][3],)
-                out["polarity_pick"] = dict(inverted=pols[0], z=best[0][0], at=dict(dyaw=best[0][1], dscale=best[0][2]))
+            if state["pool"]:       # audit 5 Dec: read state (this read the locals pool / best before they were assigned: UnboundLocalError)
+                b0 = state["best"][0]
+                pols = (b0[3],)
+                out["polarity_pick"] = dict(inverted=pols[0], z=b0[0], at=dict(dyaw=b0[1], dscale=b0[2]))
             hyp([p for p in grid if p not in first])
         else:
             hyp(grid)
