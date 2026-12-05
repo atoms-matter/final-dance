@@ -1,1 +1,0 @@
-{"_comment": "Stage 3: hif_s250_bf_x130 + match_canvas fit (the whole query on the matching canvas, no crop to 640x480)", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307, "match_canvas": "fit"}}

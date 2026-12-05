@@ -1,6 +1,0 @@
-all         n 500  merged 0.8712  ours 0.8786  delta -0.0074 [-0.0150, +0.0072]  better 5 worse 13  wrong 0 vs 0
-below 1 km  n 309  merged 0.9191  ours 0.9317  delta -0.0126 [-0.0180, +0.0000]  better 1 worse 11  wrong 0 vs 0
->= 1 km     n 191  merged 0.7937  ours 0.7927  delta +0.0010 [-0.0162, +0.0222]  better 4 worse 2  wrong 0 vs 0
-new wrong (merged -20, ours not): []
-paths merged  {'fine': 479, 'fallback_guess': 9, 'coarse_guess': 6, 'flat_guard': 5, 'corro_safe': 1}  median s 7.5 p95 13.6 over30 6
-paths ours {'fine': 482, 'fallback_guess': 17, 'flat_guard': 1}  median s 4.8 p95 7.7 over30 0

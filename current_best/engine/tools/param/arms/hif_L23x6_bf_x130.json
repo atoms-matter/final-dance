@@ -1,1 +1,0 @@
-{"_comment": "stage 6: soup of 6 layer2+layer3 runs (N6, N8, N14 at 40 %, N13, N15, N18 at 70 % Thermal-UAV) s250; inlier settings = hif_s250_bf x 1.104 (T ratio) x 1.30", "fine_over": {"loftr_thr": 0.0, "accept_thr": 152, "fallback_accept_thr": 198, "centre_accept_thr": 198, "early_exit": 339}, "s250": "/scratch/yashm.iitp/hif_fine_v1/stage5/soups/L23x6_s250.ckpt"}

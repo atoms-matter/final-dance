@@ -1,4 +1,3 @@
-"""Launcher for v2_cfoglean.cu (pattern of cuda_ops/v2_cfogncc.py). ops(dev) -> Ops or None; use_cpu_shim(path) for tests."""
 import ctypes
 import warnings
 from pathlib import Path
@@ -6,7 +5,7 @@ from pathlib import Path
 import torch
 
 SOURCE = Path(__file__).resolve().parent / "v2_cfoglean.cu"
-SIGS = {"v2l_cmul_sum": "pppiii", "v2l_prod_w": "pppii", "v2l_sqsub": "ppfii"}   # p tensor, i int32, f float32
+SIGS = {"v2l_cmul_sum": "pppiii", "v2l_prod_w": "pppii", "v2l_sqsub": "ppfii"}
 _state = {"cuda": {}, "cuda_err": {}, "shim": None}
 
 
@@ -37,21 +36,18 @@ class Ops:
         del keep
 
     def cmul_sum(self, out, F, Q, accumulate=False):
-        """out (P,) complex64 (+)= sum_c F[c] conj(Q[c]); F, Q (C, P) complex64 (any trailing shape, flattened)."""
         C = F.shape[0]
         P = out.numel()
         assert F.dtype == Q.dtype == out.dtype == torch.complex64 and F.numel() == Q.numel() == C * P
         self._go("v2l_cmul_sum", P, out, F, Q, P, C, int(accumulate))
 
     def prod_w(self, out, F, W):
-        """out[c] = F[c] conj(W)."""
         C = F.shape[0]
         P = W.numel()
         assert F.dtype == out.dtype == W.dtype == torch.complex64 and F.numel() == out.numel() == C * P
         self._go("v2l_prod_w", P, out, F, W, P, C)
 
     def sqsub(self, var, t, nf):
-        """var (L,) float32 -= t[c] ** 2 / nf for c in order; t (C, L)."""
         C, L = t.shape[0], var.numel()
         assert var.dtype == t.dtype == torch.float32 and t.numel() == C * L
         self._go("v2l_sqsub", L, var, t, nf, L, C)

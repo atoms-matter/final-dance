@@ -1,15 +1,3 @@
-"""CFOG and structural: match the direction of edges, not brightness, so hot/cold differences between a thermal photo and the map matter less.
-
-Each photo is checked at two scales picked from its altitude: fine, the smallest ladder step at least as coarse as the photo's pixels, and coarse,
-twice that. Per pixel, CFOG keeps the edge strength in 9 directions, ignoring which side is brighter. The photo is then slid over the map with
-masked normalised correlation. Ported from Nadir-spider/scripts/cfog_rank.py and gradient_member in nadir/fusion.py.
-
-Structural (from Nadir-spider/scripts/structural_rank.py) is a third check at the fine scale: 8 narrower direction channels that keep edge strength, so
-strong edges count most, where CFOG makes every pixel equally loud. It uses the same matching and the same map copies, so it needs no extra disk.
-
-Once per map, Cfog.write stores only an 8-bit copy of the map at each scale. The edge channels are computed per photo on the GPU, because storing
-them would take about 60 GB and computing them on a Jetson's CPU would take too long.
-"""
 import json
 import math
 from pathlib import Path
@@ -24,40 +12,37 @@ from coarse.common import HIT_M, PRIOR_M
 from coarse.photo import canvas_of, load_frame
 from coarse.rankers.dino_tokens import peak_coordinates, peaks
 
-LADDER = (2.0, 4.0, 8.0, 16.0, 32.0)    # fine scales, m per pixel
+LADDER = (2.0, 4.0, 8.0, 16.0, 32.0)
 BINS, SIGMA = 9, 1.0
 STRUCT_BINS = 8
-CELL = 14       # canvas side a multiple of this, as for the other rankers
+CELL = 14
 N_OUT = 20
-TILE = 1024     # pixels per read while writing the map copy
+TILE = 1024
 
 
 def band_of(gsd):
-    """Photo ground pixel size (m) -> (fine, coarse) m per pixel."""
     fine = next((g for g in LADDER if g >= gsd), LADDER[-1])
     return fine, 2 * fine
 
 
 def _conv(x, k):
-    """(H, W) filtered by a small kernel, edges mirrored without repeating the edge pixel, as OpenCV does by default."""
     kh, kw = k.shape
     return F.conv2d(F.pad(x[None, None], (kw // 2, kw // 2, kh // 2, kh // 2), mode="reflect"), k[None, None])[0, 0]
 
 
 def cfog(gray):
-    """(H, W) grey tensor -> (BINS, H, W) float32 oriented-gradient channels."""
     g, dev = gray.float(), gray.device
     sobel = torch.tensor([[-1.0, 0, 1], [-2, 0, 2], [-1, 0, 1]], device=dev)
     gx, gy = _conv(g, sobel), _conv(g, sobel.T.contiguous())
-    r = int(round(SIGMA * 4))       # the kernel size OpenCV picks for float images
+    r = int(round(SIGMA * 4))
     k = torch.exp(-(torch.arange(-r, r + 1, device=dev).float() ** 2) / (2 * SIGMA ** 2))
     k = k / k.sum()
     f = torch.empty((BINS,) + g.shape, device=dev)
-    for c in range(BINS):       # channel by channel: the channels of a full crop are about 1 GB
+    for c in range(BINS):
         t = math.pi * c / BINS
         f[c] = _conv(_conv((gx * math.cos(t) + gy * math.sin(t)).abs(), k[None]), k[:, None])
     del gx, gy
-    prev, first = f[-1].clone(), f[0].clone()   # smooth along the direction axis (circular)
+    prev, first = f[-1].clone(), f[0].clone()
     for c in range(BINS):
         cur = f[c].clone()
         f[c] = (prev + cur + (f[c + 1] if c + 1 < BINS else first)) / 3
@@ -70,7 +55,6 @@ def cfog(gray):
 
 
 def structural(gray):
-    """(H, W) grey tensor -> (STRUCT_BINS, H, W) float32 channels: edge strength per direction, a 3 x 3 blur, each channel scaled to mean 0, spread 1."""
     g, dev = gray.float(), gray.device
     sobel = torch.tensor([[-1.0, 0, 1], [-2, 0, 2], [-1, 0, 1]], device=dev)
     gx, gy = _conv(g, sobel), _conv(g, sobel.T.contiguous())
@@ -84,10 +68,7 @@ def structural(gray):
     return f
 
 
-# ---- Custom-kernel versions (cuda_ops/geoloc_kernels.cu), used by Cfog(dev, fused=True). The functions above stay as the reference. ----
-
 def _gauss(dev):
-    """cfog()'s Gaussian, computed exactly as cfog() computes it, so the kernel gets the same float weights."""
     r = int(round(SIGMA * 4))
     k = torch.exp(-(torch.arange(-r, r + 1, device=dev).float() ** 2) / (2 * SIGMA ** 2))
     return k / k.sum()
@@ -97,7 +78,6 @@ _PRM = {}
 
 
 def _prm(kind, dev):
-    """Constant kernel parameters as float32 on the device, made once per device: the values torch would round the Python scalars to."""
     key = (kind, str(dev))
     if key not in _PRM:
         if kind == "trig":
@@ -110,10 +90,6 @@ def _prm(kind, dev):
 
 
 def cfog_fused(gray, with_sq=False):
-    """cfog() as one kernel: Sobel, 9 directions, both Gaussian passes, the smoothing along directions and the normalisation, with the
-    intermediate images kept on chip. One read of the image and one write of the 9 channels, where cfog() makes about 60 passes over
-    map-sized arrays. Only the order of the 9 terms in each Gaussian sum differs from cfog().
-    with_sq: also return the sum over channels of the squared output, which map_fft() would otherwise build with 9 more passes."""
     K = cuda_ops.ops(gray.device)
     g = gray.float().contiguous()
     f = torch.empty((BINS,) + tuple(g.shape), device=g.device)
@@ -123,7 +99,6 @@ def cfog_fused(gray, with_sq=False):
 
 
 def structural_fused(gray):
-    """structural() with the 8 edge channels from one kernel; the per-channel scaling to mean 0, spread 1 is the original torch code."""
     K = cuda_ops.ops(gray.device)
     g = gray.float().contiguous()
     f = torch.empty((STRUCT_BINS,) + tuple(g.shape), device=g.device)
@@ -135,22 +110,17 @@ def structural_fused(gray):
 
 
 def masked_ncc_fused(Fm, Fsq, shape, q, mask, H0, W0):
-    """masked_ncc() with its element-wise work in kernels: each channel's product is added to the sum in one pass, each variance update
-    (square, divide, subtract) is one pass, the last clamp / multiply / sqrt / divide is one pass that writes only the valid offsets, and
-    one complex buffer is reused throughout. The FFTs are the same torch calls.
-    The kernels index flat memory, so every tensor they get is made contiguous: torch's CUDA FFTs may return strided results (torch 2.11 on an
-    A100 did for the padded rfft2 of a query channel, which stopped the first run on PARAM). .contiguous() is free when the layout is already flat."""
     K = cuda_ops.ops(Fm.device)
     H, W = shape
     n = mask.sum()
     qz = (q - (q * mask).sum((1, 2), keepdim=True) / n) * mask
-    Fmask = torch.fft.rfft2(mask, s=(H, W)).contiguous()    # the kernel conjugates it
+    Fmask = torch.fft.rfft2(mask, s=(H, W)).contiguous()
     Fsq = Fsq.contiguous()
     acc = torch.zeros(Fm.shape[1:], dtype=Fm.dtype, device=Fm.device)
     for c in range(len(Fm)):
         K.cmul_conj(acc, Fm[c].contiguous(), torch.fft.rfft2(qz[c], s=(H, W)).contiguous(), accumulate=True)
     num = torch.fft.irfft2(acc, s=(H, W)).contiguous()
-    P = acc                                                 # no longer needed: reused for every product below
+    P = acc
     K.cmul_conj(P, Fsq, Fmask)
     var_m = torch.fft.irfft2(P, s=(H, W)).contiguous()
     nf = float(n)
@@ -164,19 +134,17 @@ def masked_ncc_fused(Fm, Fsq, shape, q, mask, H0, W0):
 
 
 def masked_ncc(Fm, Fsq, shape, q, mask, H0, W0):
-    """NCC of query channels q (C, h, w) with mask (h, w) at every top-left offset of the map whose rfft2 is Fm (C, ...);
-    Fsq = rfft2 of the map squared and summed over channels. Map statistics are taken under the mask only. Returns (H0 - h + 1, W0 - w + 1)."""
-    H, W = shape  # FFT size (>= map size; offsets that would wrap are cut below)
+    H, W = shape
     n = mask.sum()
     qz = (q - (q * mask).sum((1, 2), keepdim=True) / n) * mask
     Fk = torch.conj(torch.fft.rfft2(mask, s=(H, W)))
-    acc = torch.zeros_like(Fm[0])  # sum channels before the inverse, one channel at a time (a 9-channel product is another map-sized copy)
+    acc = torch.zeros_like(Fm[0])
     for c in range(len(Fm)):
         acc += Fm[c] * torch.conj(torch.fft.rfft2(qz[c], s=(H, W)))
     num = torch.fft.irfft2(acc, s=(H, W))
     del acc
     var_m = torch.fft.irfft2(Fsq * Fk, s=(H, W))
-    for c in range(len(Fm)):  # one channel at a time: sum of map values under the mask, squared
+    for c in range(len(Fm)):
         var_m -= torch.fft.irfft2(Fm[c] * Fk, s=(H, W)) ** 2 / n
     out = num / torch.sqrt(var_m.clamp_min(1e-6) * (qz ** 2).sum())
     h, w = mask.shape
@@ -184,9 +152,6 @@ def masked_ncc(Fm, Fsq, shape, q, mask, H0, W0):
 
 
 def map_fft(f, sq=None):
-    """rfft2 of the map channels and of their squares summed over channels, at an FFT-friendly size: a large prime factor makes cuFFT ask for GBs.
-    Half precision is no option: the masked sums overflow float16 and the variance is a difference of two large near-equal numbers.
-    sq: the sum of squares when the caller already has it (cfog_fused computes it in the same pass)."""
     s = (cv2.getOptimalDFTSize(f.shape[1]), cv2.getOptimalDFTSize(f.shape[2]))
     Fm = torch.empty((f.shape[0], s[0], s[1] // 2 + 1), dtype=torch.complex64, device=f.device)
     own = sq is None
@@ -199,22 +164,17 @@ def map_fft(f, sq=None):
     return Fm, torch.fft.rfft2(sq, s=s), s
 
 
-# feature function -> its kernel version: (image, want the sum of squares) -> (channels, sum of squares or None)
 FUSED = {cfog: lambda g, with_sq: cfog_fused(g, True) if with_sq else (cfog_fused(g), None),
          structural: lambda g, with_sq: (structural_fused(g), None)}
 
 
 class Cfog:
-    def __init__(self, dev, fused=False, antialias=False):
-        """fused: CFOG and structural features and the masked NCC through the custom kernels (cuda_ops) when they can be built for dev;
-        otherwise, and by default, the original torch code."""
+    def __init__(self, dev, fused=False):
         self.dev = dev
         self.fused = bool(fused) and cuda_ops.ops(dev) is not None
-        self.antialias = bool(antialias)       # photo canvases blurred before shrinking (photo.rectify); default off
 
     @staticmethod
     def write(d, scene, gsd, log):
-        """An 8-bit copy of the map at gsd m per pixel, as one file that can be read in parts."""
         d = Path(d)
         d.mkdir(parents=True, exist_ok=True)
         b = scene.b
@@ -230,7 +190,6 @@ class Cfog:
 
     @staticmethod
     def crop(d, gsd, x, y, n):
-        """n x n pixels of the map copy, nearest to top-left corner (x, y); zero off the map. -> (crop, x, y of its real corner)."""
         d = Path(d)
         m = json.load(open(d / f"pan_{gsd:g}.json"))
         a = np.load(d / f"pan_{gsd:g}.npy", mmap_mode="r")
@@ -242,17 +201,16 @@ class Cfog:
             out[r1 - r0:r2 - r0, c1 - c0:c2 - c0] = a[r1:r2, c1:c2]
         return out, m["x0"] + c0 * gsd, m["y0"] - r0 * gsd
 
-    def _prepare(self, f, img, north, folder, gsd, px, py, err_cfg, dyaw, dscale):
-        canvas, mask = canvas_of(f, img, north, gsd, CELL, err_cfg, dyaw, dscale, antialias=self.antialias)
+    def _prepare(self, f, img, north, folder, gsd, px, py):
+        canvas, mask = canvas_of(f, img, north, gsd, CELL)
         mask = cv2.erode((mask > 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
         half = PRIOR_M + canvas.shape[0] * gsd / 2
         n = int(math.ceil(2 * half / gsd))
         crop, wx0, wy0 = self.crop(folder, gsd, px - half, py + half, n)
         return canvas, mask, crop, wx0, wy0
 
-    def one(self, f, img, north, folder, gsd, px, py, err_cfg, feat=cfog, dyaw=0.0, dscale=1.0):
-        """One photo at one scale. -> (spots best first, z). A spot is the photo's centre."""
-        prepared = self._prepare(f, img, north, folder, gsd, px, py, err_cfg, dyaw, dscale)
+    def one(self, f, img, north, folder, gsd, px, py, feat=cfog):
+        prepared = self._prepare(f, img, north, folder, gsd, px, py)
         return self._rank(prepared, feat, gsd, px, py)
 
     def _rank(self, prepared, feat, gsd, px, py):
@@ -272,7 +230,6 @@ class Cfog:
             del fm
             ncc = masked_ncc(Fm, Fsq, shape, feat(torch.from_numpy(canvas).to(dev)), torch.from_numpy(mask).to(dev), n, n)
         del Fm, Fsq
-        # ncc[i, j]: photo top-left at crop pixel (i, j), so the photo centre is at (wx0 + (j + wq / 2) gsd, wy0 - (i + hq / 2) gsd)
         xs = wx0 + (wq / 2 + torch.arange(ncc.shape[1], device=dev)) * gsd
         ys = wy0 - (hq / 2 + torch.arange(ncc.shape[0], device=dev)) * gsd
         yy, xx = torch.meshgrid(ys, xs, indexing="ij")
@@ -283,22 +240,17 @@ class Cfog:
         z = float((v[0] - ncc[allow].mean()) / ncc[allow].std().clamp(min=1e-9))
         return peak_coordinates(xx, yy, ix, iy), z
 
-    def locate(self, f, scene, folder, px, py, err_cfg=None, dyaw=0.0, dscale=1.0):
-        """One photo, one check at a time to keep memory low. -> {"cfog_fine" | "cfog_coarse" | "struct": (spots best first, z)}.
-        dyaw, dscale: correction to the reported heading and height, normally the token search's winning hypothesis."""
+    def locate(self, f, scene, folder, px, py):
         img = load_frame(f["path"], f["cam"])
         north = scene.north_az(float(f["lat"]), float(f["lon"]))
         out = {}
         fine, coarse = band_of(f["gsd"])
-        err_cfg = err_cfg or {}
-        # Both fine-scale rankers read the same pixels. Share only CPU arrays within this call.
-        prepared_fine = self._prepare(f, img, north, folder, fine, px, py, err_cfg, dyaw, dscale)
+        prepared_fine = self._prepare(f, img, north, folder, fine, px, py)
         for name, gsd, feat in (("cfog_fine", fine, cfog), ("cfog_coarse", coarse, cfog), ("struct", fine, structural)):
             if gsd == fine:
                 out[name] = self._rank(prepared_fine, feat, gsd, px, py)
             else:
-                out[name] = self.one(f, img, north, folder, gsd, px, py, err_cfg, feat, dyaw, dscale)
-            if self.dev == "cuda":   # after each ranker, as the board runs of the_chosen_one measured it: early fine matches on its own CUDA stream
-                # while CFOG runs, and blocks cached by one stream are not reused by the other (main 6e2df1a moved this after the loop; not board-tested with early fine)
+                out[name] = self.one(f, img, north, folder, gsd, px, py, feat)
+            if self.dev == "cuda":
                 torch.cuda.empty_cache()
         return out

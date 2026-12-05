@@ -1,1 +1,0 @@
-{"_comment": "comparison run: the merged pipeline with the abstention layer on (veto only, rescue off), using the first fit's model from full_v_abstention (fitted on full_v logs before the speed-ups; failed its pass rules)", "abstain_model": "/scratch/yashm.iitp/full_v/repo_v4/results/abst_fullv_2026-11-09/ev_final.json"}

@@ -1,1 +1,0 @@
-{"_comment": "final run: the merged pipeline with the abstention layer on (veto only, rescue off), model refitted on the merged pipeline's own logs (tools/param/abst_final.sbatch)", "abstain_model": "/scratch/yashm.iitp/full_v/abst_merged/fit/ev_final.json"}

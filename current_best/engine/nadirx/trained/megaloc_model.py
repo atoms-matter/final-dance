@@ -1,9 +1,3 @@
-"""Trainable MegaLoc photo side for ML-1, built from coarse-pipeline's Heads so training and scoring run the same network.
-
-Blocks 1-7 run through the shared ext.trunk. This model owns copies of MegaLoc's blocks 8-12, its norm and its aggregator. LoRA goes on
-qkv, proj, fc1, fc2 of blocks 8-12 and starts at zero, and the aggregator's small parts train from their released values, so an
-untrained model equals MegaLoc. The final linear layer stays frozen.
-"""
 import copy
 
 import torch
@@ -40,7 +34,6 @@ class TrainedMegaLoc(nn.Module):
             p.requires_grad_(n.startswith(TRAINED))
 
     def forward(self, x):
-        """Normalised image (B, 3, 322, 322) -> MegaLoc descriptor, unit length."""
         ext = self.ext[0]
         with torch.autocast("cuda", enabled=x.device.type == "cuda"):
             with torch.no_grad():

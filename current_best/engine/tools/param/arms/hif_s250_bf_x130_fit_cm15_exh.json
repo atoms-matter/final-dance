@@ -1,1 +1,0 @@
-{"_comment": "4c crop side (16 Nov): exh3_fit arm with crop_margin 1.5 (crop = tile + 1.5 x footprint instead of 1.0): coarse-miss class", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307, "match_canvas": "fit", "crop_margin": 1.5}, "exhaustive": true}

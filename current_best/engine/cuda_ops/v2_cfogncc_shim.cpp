@@ -1,5 +1,3 @@
-// Test-only: v2_cfogncc.cu compiled for the CPU with cpu_shim.h behind one C entry point with cuLaunchKernel's calling convention
-// (see shim_api.cpp). cuda_ops/v2_cfogncc.py loads it with ctypes and drives it with the same launcher code as the GPU build.
 #define GEOLOC_SHIM
 #include <string>
 

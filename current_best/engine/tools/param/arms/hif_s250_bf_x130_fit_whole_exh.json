@@ -1,1 +1,0 @@
-{"_comment": "W1: hif_s250_bf_x130_fit_exh + map_side whole (the whole crop in one LoFTR call per candidate)", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307, "match_canvas": "fit", "map_side": "whole"}, "exhaustive": true}

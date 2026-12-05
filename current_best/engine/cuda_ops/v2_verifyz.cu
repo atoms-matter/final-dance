@@ -1,18 +1,3 @@
-// speed_v2 / verifyz: the 25-shift x 9-channel masked NCC of verify_z (fine_bs/nadir/ir_engine.py) in one kernel.
-//
-// verify_z compares, for 25 offsets (dx, dy) (0 and the 24 ring offsets), the 9 CFOG channels of the warped query Fq with those of the
-// map crop Fc over the eroded footprint mask M. In the source frame p = (y, x) of the query, the set of valid pixels for an offset is
-//     S = { p : M[p] and p + (dy, dx) inside the crop },   a = Fq[c][p],   b = Fc[c][p + (dy, dx)]        (== numpy roll + zeroed wrap)
-// and the value is the Pearson correlation of a and b over S (0 when the denominator is 0), averaged over channels by the caller.
-//
-// One block per (channel, shift, candidate): grid (9 * 25, ncand), 256 threads laid out as 8 rows x 32 columns (coalesced along x).
-// Two passes over the same region: pass 1 sums a, b and counts; pass 2 sums (a - mean_a)^2, (b - mean_b)^2, (a - mean_a)(b - mean_b), so
-// no catastrophic cancellation (E[x^2] - E[x]^2) happens. Every per-thread sum is a Neumaier-compensated float32 sum; the block reduction is
-// a 256-leaf tree in float32 (shared memory only, no shuffles or atomics, so the CPU shim can run it). Net error ~ 1e-7 relative per sum,
-// the same size as numpy's float32 pairwise sums that the original uses.
-// Candidates are packed: desc[4*i] = h, desc[4*i+1] = w, desc[4*i+2] = float offset of candidate i's (9, h, w) block in Fq and Fc,
-// desc[4*i+3] = byte offset of its (h, w) mask in M. shifts[2*s] = dx, shifts[2*s+1] = dy.
-// out[(i * 25 + s) * 9 + c] = NCC of channel c; cnt[i * 25 + s] = |S| (the caller makes the value NaN when |S| < 200).
 #ifdef GEOLOC_SHIM
 #include <cmath>
 #include "cpu_shim.h"
@@ -23,7 +8,6 @@
 #define VZ_NCH 9
 #define VZ_T 256
 
-// Neumaier compensated add: s is the running sum, c the running compensation (float32)
 __device__ __forceinline__ void vz_add(float& s, float& c, float x) {
     const float t = __fadd_rn(s, x);
     if (fabsf(s) >= fabsf(x)) c = __fadd_rn(c, __fadd_rn(__fsub_rn(s, t), x));
@@ -31,7 +15,6 @@ __device__ __forceinline__ void vz_add(float& s, float& c, float x) {
     s = t;
 }
 
-// sums three per-thread values over the block (tree, float32); every thread returns with the totals in r0[0], r1[0], r2[0]
 __device__ __forceinline__ void vz_reduce3(float a, float b, float c, float* r0, float* r1, float* r2) {
     const int t = threadIdx.x;
     r0[t] = a; r1[t] = b; r2[t] = c;
@@ -47,7 +30,7 @@ KERNEL void v2vz_ncc(const float* __restrict__ Fq, const float* __restrict__ Fc,
     __shared__ float r0[VZ_T];
     __shared__ float r1[VZ_T];
     __shared__ float r2[VZ_T];
-    const int cand = blockIdx.y, c = blockIdx.x / VZ_NSHIFT, s = blockIdx.x % VZ_NSHIFT;   // shift fastest: blocks that run together share two planes (L2)
+    const int cand = blockIdx.y, c = blockIdx.x / VZ_NSHIFT, s = blockIdx.x % VZ_NSHIFT;
     const int h = desc[4 * cand], w = desc[4 * cand + 1];
     const size_t plane = (size_t)h * w;
     const float* fq = Fq + (size_t)desc[4 * cand + 2] + (size_t)c * plane;
@@ -72,7 +55,7 @@ KERNEL void v2vz_ncc(const float* __restrict__ Fq, const float* __restrict__ Fc,
     vz_reduce3(__fadd_rn(sa, ca), __fadd_rn(sb, cb), n, r0, r1, r2);
     const float tot_n = r2[0];
     const float ma = tot_n > 0.0f ? __fdiv_rn(r0[0], tot_n) : 0.0f, mb = tot_n > 0.0f ? __fdiv_rn(r1[0], tot_n) : 0.0f;
-    __syncthreads();                                         // everyone has read r*[0] before the arrays are reused
+    __syncthreads();
     float saa = 0.0f, caa = 0.0f, sbb = 0.0f, cbb = 0.0f, sab = 0.0f, cab = 0.0f;
     for (int y = ylo + ty; y < yhi; y += VZ_T / 32) {
         const size_t ro = (size_t)y * w, rs = (size_t)(y + dy) * w + dx;

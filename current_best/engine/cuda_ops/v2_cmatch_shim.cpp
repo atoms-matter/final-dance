@@ -1,5 +1,3 @@
-// Test-only: v2_cmatch.cu compiled for the CPU with cpu_shim.h behind one C entry point with cuLaunchKernel's calling convention
-// (kernel name, grid, block, array of pointers to the arguments). cuda_ops/v2_cmatch.py loads it with ctypes (use_cpu_shim).
 #define GEOLOC_SHIM
 #include <string>
 

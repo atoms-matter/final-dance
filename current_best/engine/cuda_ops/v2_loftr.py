@@ -1,12 +1,4 @@
-"""Launcher for v2_loftr.cu (LoFTR linear attention, encoder-layer LayerNorm fusions, fine matching, unfold-gather); see nadirx/loftr_v2.py.
-
-ops(dev) -> Ops, or None when the kernels can't be built there (callers then keep the original torch code). Same scheme as cuda_ops/__init__.py:
-NVRTC on CUDA, use_cpu_shim(path) for the tests (v2_loftr_shim.cpp built by build_shim()).
-"""
 import ctypes
-import os
-import shutil
-import subprocess
 import warnings
 from pathlib import Path
 
@@ -16,15 +8,14 @@ from cuda_ops import _pack
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "v2_loftr.cu"
-GPU_BLOCKS = dict(AT=256, LT=128, FT=256)           # threads per block on a GPU (the .cu defaults)
-SHIM_BLOCKS = dict(AT=64, LT=32, FT=64)             # the CPU build, so a block (one real thread per GPU thread) starts quickly
-# argument kinds: p tensor (pointer), i int32, f float32
+GPU_BLOCKS = dict(AT=256, LT=128, FT=256)
+SHIM_BLOCKS = dict(AT=64, LT=32, FT=64)
 SIGS = {"la_kv_f32": "ppiiiiiip", "la_kv_f16": "ppiiiiiip", "la_q_f32": "pipiiiiiifp", "la_q_f16": "pipiiiiiifp",
         "la_small_f32": "pppiiiiiiifp", "la_small_f16": "pppiiiiiiifp", "ln_cat_f32": "ppppifp", "ln_cat_f16": "ppppifp",
         "ln_add_f32": "ppppifp", "ln_add_f16": "ppppifp", "fine_match_f32": "ppiiifp", "unfold_gather_f32": "ppiiiiiiip",
         "unfold_gather_f16": "ppiiiiiiip"}
-QPB = 64                    # queries per block of la_q
-SMALL = 64                  # sequences up to this length use the single-kernel la_small
+QPB = 64
+SMALL = 64
 _state = {"cuda": {}, "cuda_err": {}, "shim": None}
 
 
@@ -47,14 +38,11 @@ class Ops:
 
     @staticmethod
     def _tok(t, B, n, H, D, what):
-        """Row stride (elements per token) of a (B, n, H, D) view whose head dim is contiguous."""
         assert t.shape == (B, n, H, D) and t.stride(3) == 1 and t.stride(2) == D and t.stride(0) == n * t.stride(1) and t.stride(1) >= H * D, \
             f"{what}: need a (B, n, H, D) view with contiguous heads, got shape {tuple(t.shape)} strides {t.stride()}"
         return t.stride(1)
 
     def attention(self, q, k, v, eps=1e-6, splits=None):
-        """LinearAttention.forward (no masks): q (B, L, H, D), k and v (B, S, H, D), D in (16, 32), float32 or float16, tokens may have a row stride
-        larger than H * D (slices of a fused projection). -> (B, L, H * D) contiguous, same dtype as q."""
         B, L, H, D = q.shape
         S = k.shape[1]
         assert D in (16, 32) and q.dtype == k.dtype == v.dtype, "D 16 or 32, one dtype"
@@ -72,7 +60,6 @@ class Ops:
         return out
 
     def ln_cat(self, x, msg, w, b, eps, half_out):
-        """x (R, C) float32, msg (R, C) float32 or float16 -> (R, 2C): [x, LayerNorm(msg)] in float16 if half_out else float32."""
         R, C = x.shape
         assert x.dtype == torch.float32 and msg.shape == x.shape and x.is_contiguous() and msg.is_contiguous() and C <= 256
         assert (msg.dtype == torch.float16) == bool(half_out), "the half variant takes half messages and writes half"
@@ -81,7 +68,6 @@ class Ops:
         return out
 
     def ln_add(self, x, msg, w, b, eps):
-        """x + LayerNorm(msg): x (R, C) float32, msg float32 or float16 -> float32."""
         R, C = x.shape
         assert x.dtype == torch.float32 and msg.shape == x.shape and x.is_contiguous() and msg.is_contiguous() and C <= 256
         out = torch.empty_like(x)
@@ -89,7 +75,6 @@ class Ops:
         return out
 
     def fine_match(self, f0, f1, W, temp):
-        """f0, f1 (M, W * W, C) float32 -> (M, 3): expected x, y on the normalised grid and std_x + std_y of the softmax heat map."""
         M, WW, C = f0.shape
         assert f1.shape == f0.shape and f0.dtype == f1.dtype == torch.float32 and f0.is_contiguous() and f1.is_contiguous()
         assert WW == W * W and WW <= 64 and C % 8 == 0 and C <= 256 and W >= 2
@@ -99,7 +84,6 @@ class Ops:
         return out
 
     def unfold_gather(self, feat, ids, out, W, stride, pad, Lw):
-        """feat (C, Hf, Wf) one image, ids (n,) int32 window numbers, out (n, W * W, C) same dtype: F.unfold(...) then select, no unfolded map."""
         C, Hf, Wf = feat.shape
         n = ids.numel()
         assert feat.is_contiguous() and out.is_contiguous() and ids.dtype == torch.int32 and out.shape == (n, W * W, C) and out.dtype == feat.dtype
@@ -108,7 +92,6 @@ class Ops:
 
 
 def ops(dev):
-    """Kernel functions for `dev` or None. CUDA: compiled on the first call per device (a failure is warned about once and remembered)."""
     dev = torch.device(dev)
     if dev.type == "cpu":
         return _state["shim"]
@@ -127,7 +110,6 @@ def ops(dev):
 
 
 def use_cpu_shim(path, blocks=None):
-    """Tests: run the kernels on the CPU from the shared library at `path` (build_shim); None turns it off."""
     if not path:
         _state["shim"] = None
         return
@@ -141,13 +123,3 @@ def use_cpu_shim(path, blocks=None):
             raise RuntimeError(e.decode())
 
     _state["shim"] = Ops(run, "cpu", blocks or SHIM_BLOCKS, "CPU shim")
-
-
-def build_shim(tmp, blocks=None, extra=()):
-    """Compile v2_loftr_shim.cpp for the CPU into `tmp` -> path of the shared library (clang++ / g++, no CUDA)."""
-    cxx = os.environ.get("CXX") or shutil.which("clang++") or shutil.which("g++") or "c++"
-    blocks = blocks or SHIM_BLOCKS
-    lib = Path(tmp) / "libv2_loftr_shim.so"
-    cmd = [cxx, "-std=c++20", "-ffp-contract=off", f"-I{HERE}", "-O2", "-shared", "-fPIC"] + [f"-D{k}={v}" for k, v in blocks.items()] + list(extra)
-    subprocess.run(cmd + [str(HERE / "v2_loftr_shim.cpp"), "-o", str(lib)], check=True)
-    return lib

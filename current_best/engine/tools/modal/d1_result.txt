@@ -1,4 +1,0 @@
-all         n 500  W on 0.9412  W off 0.9316  delta +0.0096 [-0.0044, +0.0325]  better 8 worse 5  wrong 0 vs 1
-new wrong (W on -20, off not): []
-paths W on  {'fine': 450, 'last_answer': 20, 'fallback_guess': 18, 'coarse_guess': 7, 'corro_safe': 5}  median s 8.1 p95 26.6 over30 0
-paths W off {'fine': 448, 'last_answer': 22, 'fallback_guess': 20, 'coarse_guess': 8, 'corro_safe': 2}  median s 8.1 p95 26.7 over30 0

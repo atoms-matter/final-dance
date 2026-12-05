@@ -1,5 +1,3 @@
-"""Launcher for cuda_ops/v2_verifyz.cu (the verify_z masked NCC). ops(dev) -> VOps, or None when the kernel can't be built there
-(callers then use the torch version). use_cpu_shim(path) runs the same source on the CPU for tests (tests/check_verifyz_v2.py builds it)."""
 import ctypes
 import warnings
 from pathlib import Path
@@ -10,7 +8,7 @@ from cuda_ops import _pack
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "v2_verifyz.cu"
-SIGS = {"v2vz_ncc": "pppppp" + "p"}      # Fq, Fc, M, desc, shifts, out, cnt
+SIGS = {"v2vz_ncc": "pppppp" + "p"}
 NSHIFT, NCH, T = 25, 9, 256
 _state = {"cuda": {}, "cuda_err": {}, "shim": None}
 
@@ -20,8 +18,6 @@ class VOps:
         self.run, self.dev, self.backend = run, torch.device(dev), backend
 
     def ncc(self, Fq, Fc, M, desc, shifts, out, cnt, ncand):
-        """Fq, Fc: packed (9, h, w) float32 blocks of ncand candidates; M: packed uint8 masks; desc int32 (ncand, 4) = h, w, float offset, byte offset;
-        shifts int32 (25, 2) = dx, dy; out float32 (ncand, 25, 9); cnt int32 (ncand, 25). All contiguous on self.dev."""
         for t, dt in ((Fq, torch.float32), (Fc, torch.float32), (M, torch.uint8), (desc, torch.int32), (shifts, torch.int32),
                       (out, torch.float32), (cnt, torch.int32)):
             assert t.dtype == dt and t.is_contiguous() and t.device.type == self.dev.type, "v2vz_ncc: dtype / contiguity / device"

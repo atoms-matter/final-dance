@@ -1,12 +1,3 @@
-"""`code/run serve`: the organisers' protocol (docs/PS_SPEC.md) with decision 7's deadline.
-
-Two processes. The worker loads the models once and runs frames; after every step it sends its current full decision. The supervisor reads
-stdin (CSV header, then one row per image), hands each row to the worker with a deadline, and prints exactly one
-`RESULT,<file>,<match|no_match>,<lat>,<lon>,<conf>` line: when the worker finishes, or with the latest decision once it is still busy `answer_grace_s` past `answer_s`.
-The worker's clock reads 0 from `answer_s` (28.5 s) on, so it stops at its next check; the supervisor keeps waiting for it until
-`answer_s + answer_grace_s` (30 s), so a short overrun is paid by its own frame and the next frame finds the worker free. Only a
-worker still busy `kill_after_s` after the answer (or dead) is killed and restarted. Logs go to stderr; stdout carries only READY and RESULT lines.
-"""
 import csv
 import io
 import json
@@ -22,15 +13,11 @@ def log(m):
 
 
 def _worker(conn, cfg):
-    # 1 Dec: the worker's stdout goes to stderr. Loaders print to stdout (match_minima.py: MATCHER_CKPT, SWAP_LOADED), and the serve test saw
-    # MATCHER_CKPT as the first stdout line instead of READY. Only the supervisor writes the protocol (READY / RESULT) to the real stdout.
     os.dup2(2, 1)
     sys.stdout = sys.stderr
     try:
         import torch
-        import importlib
-        mod, cls = cfg.get("pipeline", "nadirx.pipeline:Pipeline").split(":")     # tests swap in a fake pipeline
-        Pipeline = getattr(importlib.import_module(mod), cls)
+        from nadirx.pipeline import Pipeline
         torch.manual_seed(int(cfg.get("seed", 42)))
         pl = Pipeline(cfg, "cuda" if torch.cuda.is_available() else "cpu", log)
         pl.warm()
@@ -58,7 +45,6 @@ def _worker(conn, cfg):
 
 
 def fmt(name, d):
-    """One RESULT line. Anything but a finite position gives empty fields; conf is clipped to [0, 1]."""
     import math
     st = "match" if d and d.get("status") == "match" else "no_match"
     lat, lon, conf = (d or {}).get("lat"), (d or {}).get("lon"), (d or {}).get("conf")
@@ -72,7 +58,7 @@ def fmt(name, d):
 class Supervisor:
     def __init__(self, cfg):
         self.cfg, self.p, self.conn = cfg, None, None
-        self.busy_until, self._last = None, None     # monotonic time after which a still-busy worker is killed; its frame id
+        self.busy_until, self._last = None, None
 
     def start(self):
         self.stop()
@@ -91,8 +77,6 @@ class Supervisor:
         self.ready = True
 
     def start_async(self):
-        """audit 19 Nov: (re)start the worker WITHOUT waiting for it: frames that arrive before it is ready are answered no_match at once,
-        so a restart never pushes a frame past the 60 s failure limit (3 failures in a row zero the rest of the run)."""
         self.stop()
         ctx = mp.get_context("spawn")
         a, b = ctx.Pipe()
@@ -104,7 +88,6 @@ class Supervisor:
         log("worker restarting in the background")
 
     def _check_ready(self, until):
-        """Wait at most until `until` (monotonic) for the restarting worker's ready message. -> True when ready."""
         if getattr(self, "ready", True):
             return True
         left = until - time.monotonic()
@@ -135,11 +118,9 @@ class Supervisor:
         self.p = self.conn = None
 
     def infer(self, row):
-        """-> (decision or None, reason, seconds). audit 19 Nov: the frame's clock starts when its row arrives (a restart counts against it),
-        and a dead or stuck worker is restarted in the background while this frame is answered no_match at once."""
         t0 = time.monotonic()
-        deadline = t0 + float(self.cfg.get("answer_s", 28.5))     # the worker's clock
-        hard = deadline + max(0.0, float(self.cfg.get("answer_grace_s", 1.5)))     # the RESULT line's: wait this long for a late finish
+        deadline = t0 + float(self.cfg.get("answer_s", 28.5))
+        hard = deadline + max(0.0, float(self.cfg.get("answer_grace_s", 1.5)))
         latest = None
         try:
             if self.conn is None or self.p is None or not self.p.is_alive():
@@ -169,7 +150,6 @@ class Supervisor:
                     reason = "engine_error"
                     break
         except (EOFError, OSError):
-            # Retain the process handle so the next request can reap a failed worker before starting another.
             if self.conn is not None:
                 self.conn.close()
                 self.conn = None
@@ -182,10 +162,7 @@ class Supervisor:
             if now >= deadline:
                 return False
             left = min(self.busy_until, deadline - 1.0) - now
-            # A finished worker can have its terminal message queued when requests arrive slowly.
             if not self.conn.poll(max(0.0, left)):
-                # 4 Dec: decided by which limit the wait was aimed at, not only by the clock: poll() can return a little before
-                # busy_until, which used to drop this frame as previous_frame_busy and leave the stuck worker for the next one
                 if self.busy_until <= deadline - 1.0 or time.monotonic() >= self.busy_until:
                     log("worker still busy after the kill margin: restarting it in the background")
                     self.start_async()

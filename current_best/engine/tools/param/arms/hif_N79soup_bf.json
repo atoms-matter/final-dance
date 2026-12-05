@@ -1,1 +1,0 @@
-{"_comment": "stage 6: soup of N7 + N9 s250-s750 (whole backbone trained, two seeds), layer-8 brute force; inlier settings = hif_s250_bf x 1.240 (T ratio) x 1.00", "fine_over": {"loftr_thr": 0.0, "accept_thr": 131, "fallback_accept_thr": 171, "centre_accept_thr": 171, "early_exit": 293}, "s250": "/scratch/yashm.iitp/hif_fine_v1/stage5/soups/N79_s250-750.ckpt"}

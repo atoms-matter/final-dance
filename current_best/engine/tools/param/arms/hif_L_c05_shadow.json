@@ -1,1 +1,0 @@
-{"_comment": "hif: L c05 68/88 + log_shadow (each candidate position logged; answers unchanged)", "s250": "/scratch/yashm.iitp/hif_fine_v1/ft_run2/runs/L_G1000_mined/minima_loftr_ft_s1000.ckpt", "fine_over": {"loftr_thr": 0.05, "accept_thr": 68, "fallback_accept_thr": 88, "centre_accept_thr": 88, "log_shadow": true}}

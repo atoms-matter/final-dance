@@ -1,6 +1,3 @@
-"""Launcher for cuda_ops/v2_cmatch.cu (LoFTR coarse matching v2: log-domain arg-max, no transposed copy, temperature inside the kernels).
-ops(dev) -> CMOps, or None when the kernels can't be built there (callers then use fused_match v1 or the original). use_cpu_shim(path) runs the
-same source on the CPU for tests (tests/check_cmatch_v2.py builds it)."""
 import ctypes
 import warnings
 from pathlib import Path
@@ -20,7 +17,6 @@ _state = {"cuda": {}, "cuda_err": {}, "shim": None}
 
 
 def inv_temperature(temp):
-    """1 / T as torch computes it for `half_tensor / T` (float32 reciprocal of the float32 scalar), so s = half(raw * invT) is torch's value."""
     return float(np.float32(1.0) / np.float32(temp))
 
 
@@ -37,13 +33,11 @@ class CMOps:
         del keep
 
     def match(self, raw, inv_t, thr, border, h0, w0, h1, w1):
-        """raw (L, S) = einsum of the scaled features (float16 under autocast, or float32), before / temperature.
-        -> (valid uint8 (L,), arg int32 (L,), best float32 (L,)): row i matches column arg[i] with confidence best[i] where valid[i]."""
         assert raw.dim() == 2 and raw.dtype in (torch.float16, torch.float32)
         L, S = raw.shape
         assert L == h0 * w0 and S == h1 * w1
         sfx = "f16" if raw.dtype == torch.float16 else "f32"
-        M = raw.view(torch.int16) if sfx == "f16" else raw          # same bytes; the kernel reads fp16 bits
+        M = raw.view(torch.int16) if sfx == "f16" else raw
         f32 = dict(device=raw.device, dtype=torch.float32)
         nch = max(1, min(self.nchunk, L))
         per = (L + nch - 1) // nch

@@ -1,13 +1,3 @@
-"""Thermal-Oblique (ScalLoc, gs://stars-data-team/datasets/thermal-oblique): the oblique camera model, the rectified query and the two oblique position outputs.
-
-The camera is the Thermal-UAV one (DJI M4T thermal, 12 mm, 1280 x 1024, f = 2001.06 px, centre principal point, no distortion given): the CSV has no intrinsics, they are ASSUMED from the
-ScalLoc configuration (configuration.py VGGT_FIXED_SOURCE_INTRINSICS) and the Thermal-UAV metadata. CSV fields: lat, lon (the drone), rel_height (above take-off, constant within a flight),
-pitch (DJI: 0 = horizon, -90 = nadir; here -27 .. -40), roll (always 0), yaw (azimuth of the image UP direction, clockwise from north, per the ScalLoc geometry: ground point = camera +
-range * (sin yaw, cos yaw)), TargetLatitude/Longitude (all zero). Height is assumed to be height above ground (flat ground), like Thermal-UAV.
-
-Gimbal convention (Ideaforge oblique_experiment.gimbal_camera_to_ned): OpenCV camera -> NED, heading frame (north = image-up direction) tilted down by the depression angle. The two
-conventions the calibration decides (scripts/oblique_calibrate.py): the yaw offset added to the CSV yaw and how the pitch gives the depression below the horizon.
-"""
 from dataclasses import dataclass
 
 import numpy as np
@@ -17,14 +7,14 @@ from nadir import rectification as RT
 from nadir.geo import offset_latlon, px_to_latlon
 
 W_PX, H_PX = 1280, 1024
-F_PX = 2001.0577474459521  # 12 mm focal length over the 9.83 mm sensor diagonal at 1280 x 1024 (ScalLoc); the Thermal-UAV 35.4 deg HFOV gives 2005.4
+F_PX = 2001.0577474459521
 
 
 @dataclass(frozen=True)
 class Convention:
-    yaw_offset_deg: float = 0.0  # added to the CSV yaw: the azimuth of the image-up direction
-    depression: str = "abs_pitch"  # "abs_pitch": the camera looks |pitch| below the horizon (DJI, -90 = nadir); "complement": 90 - |pitch|
-    kind: str = "gimbal"  # "gimbal": the CSV yaw / pitch above (roll 0); "ps": the revised-PS body attitude (nadir.position.camera_to_ned: yaw, pitch, roll, pitch = roll = 0 is nadir, image up = yaw + 180), as the d1 dev data
+    yaw_offset_deg: float = 0.0
+    depression: str = "abs_pitch"
+    kind: str = "gimbal"
 
 
 def camera():
@@ -41,7 +31,6 @@ def depression_deg(pitch, conv):
 
 
 def camera_to_ned(rec, conv):
-    """Camera -> NED rotation of a record (attitude_deg yaw / pitch from the CSV, roll is 0): optical axis = (cos t, 0, sin t) in the heading frame (forward, right, down)."""
     att = rec["attitude_deg"]
     if conv.kind == "ps":
         return P.camera_to_ned(att["yaw"] + conv.yaw_offset_deg, att["pitch"], att["roll"])
@@ -57,20 +46,11 @@ def centre_px(cam=None):
 
 
 def optical_ne(rec, conv):
-    """(north, east) metres of the ground point under the optical axis, from the camera's vertical foot (flat ground, height_agl_m)."""
     r = camera_to_ned(rec, conv)[:, 2]
     return rec["height_agl_m"] * r[:2] / r[2]
 
 
-def record(row, name, prior=None):
-    """A manifest row of the engine from one Thermal_info.csv row (raw CSV attitude: the convention is the engine's config, not the data's)."""
-    return dict(name=name, camera=camera(), attitude_deg=dict(yaw=float(row["yaw"]), pitch=float(row["pitch"]), roll=float(row["roll"])),
-                height_takeoff_m=float(row["rel_height"]), height_agl_m=float(row["rel_height"]), **({} if prior is None else dict(prior_lat=prior[0], prior_lon=prior[1])))
-
-
 class Rectified:
-    """A north-up rectified window of an oblique frame at `gsd` m/px, centred on the optical-axis ground point: .image (uint8), .valid_fraction and the pixel maps back to the original frame
-    (`to_original`) and of the original image centre into the window (`centre`)."""
 
     def __init__(self, native, rec, conv, gsd, shape):
         self.rec, self.conv, self.gsd = rec, conv, gsd
@@ -85,27 +65,21 @@ class Rectified:
 
 
 def position_ray(H, rq, tile, tshape, ray_scale=1.0, ray_rot_deg=0.0):
-    """The UAV position of a homography (rectified window -> map crop): the optical-axis ground point through H, minus the ray offset (the camera's vertical foot is height / tan(depression)
-    behind it along the heading). dict(lat, lon, ground_lat, ground_lon, offset_n, offset_e)."""
     p = np.asarray(H, float) @ np.r_[rq.centre, 1.0]
     glat, glon = px_to_latlon(p[0] / p[2], p[1] / p[2], tile, tshape[1], tshape[0])
-    n, e = -rq.axis_ne * ray_scale  # ray_scale = matched height over the assumed one (config height_match), 1 otherwise
-    if ray_rot_deg:  # audit 19 Nov (rot_turn_min_deg): the offset turned by the homography's rotation (a compass error shows as a large image rotation)
+    n, e = -rq.axis_ne * ray_scale
+    if ray_rot_deg:
         c_, s_ = np.cos(np.radians(ray_rot_deg)), np.sin(np.radians(ray_rot_deg)); n, e = n * c_ - e * s_, n * s_ + e * c_
     lat, lon = offset_latlon(glat, glon, e, n)
     return dict(lat=float(lat), lon=float(lon), ground_lat=float(glat), ground_lon=float(glon), offset_n=float(n), offset_e=float(e))
 
 
 def position_pnp(inlier_pts, rq, tile, tshape, crop_gsd, max_attitude_error_deg=15.0):
-    """Camera position by planar PnP (IPPE, nadir.position.planar_position) from the RANSAC inliers: object points = crop pixels as metres on the ground plane (north, east, 0) around the
-    crop centre, image points = window pixels traced back to the ORIGINAL frame. A planar fit has a two-pose ambiguity: select by reprojection, but only use it when its camera attitude is
-    consistent with the recorded gimbal attitude. Otherwise return None and let the caller retain the ray position. None if < 6 inliers, no pose, or the selected pose exceeds the
-    declared attitude gate; else dict(lat, lon, height_m, reprojection_px, attitude_error_deg, n_candidates)."""
     pts = np.asarray(inlier_pts, float)
     if len(pts) < 6:
         return None
     th, tw = tshape
-    obj = np.c_[(th / 2 - pts[:, 3]) * crop_gsd, (pts[:, 2] - tw / 2) * crop_gsd, np.zeros(len(pts))]  # as nadir.uav_position.planar_pnp
+    obj = np.c_[(th / 2 - pts[:, 3]) * crop_gsd, (pts[:, 2] - tw / 2) * crop_gsd, np.zeros(len(pts))]
     res = [v for v in P.planar_position(obj, rq.to_original(pts[:, :2]), rq.K, rq.rec["camera"].get("dist"), rq.R) if v["camera_position"][2] < 0]
     if not res:
         return None

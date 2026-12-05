@@ -1,1 +1,0 @@
-{"_comment": "stage 3: hif_s250_bf with NADIR_FIT_POS=simacc (similarity RANSAC inliers); accept settings x 0.82 = dev-pair ratio of 1 %-impostor T (sim / homog), cross-fold mean", "fine_over": {"loftr_thr": 0.0, "accept_thr": 87, "fallback_accept_thr": 113, "centre_accept_thr": 113, "early_exit": 194}}

@@ -1,1 +1,0 @@
-{"_comment": "s250 brute force, every inlier setting x 1.75 of hif_s250_bf", "fine_over": {"loftr_thr": 0.0, "accept_thr": 186, "fallback_accept_thr": 242, "centre_accept_thr": 242, "early_exit": 413}}

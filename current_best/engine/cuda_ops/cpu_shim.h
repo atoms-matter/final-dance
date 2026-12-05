@@ -1,6 +1,3 @@
-// Runs geoloc_kernels.cu on a CPU, for tests only (tests/check_kernels.py): every thread of a block is a std::thread, __syncthreads is a
-// barrier, and blocks run one after another, so __shared__ arrays can be plain statics. Slow: meant for small inputs. It checks the kernels'
-// indexing, halos, reductions and float operations against the original torch code on a machine without CUDA; it says nothing about speed.
 #pragma once
 #include <barrier>
 #include <cmath>

@@ -1,6 +1,3 @@
-// Test-only: geoloc_kernels.cu compiled for the CPU with cpu_shim.h, behind one C entry point with the same calling convention as
-// cuLaunchKernel (kernel name, grid, block, array of pointers to the arguments). cuda_ops.use_cpu_shim loads it with ctypes, so the
-// Python launcher that drives the GPU (grid sizes, argument types and order) is exactly what the tests exercise.
 #define GEOLOC_SHIM
 #include <string>
 

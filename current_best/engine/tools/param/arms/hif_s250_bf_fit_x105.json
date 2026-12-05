@@ -1,1 +1,0 @@
-{"_comment": "CURRENT BEST (16 Nov): s250 brute force + match_canvas fit, every inlier setting = hif_s250_bf x 1.30 x 1.05 (canvas fit bars raised so impostor false accepts stay under the baseline)", "fine_over": {"loftr_thr": 0.0, "accept_thr": 145, "fallback_accept_thr": 188, "centre_accept_thr": 188, "early_exit": 322, "match_canvas": "fit"}}

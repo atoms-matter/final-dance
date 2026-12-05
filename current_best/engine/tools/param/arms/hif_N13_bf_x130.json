@@ -1,1 +1,0 @@
-{"_comment": "stage 6: N13 (layer2+layer3, 70 % Thermal-UAV pairs) s250, layer-8 brute force; inlier settings = hif_s250_bf x 1.024 (T ratio) x 1.30", "fine_over": {"loftr_thr": 0.0, "accept_thr": 141, "fallback_accept_thr": 184, "centre_accept_thr": 184, "early_exit": 314}, "s250": "/scratch/yashm.iitp/hif_fine_v1/stage5/runs/N13_stock_v2_bb23_tuav07/minima_loftr_ft_s250.ckpt"}

@@ -1,10 +1,3 @@
-// Tiled (overlap-save) masked NCC for the CFOG / structural rankers (coarse/rankers/cfog_ncc_v2.py). Device code only; compiled by NVRTC on a
-// GPU (cuda_ops/v2_cfogncc.py) or as C++ with cpu_shim.h for tests (cuda_ops/v2_cfogncc_shim.cpp), like geoloc_kernels.cu.
-//
-// One tile batch: v2n_gather (zero-padded copy of nb map tiles) -> batched rfft2 -> v2n_prod (numerator accumulation and both mask products
-// for every channel, one pass) -> batched irfft2 -> v2n_finish (variance, clamp, divide, write the tile's valid outputs only).
-// Complex arrays are interleaved (re, im) pairs; E = T * (T / 2 + 1) complex numbers per plane. Half-precision spectra are (re, im) pairs
-// of fp16 bits (unsigned short): torch's complex32 viewed with view_as_real.
 #ifdef GEOLOC_SHIM
 #include <cstring>
 #include "cpu_shim.h"
@@ -20,12 +13,12 @@ __device__ __forceinline__ unsigned short v2_f2h(float f) {
     return h;
 }
 #else
-__device__ __forceinline__ float v2_h2f(unsigned short h) {      // no cuda_fp16.h under NVRTC
+__device__ __forceinline__ float v2_h2f(unsigned short h) {
     float f;
     asm("cvt.f32.f16 %0, %1;" : "=f"(f) : "h"(h));
     return f;
 }
-__device__ __forceinline__ unsigned short v2_f2h(float f) {      // round to nearest even
+__device__ __forceinline__ unsigned short v2_f2h(float f) {
     unsigned short h;
     asm("cvt.rn.f16.f32 %0, %1;" : "=h"(h) : "f"(f));
     return h;
@@ -36,8 +29,6 @@ __device__ __forceinline__ unsigned short v2_f2h(float f) {      // round to nea
 typedef unsigned long long u64;
 typedef long long i64;
 
-// out (nb, C + 1, T, T) float32: tile b of the channels (C, nh, nw) and of sq (nh, nw) whose top-left corner is org[2b], org[2b + 1];
-// zero beyond the map.
 KERNEL void v2n_gather_f32(float* __restrict__ out, const float* __restrict__ fm, const float* __restrict__ sq, const int* __restrict__ org,
                            int nh, int nw, int T, int C, int nb) {
     const u64 TT = (u64)T * T, total = (u64)nb * (C + 1) * TT;
@@ -52,8 +43,6 @@ KERNEL void v2n_gather_f32(float* __restrict__ out, const float* __restrict__ fm
     }
 }
 
-// out (nb, C, T, T) fp16 bits: (fm - mu[c]) * sm for the numerator path (the mean is removed because the query sums to zero under the mask,
-// which leaves the numerator unchanged and keeps the DC term from overflowing fp16); zero beyond the map.
 KERNEL void v2n_gather_f16(unsigned short* __restrict__ out, const float* __restrict__ fm, const float* __restrict__ mu, const int* __restrict__ org,
                            float sm, int nh, int nw, int T, int C, int nb) {
     const u64 TT = (u64)T * T, total = (u64)nb * C * TT;
@@ -68,9 +57,6 @@ KERNEL void v2n_gather_f16(unsigned short* __restrict__ out, const float* __rest
     }
 }
 
-// Fm (nb, C + 1, E): the tile channels' spectra and, as plane C, the spectrum of the tile's sum of squares. Fq (C, E): the query channels'
-// spectra, Fk (E): the mask's spectrum. out (nb, C + 2, E): plane 0 = sum_c Fm_c conj(Fq_c) (the numerator), plane 1 = Fsq conj(Fk),
-// plane 2 + c = Fm_c conj(Fk). The order of the channel sum is masked_ncc's.
 KERNEL void v2n_prod(float* __restrict__ out, const float* __restrict__ Fm, const float* __restrict__ Fq, const float* __restrict__ Fk, int E, int C,
                      int nb) {
     const u64 total = (u64)nb * E;
@@ -97,8 +83,6 @@ KERNEL void v2n_prod(float* __restrict__ out, const float* __restrict__ Fm, cons
     }
 }
 
-// The variance products alone (tiled_mixed, whose numerator comes from the half-precision path): out (nb, C + 1, E), plane 0 = Fsq conj(Fk),
-// plane 1 + c = Fm_c conj(Fk).
 KERNEL void v2n_prod_var(float* __restrict__ out, const float* __restrict__ Fm, const float* __restrict__ Fk, int E, int C, int nb) {
     const u64 total = (u64)nb * E;
     for (u64 i = (u64)blockIdx.x * blockDim.x + threadIdx.x; i < total; i += (u64)gridDim.x * blockDim.x) {
@@ -106,7 +90,7 @@ KERNEL void v2n_prod_var(float* __restrict__ out, const float* __restrict__ Fm, 
         const float kr = Fk[2 * e], ki = Fk[2 * e + 1];
         const float* fm = Fm + b * (C + 1) * E * 2;
         float* o = out + b * (C + 1) * E * 2;
-        for (int c = 0; c <= C; ++c) {      // c == C is the sum of squares, written to plane 0
+        for (int c = 0; c <= C; ++c) {
             const u64 k = ((u64)c * E + e) * 2;
             const float ar = fm[k], ai = fm[k + 1];
             const u64 p = c == C ? 0 : (u64)c + 1;
@@ -116,7 +100,6 @@ KERNEL void v2n_prod_var(float* __restrict__ out, const float* __restrict__ Fm, 
     }
 }
 
-// Numerator in half precision: Fm (nb, C, E) and Fq (C, E) fp16 (re, im) pairs, accumulated in float32, times g, written as fp16 (nb, E).
 KERNEL void v2n_prod_h(unsigned short* __restrict__ out, const unsigned short* __restrict__ Fm, const unsigned short* __restrict__ Fq, float g, int E,
                        int C, int nb) {
     const u64 total = (u64)nb * E;
@@ -134,9 +117,6 @@ KERNEL void v2n_prod_h(unsigned short* __restrict__ out, const unsigned short* _
     }
 }
 
-// Valid outputs of nb tiles. num: tile b's numerator plane at num + b * nS (T x T, float32), times nscale. vb: tile b's variance planes at
-// vb + b * vS: plane 0 = S(sq), plane 1 + c = S(m_c) (masked local sums, T x T). out (Ho, Wo) at org + (y, x) for y < Bh, x < Bw, inside Ho x Wo:
-//   var = S(sq) - sum_c S(m_c)^2 / nf   (channel by channel, as masked_ncc);  out = num / sqrt(max(var, 1e-6) * qsum).
 KERNEL void v2n_finish(float* __restrict__ out, const float* __restrict__ num, i64 nS, const float* __restrict__ vb, i64 vS, const int* __restrict__ org,
                        float nscale, float nf, float qsum, int C, int T, int Bh, int Bw, int Ho, int Wo, int nb) {
     const u64 per = (u64)Bh * Bw, total = (u64)nb * per, TT = (u64)T * T;

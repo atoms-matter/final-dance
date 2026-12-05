@@ -1,1 +1,0 @@
-{"_comment": "Stage 2 step B: stock MINIMA-LoFTR, brute force, exhaustive log (bars irrelevant: every window logged)", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307}, "stock_matcher": true, "exhaustive": true}

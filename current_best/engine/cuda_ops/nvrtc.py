@@ -1,8 +1,3 @@
-"""Compile CUDA source at run time with NVRTC and launch its kernels through the CUDA driver API, with ctypes only.
-
-NVRTC ships with torch's CUDA wheels (and with JetPack), so this needs no nvcc, no host C++ compiler and no ninja: the same code runs on a
-Windows or Linux laptop, on PARAM and on the Jetson. The kernels run on torch's current stream, so they order correctly with torch ops.
-"""
 import ctypes
 import os
 import sys
@@ -24,7 +19,6 @@ def _try(names):
 
 
 def nvrtc_library():
-    """-> (CDLL, where it came from). Looks where torch's wheels, the nvidia-* pip packages, a CUDA toolkit and JetPack put it."""
     major = (torch.version.cuda or "12").split(".")[0]
     tdir = Path(torch.__file__).resolve().parent
     nv = tdir.parent / "nvidia"
@@ -49,12 +43,11 @@ def driver_library():
 
 
 class Module:
-    """One NVRTC program with several extern "C" kernels, loaded into torch's CUDA context for `dev`."""
 
     def __init__(self, source, names, dev="cuda", defines=(), name="kernels.cu"):
         dev = torch.device(dev)
         torch.cuda.init()
-        torch.empty(1, device=dev)                      # makes torch's (primary) context current on this thread
+        torch.empty(1, device=dev)
         self.dev = dev
         self.cu, self.cu_path = driver_library()
         self.rtc, self.rtc_path = nvrtc_library()
@@ -98,8 +91,6 @@ class Module:
             raise RuntimeError(f"CUDA driver error {r}: {(s.value or b'?').decode()}")
 
     def _compile(self, source, cc, defines, name):
-        """Native code for this GPU (sm_XY); if this NVRTC is older than the GPU, PTX for the newest arch it knows, which the driver
-        compiles on load. -> (image, arch, compile log)"""
         rtc = self.rtc
         tries = [(f"sm_{cc[0]}{cc[1]}", True)] + [(f"compute_{a}", False) for a in (cc[0] * 10 + cc[1], 90, 89, 87, 86, 80, 75)
                                                      if a <= cc[0] * 10 + cc[1]]
@@ -121,7 +112,7 @@ class Module:
                 rtc.nvrtcDestroyProgram(ctypes.byref(prog))
                 errs.append(f"{arch}: {rtc.nvrtcGetErrorString(r).decode()}\n{log}")
                 if "gpu-architecture" not in log and "arch" not in log.lower():
-                    break                                           # a real compile error: no point trying other archs
+                    break
                 continue
             if native and hasattr(rtc, "nvrtcGetCUBIN"):
                 rtc.nvrtcGetCUBINSize(prog, ctypes.byref(n))
@@ -136,10 +127,9 @@ class Module:
         raise RuntimeError("NVRTC compile failed:\n" + "\n".join(errs))
 
     def launch(self, name, grid, block, args):
-        """args: a ctypes array of pointers to the argument values, as cuLaunchKernel takes them. Runs on torch's current stream."""
         cur = ctypes.c_void_p()
         self.cu.cuCtxGetCurrent(ctypes.byref(cur))
-        if not cur.value:                                   # a thread that has not touched CUDA yet
+        if not cur.value:
             self._ok(self.cu.cuCtxSetCurrent(self.ctx))
         stream = ctypes.c_void_p(torch.cuda.current_stream(self.dev).cuda_stream)
         self._ok(self.cu.cuLaunchKernel(self.fn[name], *grid, *block, 0, stream, args, None))

@@ -1,1 +1,0 @@
-{"_comment": "oracle: RoMa", "fine_over": {"accept_thr": 12, "fallback_accept_thr": 12, "centre_accept_thr": 12, "early_exit": 1000000, "log_shadow": true}}

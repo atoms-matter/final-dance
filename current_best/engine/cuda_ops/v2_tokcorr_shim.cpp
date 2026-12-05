@@ -1,4 +1,3 @@
-// Test-only: v2_tokcorr.cu compiled for the CPU with cpu_shim.h behind shim_run (same calling convention as cuLaunchKernel), as shim_api.cpp does.
 #define GEOLOC_SHIM
 #include <string>
 

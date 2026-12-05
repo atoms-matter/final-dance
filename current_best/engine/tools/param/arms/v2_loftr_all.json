@@ -1,1 +1,0 @@
-{"_comment": "fused LoFTR transformer + fine matching; exact in fp32, moves values under fp16 autocast", "v2_loftr": "all"}

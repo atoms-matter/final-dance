@@ -1,8 +1,3 @@
-"""Launcher for cuda_ops/v2_tokcorr.cu (fused robust re-rank of the token search). Same pattern as cuda_ops/__init__.py.
-
-ops(dev) -> TokOps for that device, or None when the kernel can't be built (callers then keep the torch code).
-use_cpu_shim(path) loads the CPU build (tests/check_tokcorr_v2.py builds it); ops("cpu") then runs the real kernel code on CPU tensors.
-"""
 import ctypes
 import warnings
 from pathlib import Path
@@ -13,9 +8,8 @@ from cuda_ops import _pack
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "v2_tokcorr.cu"
-NMAXC = 2304            # largest n * n the kernel holds in shared memory (-DNMAXC)
-THREADS = 256           # block size on a GPU (power of two <= MAXT = 512)
-# argument kinds: p = tensor, i = int32, f = float32
+NMAXC = 2304
+THREADS = 256
 SIGS = {"rerank_robust_kernel": "ppppppiiiiif", "rerank_robust_kernel_f16": "ppppppiiiiif"}
 _state = {"cuda": {}, "cuda_err": {}, "shim": None}
 
@@ -25,8 +19,6 @@ class TokOps:
         self.run, self.dev, self.threads, self.backend = run, torch.device(dev), threads, backend
 
     def rerank_robust(self, P, m, M, ys, xs, pad, q):
-        """P (C, n, n) float32, m (1, n, n) valid mask, M (C, H, W) float32 or float16 (map crop), ys / xs (K) score-map cells, pad = n - 1
-        -> (K) float32: for each spot the mean of the better int(q * nvalid) per-token dot products, as windows_at + rerank_robust."""
         C, n = P.shape[0], P.shape[-1]
         H, W = M.shape[1:]
         assert P.shape == (C, n, n) and M.shape[0] == C and m.numel() == n * n, "shape mismatch"
@@ -49,7 +41,6 @@ class TokOps:
 
 
 def ops(dev):
-    """Kernel functions for `dev`, or None. CUDA: compiled once per device by NVRTC; a failure is reported once and remembered."""
     dev = torch.device(dev)
     if dev.type == "cpu":
         return _state["shim"]
@@ -73,7 +64,6 @@ def error(dev="cuda"):
 
 
 def use_cpu_shim(path, threads=64):
-    """Tests: run the kernels on the CPU from the shared library at `path`; None turns it off."""
     if not path:
         _state["shim"] = None
         return

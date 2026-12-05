@@ -1,1 +1,0 @@
-{"v2_corr": "half_bf16", "v2_rerank": "fused", "v2_cfog": "lean_num", "v2_verify": "fused", "v2_fine": "schedule", "v2_search": "exact", "v2_dino": "trim", "desc_off": true, "cfog_skip_z": 9.0, "_comment": "ar7_nodesc + skip CFOG/structural when sweep z >= 9 (d1 board: 250 frames, acc 0.978)"}

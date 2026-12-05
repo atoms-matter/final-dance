@@ -1,8 +1,3 @@
-"""Trainable BoQ path for the local BoQ test, built from coarse-pipeline's Heads so training and scoring run the same network.
-
-first = the first block this model owns (0-based). Blocks before it run through the shared ext.trunk, so first=7 keeps the
-blocks 1-7 sharing. LoRA goes on qkv, proj, fc1, fc2 of `lora_from` onward and starts at zero, so an untrained model equals BoQ.
-"""
 import copy
 
 import torch
@@ -31,7 +26,7 @@ class TrainedBoQ(nn.Module):
         super().__init__()
         assert first <= SHARED_BLOCKS
         self.ext, self.first, self.lora_from, self.r, self.alpha, self.grad_ckpt = [ext], first, lora_from, r, alpha, grad_ckpt
-        self.stem = copy.deepcopy(ext.net) if first == 0 else None       # patch and position embedding, only when training from block 1
+        self.stem = copy.deepcopy(ext.net) if first == 0 else None
         if self.stem is not None:
             del self.stem.blocks
             self.stem.requires_grad_(False)
@@ -44,7 +39,6 @@ class TrainedBoQ(nn.Module):
                 blk.mlp.fc1, blk.mlp.fc2 = Lora(blk.mlp.fc1, r, alpha), Lora(blk.mlp.fc2, r, alpha)
 
     def forward(self, x):
-        """Normalised image (B, 3, 322, 322) -> BoQ descriptor, unit length."""
         ext = self.ext[0]
         with torch.autocast("cuda", enabled=x.device.type == "cuda"):
             if self.first:
@@ -63,7 +57,6 @@ class TrainedBoQ(nn.Module):
         return {k: v for k, v in self.state_dict().items() if ".down." in k or ".up." in k or k.startswith("head.")}
 
     def wise(self, start_head, mix):
-        """WiSE: start + mix x (trained - start). The LoRA start is zero, so its update is scaled through `up`."""
         with torch.no_grad():
             for n, p in self.named_parameters():
                 if ".up." in n:

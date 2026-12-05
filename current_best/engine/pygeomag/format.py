@@ -2,16 +2,6 @@ import math
 
 
 def round_to_digits(number, number_of_digits=0):
-    """Round to number of digits, removing all if `0` and not Pythons round to even number strategy.
-
-    >>> from pygeomag import round_to_digits
-    >>> round_to_digits(45.7625, 0)
-    46
-    >>> round_to_digits(45.7625, 1)
-    45.8
-    >>> round_to_digits(45.7625, 2)
-    45.76
-    """
     multiplier = 10**number_of_digits
     abs_rounded_value = math.floor(abs(number) * multiplier + 0.5) / multiplier
     rounded_value = math.copysign(abs_rounded_value, number)
@@ -19,12 +9,6 @@ def round_to_digits(number, number_of_digits=0):
 
 
 def decimal_degrees_to_degrees_minutes(decimal_degrees):
-    """Convert decimal degrees to degrees and minutes.
-
-    >>> from pygeomag import decimal_degrees_to_degrees_minutes
-    >>> decimal_degrees_to_degrees_minutes(45.7625)
-    (45, 45.75)
-    """
     if not isinstance(decimal_degrees, (int, float)):
         raise TypeError("value is not a number")
 
@@ -35,12 +19,6 @@ def decimal_degrees_to_degrees_minutes(decimal_degrees):
 
 
 def decimal_degrees_to_degrees_minutes_seconds(decimal_degrees):
-    """Convert decimal degrees to degrees, minutes and seconds.
-
-    >>> from pygeomag import decimal_degrees_to_degrees_minutes_seconds
-    >>> decimal_degrees_to_degrees_minutes_seconds(45.7625)
-    (45, 45, 45.0)
-    """
     degrees, decimal_minutes = decimal_degrees_to_degrees_minutes(decimal_degrees)
     minutes = int(decimal_minutes)
     seconds = round_to_digits((float(decimal_minutes) - minutes) * 60, 12)
@@ -49,12 +27,6 @@ def decimal_degrees_to_degrees_minutes_seconds(decimal_degrees):
 
 
 def degrees_minutes_seconds_to_decimal_degrees(degrees, minutes, seconds):
-    """Convert degrees, minutes and seconds  to decimal degrees.
-
-    >>> from pygeomag import degrees_minutes_seconds_to_decimal_degrees
-    >>> degrees_minutes_seconds_to_decimal_degrees(45, 45, 45)
-    45.7625
-    """
     if not isinstance(degrees, (int, float)):
         raise TypeError("degrees is not a number")
     if not isinstance(minutes, (int, float)):
@@ -66,12 +38,6 @@ def degrees_minutes_seconds_to_decimal_degrees(degrees, minutes, seconds):
 
 
 def degrees_minutes_to_decimal_degrees(degrees, minutes):
-    """Convert degrees and minutes  to decimal degrees (45.7625).
-
-    >>> from pygeomag import degrees_minutes_to_decimal_degrees
-    >>> degrees_minutes_to_decimal_degrees(45, 45.75)
-    45.7625
-    """
     if not isinstance(degrees, (int, float)):
         raise TypeError("degrees is not a number")
     if not isinstance(minutes, (int, float)):
@@ -87,23 +53,6 @@ def pretty_print_degrees(
     full_words=False,
     number_of_digits=0,
 ):
-    """Format decimal degrees into a human-readable string.
-
-    :param float, int decimal_degrees: Decimal degrees you want converted
-    :param bool is_latitude: True for latitude, False for longitude
-    :param bool show_seconds: True to show seconds, False for just degrees and minutes
-    :param bool full_words: True to use full words like "North", False for single characters like "N"
-    :param int number_of_digits: The amount of digits to round the last value to
-    :return: Human-readable string
-
-    >>> from pygeomag import pretty_print_degrees
-    >>> pretty_print_degrees(decimal_degrees=45.7625, is_latitude=True)
-    "45° 46' N"
-    >>> pretty_print_degrees(decimal_degrees=45.7625, is_latitude=True, number_of_digits=2)
-    "45° 45.75' N"
-    >>> pretty_print_degrees(decimal_degrees=45.7625, is_latitude=True, full_words=True, number_of_digits=2)
-    '45 Degrees 45.75 Minutes North'
-    """
     if show_seconds:
         degrees, minutes, seconds = decimal_degrees_to_degrees_minutes_seconds(
             decimal_degrees

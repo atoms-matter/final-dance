@@ -1,4 +1,3 @@
-// Test-only CPU build of v2_cfoglean.cu (see v2_cfogncc_shim.cpp).
 #define GEOLOC_SHIM
 #include <string>
 

@@ -1,19 +1,3 @@
-// v2 LoFTR coarse matching (dual softmax + mutual nearest neighbour + border cut), cheaper than geoloc_kernels.cu's version.
-//
-// conf[i, j] = softmax_j(s)[i, j] * softmax_i(s)[i, j] = exp(2 s_ij - rb_i - cb_j), with rb_i = rm_i + log rs_i (row max and row sum of
-// exp(s - rm)), cb_j = cm_j + log cs_j (the same per column). So for a row the j with the largest conf is the j with the largest
-// 2 s_ij - cb_j, and for a column the i with the largest 2 s_ij - rb_i: the two arg-max passes need no exp and no division. conf itself
-// is evaluated only for each row's winner, with the same expression as geoloc_kernels.cu (and so the original, up to summation order).
-//
-// What changes against geoloc_kernels.cu (fused_match v1), which recomputes conf with 2 expf + 2 IEEE divides per element in both arg-max
-// passes and reads a transposed copy of sim:
-//  - the /temperature pass over sim is done inside the kernels (s = half(raw * (1/T)), the very value torch's `sim / T` stores: torch
-//    multiplies by the float reciprocal of a scalar divisor and rounds to half under autocast);
-//  - no sim.t().contiguous() copy: column statistics and column arg-max are read row-major, one thread per column over a chunk of rows,
-//    then the chunks are merged;
-//  - mutual test by index (column j's arg-max is i), not by comparing two recomputed floats.
-// Same matches as the original except on exact ties of conf (both take the first index) and where two candidates' conf differ only in
-// the last float bits (the log-domain value can order them the other way).
 #ifdef GEOLOC_SHIM
 #include <cmath>
 #include <cstring>
@@ -33,12 +17,11 @@ __device__ __forceinline__ float cm_u2f(unsigned u) { return __uint_as_float(u);
 #define CM_T 256
 typedef unsigned long long cm_u64;
 
-// f rounded to the nearest float16 value (ties to even), returned as float: what storing a float result in a half tensor does
 __device__ __forceinline__ float cm_q16(float f) {
     const unsigned x = cm_f2u(f), sign = x & 0x80000000u;
     unsigned ax = x ^ sign;
-    if (ax >= 0x477ff000u) return ax > 0x7f800000u ? f : cm_u2f(sign | 0x7f800000u);       // NaN stays, >= 65520 -> inf
-    if (ax < 0x38800000u) {                                                                  // below 2^-14: half subnormal, quantum 2^-24
+    if (ax >= 0x477ff000u) return ax > 0x7f800000u ? f : cm_u2f(sign | 0x7f800000u);
+    if (ax < 0x38800000u) {
         const float r = rintf(cm_u2f(ax) * 16777216.0f) * 5.9604644775390625e-8f;
         return cm_u2f(sign | cm_f2u(r));
     }
@@ -46,11 +29,9 @@ __device__ __forceinline__ float cm_q16(float f) {
     return cm_u2f(sign | (ax & 0xffffe000u));
 }
 
-// s for raw value v: half matrix (autocast) -> half(v * invT); float matrix -> v * invT (torch: float multiply by the reciprocal)
 __device__ __forceinline__ float cm_s(const unsigned short* M, cm_u64 k, float invT) { return cm_q16(cm_h2f(M[k]) * invT); }
 __device__ __forceinline__ float cm_s(const float* M, cm_u64 k, float invT) { return M[k] * invT; }
 
-// one block per row: rm, rs, and rb = rm + log rs
 template <typename T> __device__ __forceinline__ void cm_row_stats_impl(const T* __restrict__ M, int C, float invT, float* __restrict__ rm,
                                                                         float* __restrict__ rs, float* __restrict__ rb) {
     __shared__ float red[CM_T];
@@ -81,7 +62,6 @@ template <typename T> __device__ __forceinline__ void cm_row_stats_impl(const T*
     }
 }
 
-// grid (ceil(C / 256), nchunk): thread = one column over rows [chunk * per, min(L, (chunk + 1) * per)): partial max and sum of exp(s - max)
 template <typename T> __device__ __forceinline__ void cm_col_part_impl(const T* __restrict__ M, int L, int C, int per, float invT,
                                                                        float* __restrict__ pm, float* __restrict__ ps) {
     const int j = blockIdx.x * CM_T + threadIdx.x, ch = blockIdx.y;
@@ -101,7 +81,6 @@ template <typename T> __device__ __forceinline__ void cm_col_part_impl(const T* 
     ps[(cm_u64)ch * C + j] = s;
 }
 
-// per column: merge the chunk partials -> cm, cs, cb = cm + log cs
 KERNEL void cm_col_merge(const float* __restrict__ pm, const float* __restrict__ ps, int nch, int C, float* __restrict__ cm,
                          float* __restrict__ cs, float* __restrict__ cb) {
     for (int j = blockIdx.x * blockDim.x + threadIdx.x; j < C; j += gridDim.x * blockDim.x) {
@@ -118,7 +97,6 @@ KERNEL void cm_col_merge(const float* __restrict__ pm, const float* __restrict__
     }
 }
 
-// one block per row: arg-max over j of 2 s - cb_j (first j on ties), and conf of that cell as geoloc_kernels.cu computes it
 template <typename T> __device__ __forceinline__ void cm_row_arg_impl(const T* __restrict__ M, int C, float invT, const float* __restrict__ rm,
                                                                       const float* __restrict__ rs, const float* __restrict__ cm,
                                                                       const float* __restrict__ cs, const float* __restrict__ cb,
@@ -154,7 +132,6 @@ template <typename T> __device__ __forceinline__ void cm_row_arg_impl(const T* _
     }
 }
 
-// grid (ceil(C / 256), nchunk): thread = one column over a chunk of rows: arg-max over i of 2 s - rb_i (first i on ties)
 template <typename T> __device__ __forceinline__ void cm_col_arg_impl(const T* __restrict__ M, int L, int C, int per, float invT,
                                                                       const float* __restrict__ rb, float* __restrict__ pv, int* __restrict__ pi) {
     const int j = blockIdx.x * CM_T + threadIdx.x, ch = blockIdx.y;
@@ -173,8 +150,6 @@ template <typename T> __device__ __forceinline__ void cm_col_arg_impl(const T* _
     pi[(cm_u64)ch * C + j] = bi;
 }
 
-// per row i: j = arg[i]; column j's winner = the best chunk partial (earliest chunk on ties); valid when it is i, conf > thr and both
-// cells are at least `bd` cells inside their grids (LoFTR's mask_border)
 KERNEL void cm_finalize(const float* __restrict__ best, const int* __restrict__ arg, const float* __restrict__ pv, const int* __restrict__ pi,
                         int nch, int L, int C, float thr, int bd, int h0, int w0, int h1, int w1, unsigned char* __restrict__ valid) {
     for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < L; i += gridDim.x * blockDim.x) {

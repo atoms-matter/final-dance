@@ -1,15 +1,3 @@
-"""BoQ and MegaLoc: one descriptor per image, the photo compared with map windows of about its own size.
-
-Both are released models, not trained by us, and both start from DINOv2. Blocks 1-7 are identical to stock DINOv2, so they run once
-for the two models and use the same weights as the token ranker (tools/pack_weights.py checks this):
-
-  322 px image -> blocks 1-7 -+-> stock 8-9 -> trained 10-12 -> BoQ aggregator      -> BoQ descriptor
-                              +-> trained 8-12 -> norm -> MegaLoc aggregator        -> MegaLoc descriptor
-
-Once per map: Descriptors.write stores both descriptors of every window, for each window side, stepping a quarter of a side.
-Per photo: Descriptors.locate reads only the windows near the rough position, one chunk at a time. The tested combination is the sum of the
-two z-scored similarities ("desc"); each model's own answer is returned too.
-"""
 import copy
 import json
 import math
@@ -25,14 +13,13 @@ from coarse.photo import canvas_of, load_frame
 from coarse.rankers.dino_tokens import BUILD_BATCH, SHARED_BLOCKS, Reads, peaks
 
 WIN = 322
-SIDES = (256, 512, 1024, 2048, 4096)    # window sides (m); a photo uses the one nearest its footprint
-BOQ_FIRST_TRAINED = 9                   # counted from 0: blocks before this are stock DINOv2 in BoQ
-STEP = 0.25                             # windows step this share of their side; 0.5 would take a quarter of the disk (34 GB against 135 GB), as on the Nano
-CHUNK = 16                              # windows per chunk side on disk
+SIDES = (256, 512, 1024, 2048, 4096)
+BOQ_FIRST_TRAINED = 9
+STEP = 0.25
+CHUNK = 16
 N_OUT = 20
 
 
-# ---- BoQ aggregator, from github.com/amaralibey/Bag-of-Queries src/boq.py ----
 class BoQBlock(nn.Module):
     def __init__(self, in_dim, num_queries, nheads=8):
         super().__init__()
@@ -68,7 +55,6 @@ class BoQ(nn.Module):
         return F.normalize(self.fc(torch.cat(outs, dim=1).permute(0, 2, 1)).flatten(1), p=2, dim=-1)
 
 
-# ---- MegaLoc aggregator, from github.com/gmberton/MegaLoc megaloc_model.py ----
 def log_otp_solver(log_a, log_b, M, num_iters=20, reg=1.0):
     M = M / reg
     u, v = torch.zeros_like(log_a), torch.zeros_like(log_b)
@@ -115,11 +101,10 @@ class MegaLocAggregator(nn.Module):
 
 
 class Heads(nn.Module):
-    """Everything after the shared blocks. Weights come from tools/pack_weights.py."""
 
     def __init__(self, ext, folder, dev):
         super().__init__()
-        self.ext = [ext]        # in a list so the shared network is not registered as part of this module
+        self.ext = [ext]
         net = ext.net
         b, m = (torch.load(Path(folder) / n, map_location="cpu") for n in ("boq_head.pt", "megaloc_head.pt"))
         self.boq_blocks = self._blocks(net, b, "backbone.dino.blocks.", BOQ_FIRST_TRAINED)
@@ -164,24 +149,21 @@ class Descriptors:
         self.ext, self.heads, self.dev = ext, heads, dev
 
     def embed(self, a):
-        """uint8 (B, 1, H, W) -> (BoQ (B, D1), MegaLoc (B, D2)), unit length."""
         x = F.interpolate(self.ext.prep(a.to(self.dev)), size=(WIN, WIN), mode="bilinear", antialias=True)
         return self.heads(x)
 
     @staticmethod
     def side_of(f):
-        """Window side nearest the photo's footprint. shortcut: uses the true height in wrong-metadata runs, only matters right on a boundary."""
         cam = f["cam"]
         return min(SIDES, key=lambda s: abs(s - f["h"] * 2 * cam["cam_cx"] / ((cam["cam_fx"] + cam["cam_fy"]) / 2)))
 
     def write(self, d, scene, side, workers, log):
-        """All windows of one side to disk, one band of CHUNK window rows at a time: boq_*.npy, mega_*.npy (fp16), ok_*.npy, meta.json."""
         d = Path(d)
         d.mkdir(parents=True, exist_ok=True)
         b, step = scene.b, side * STEP
         xs, ys = np.arange(b.left, b.right + 1e-6, step), np.arange(b.top, b.bottom - 1e-6, -step)
         rows, cols = len(ys), len(xs)
-        xy = [(x - side / 2, y + side / 2) for y in ys for x in xs]    # top-left corners
+        xy = [(x - side / 2, y + side / 2) for y in ys for x in xs]
         dl = torch.utils.data.DataLoader(Reads(scene, xy, WIN, side / WIN), batch_size=32, num_workers=workers, prefetch_factor=4 if workers else None)
         bb = bm = None
         ok, k = np.zeros((CHUNK, cols), bool), 0
@@ -205,7 +187,6 @@ class Descriptors:
         log(f"bank {side} m: {rows} x {cols} windows")
 
     def similarity(self, d, px, py, qb, qm):
-        """Read the windows near (px, py) chunk by chunk. -> (BoQ similarity (H, W), MegaLoc similarity, window x, window y, near mask), or None."""
         d, dev = Path(d), self.dev
         m = json.load(open(d / "meta.json"))
         k, step, x0, y0 = m["chunk"], m["step"], m["x0"], m["y0"]
@@ -228,13 +209,11 @@ class Descriptors:
         yy, xx = torch.meshgrid(ys, xs, indexing="ij")
         return Sb, Sm, xx, yy, ok & (torch.hypot(xx - px, yy - py) <= radius)
 
-    def locate(self, f, scene, bank, px, py, err_cfg=None, dyaw=0.0, dscale=1.0):
-        """One photo against the bank folder of its map. -> {"boq" | "megaloc" | "desc": (spots best first, z)}.
-        dyaw, dscale: correction to the reported heading and height, normally the token search's winning hypothesis."""
+    def locate(self, f, scene, bank, px, py):
         side = self.side_of(f)
         d = Path(bank) / str(side)
         none = {k: ([], -1e9) for k in ("boq", "megaloc", "desc")}
-        canvas, _ = canvas_of(f, load_frame(f["path"], f["cam"]), scene.north_az(float(f["lat"]), float(f["lon"])), f["gsd"], self.ext.cell, err_cfg or {}, dyaw, dscale)
+        canvas, _ = canvas_of(f, load_frame(f["path"], f["cam"]), scene.north_az(float(f["lat"]), float(f["lon"])), f["gsd"], self.ext.cell)
         qb, qm = self.embed(torch.from_numpy(canvas)[None, None])
         r = self.similarity(d, px, py, qb[0], qm[0])
         if r is None or int(r[4].sum()) < 2:

@@ -1,6 +1,4 @@
-# Pinned environment (Python 3.12, CUDA 13 wheels): uv venv .venv && uv pip install -r requirements.txt
 --extra-index-url https://download.pytorch.org/whl/cu130
-# Not installed here, needed only by the EO baseline: onnxruntime-gpu==1.22.0 (EDM, scripts/match_edm.py); lightglue @ git+https://github.com/cvg/LightGlue.git (scripts/calibrate_visloc.py)
 affine==3.0.1
 anyio==4.15.1
 attrs==26.1.0

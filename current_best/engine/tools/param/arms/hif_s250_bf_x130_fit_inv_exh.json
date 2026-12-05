@@ -1,1 +1,0 @@
-{"_comment": "Stage 6 polarity (16 Nov): exh3_fit arm with the thermal query INVERTED as the primary look; replayed with exh3_fit to get both-polarity answers", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307, "match_canvas": "fit", "primary_look": "qry:inv"}, "exhaustive": true}

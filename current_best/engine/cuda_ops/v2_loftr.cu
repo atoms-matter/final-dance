@@ -1,17 +1,3 @@
-// speed_v2 kernels for LoFTR's transformer parts (nadirx/loftr_v2.py, docs/speed_v2/loftr.md). Same conventions as geoloc_kernels.cu: extern "C"
-// kernels taking only pointers / int / float, compiled by NVRTC on a GPU (cuda_ops/nvrtc.py) and with cpu_shim.h for the CPU tests.
-//
-// 1. Linear attention (LinearAttention.forward of LoFTR, phi = elu + 1), two kernels or one:
-//      la_kv:    per (batch, head, split of the S tokens): KV = sum_s phi(K_s) (V_s / S)^T and Ksum = sum_s phi(K_s)   -> partial sums
-//      la_q:     per (batch, head, block of queries): sums the partials, then out_l = (phi(Q_l) . KV) / (phi(Q_l) . Ksum + eps) * S
-//      la_small: both in one kernel (one block per (batch, head)) for short sequences (the 25-token fine windows)
-//    The reference divides V by S first ("prevent fp16 overflow") and multiplies the result by S: done the same way. Q / K / V are read with
-//    their own row strides (so slices of one fused q|k|v or k|v projection work), phi is applied while loading, fp16 inputs are read as bits
-//    and accumulated in fp32, the fp16 variant writes fp16.
-// 2. Encoder layer element-wise parts: ln_cat (LayerNorm of the merged message + concat with x, written straight in the dtype the MLP's
-//    first Linear reads) and ln_add (LayerNorm + residual add).
-// 3. fine_match: FineMatching's centre-token similarity, softmax over the W x W heat map, spatial expectation and std, one block per match.
-// 4. unfold_gather: FinePreprocess's F.unfold + index select without materialising the unfolded map.
 #ifdef GEOLOC_SHIM
 #include <cstring>
 #include "cpu_shim.h"
@@ -34,7 +20,7 @@ __device__ __forceinline__ float v2_h2f(unsigned short h) {
     asm("cvt.f32.f16 %0, %1;" : "=f"(f) : "h"(h));
     return f;
 }
-__device__ __forceinline__ unsigned short v2_f2h(float f) {         // round to nearest even, like torch's float -> half
+__device__ __forceinline__ unsigned short v2_f2h(float f) {
     unsigned short h;
     asm("cvt.rn.f16.f32 %0, %1;" : "=h"(h) : "f"(f));
     return h;
@@ -45,29 +31,25 @@ __device__ __forceinline__ unsigned short v2_f2h(float f) {         // round to 
 typedef unsigned long long u64;
 
 #ifndef AT
-#define AT 256          // attention kernels: threads per block; a multiple of D, and D * D / AT <= 16 (D = 16 or 32)
+#define AT 256
 #endif
 #ifndef LT
-#define LT 128          // LayerNorm kernels: threads per row, a power of 2
+#define LT 128
 #endif
 #ifndef FT
-#define FT 256          // fine_match / unfold_gather: threads per block, a multiple of 8
+#define FT 256
 #endif
-#define TS 32           // tokens per shared-memory tile in the KV pass
+#define TS 32
 #define MAXD 32
-#define MAXC 256        // longest LayerNorm row / fine feature vector
-#define MAXWW 64        // largest fine window (W * W)
+#define MAXC 256
+#define MAXWW 64
 
 __device__ __forceinline__ float ld(const float* p, u64 i) { return p[i]; }
 __device__ __forceinline__ float ld(const unsigned short* p, u64 i) { return v2_h2f(p[i]); }
 __device__ __forceinline__ void st(float* p, u64 i, float v) { p[i] = v; }
 __device__ __forceinline__ void st(unsigned short* p, u64 i, float v) { p[i] = v2_f2h(v); }
-__device__ __forceinline__ float phi(float x) { return (x > 0.0f ? x : expm1f(x)) + 1.0f; }     // elu(x) + 1, torch's elu: alpha * expm1(x)
+__device__ __forceinline__ float phi(float x) { return (x > 0.0f ? x : expm1f(x)) + 1.0f; }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------
-// Linear attention
-// K, V: [B, S, ldk or ldv elements per token]; head h starts at element h * D of a token. Accumulates tokens [s0, s1) into outKV (D * D, row d,
-// column v) and outKs (D). All AT threads of the block take part and every thread must reach the barriers.
 template <typename T>
 __device__ void kv_phase(const T* __restrict__ K, const T* __restrict__ V, int ldk, int ldv, int S, int D, int h, int b, int s0, int s1, float* sK,
                          float* sV, float* outKV, float* outKs) {
@@ -102,7 +84,6 @@ __device__ void kv_phase(const T* __restrict__ K, const T* __restrict__ V, int l
     if (t < D) outKs[t] = ks;
 }
 
-// queries [l0, l1) of batch b, head h against the summed sKV / sKs (shared); out is [B, L, H * D]
 template <typename T>
 __device__ void q_phase(const T* __restrict__ Q, int ldq, const float* sKV, const float* sKs, int L, int H, int D, int h, int b, int l0, int l1, float Sf,
                         float eps, T* __restrict__ out, float* sPhi) {
@@ -125,7 +106,6 @@ __device__ void q_phase(const T* __restrict__ Q, int ldq, const float* sKV, cons
     }
 }
 
-// grid (NS, H, B), block AT. part: [B][H][NS][D * D + D] floats.
 template <typename T>
 __device__ void la_kv_impl(const T* K, const T* V, int ldk, int ldv, int S, int H, int D, int NS, float* part) {
     __shared__ float sK[TS * MAXD];
@@ -136,7 +116,6 @@ __device__ void la_kv_impl(const T* K, const T* V, int ldk, int ldv, int S, int 
     kv_phase(K, V, ldk, ldv, S, D, h, b, s0, s1, sK, sV, o, o + D * D);
 }
 
-// grid (ceil(L / QPB), H, B), block AT
 template <typename T>
 __device__ void la_q_impl(const T* Q, int ldq, const float* part, int L, int S, int H, int D, int NS, int QPB, float eps, T* out) {
     __shared__ float sKV[MAXD * MAXD];
@@ -155,7 +134,6 @@ __device__ void la_q_impl(const T* Q, int ldq, const float* part, int L, int S, 
     q_phase(Q, ldq, sKV, sKs, L, H, D, h, b, l0, l1, (float)S, eps, out, sPhi);
 }
 
-// grid (H, B), block AT: the whole attention for short sequences
 template <typename T>
 __device__ void la_small_impl(const T* Q, const T* K, const T* V, int ldq, int ldk, int ldv, int L, int S, int H, int D, float eps, T* out) {
     __shared__ float sK[TS * MAXD];
@@ -189,10 +167,6 @@ KERNEL void la_small_f16(const unsigned short* Q, const unsigned short* K, const
     la_small_impl(Q, K, V, ldq, ldk, ldv, L, S, H, D, eps, out);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------
-// LayerNorm of one row per block (biased variance, (x - mean) * rstd * w + b, two passes over the row held in shared memory), then
-//   ln_cat: out[r] = [x[r], y[r]] (2C values, dtype of the out pointer)     ln_add: out[r] = x[r] + y[r]  (float)
-// msg is float or half bits; x is float.
 template <typename TM>
 __device__ __forceinline__ void ln_row(const TM* __restrict__ msg, const float* __restrict__ w, const float* __restrict__ bias, int C, float eps, float* row,
                                        float* red) {
@@ -257,10 +231,7 @@ KERNEL void ln_add_f16(const float* x, const unsigned short* msg, const float* w
     ln_add_impl(x, msg, w, bias, C, eps, out);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------
-// FineMatching: f0, f1 (M, WW, C) float. sim_r = temp * f0[centre] . f1[r]; heat = softmax_r(sim); expec = (E[x], E[y], std_x + std_y) over the
-// normalised grid linspace(-1, 1, W). One block per match, 8 threads per window cell for the dot products, thread 0 for the 25-element rest.
-__device__ __forceinline__ float lin(int i, int W) {        // torch.linspace(-1, 1, W)[i] in float
+__device__ __forceinline__ float lin(int i, int W) {
     const float step = __fdiv_rn(2.0f, (float)(W - 1));
     return i < W / 2 ? -1.0f + step * i : 1.0f - step * (W - 1 - i);
 }
@@ -308,9 +279,6 @@ KERNEL void fine_match_f32(const float* f0, const float* f1, int WW, int W, int 
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------
-// F.unfold(feat, (W, W), stride, padding W / 2) followed by selecting window ids[m]: out[m, ky * W + kx, c] = feat[c, ly * stride - pad + ky, lx *
-// stride - pad + kx] (0 outside), with (ly, lx) = divmod(ids[m], Lw). feat is one image (C, Hf, Wf).
 template <typename T>
 __device__ void unfold_gather_impl(const T* feat, const int* ids, int C, int Hf, int Wf, int W, int stride, int pad, int Lw, T* out) {
     const int m = blockIdx.x, WW = W * W, l = ids[m], ly = l / Lw, lx = l % Lw;

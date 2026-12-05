@@ -1,1 +1,0 @@
-{"_comment": "Stage 3: canvas fit + fill mask (matches on the rotation fill dropped before RANSAC), exhaustive log", "fine_over": {"loftr_thr": 0.0, "accept_thr": 138, "fallback_accept_thr": 179, "centre_accept_thr": 179, "early_exit": 307, "match_canvas": "fit", "fill_mask": true}, "exhaustive": true}
