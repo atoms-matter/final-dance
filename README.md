@@ -1,7 +1,7 @@
 # Results: scores, speed and memory
 
 The engine is in `current_best/engine`. Run it with `./run serve <config>`; the shipped config is
-`configs/the_chosen_one_final.json`, which has a 26 s answer budget.
+`configs/the_chosen_one_final.json`, which has a 28.5 s answer budget (the RESULT line goes out by 30 s with the 1.5 s grace). The board run in section 1 used 26 s.
 
 Scoring uses the official rule. For each frame, sigma = sqrt(8² + (3 · max(height, 100 m) / fx)²) m. A matched answer scores
 +10 within 1 sigma, +6 within 2 sigma, +3 within 4 sigma, 0 within 8 sigma and −20 beyond 8 sigma. A "no match" answer scores 0.
