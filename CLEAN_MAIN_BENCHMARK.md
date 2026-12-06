@@ -135,6 +135,49 @@ These sets are built to stress terrain height: the metadata height is above take
 
 Both frames were gross errors under `06614a5` too. The Thermal-UAV gross error at 676 m under `06614a5` (`..._0396_T.png`) is gone.
 
+## 2b. Retrieval (coarse stage) on normal frames
+
+Measured from the same runs: each frame's serve log records the coarse stage's ranked spots. A spot counts as a hit when it lies within half of the frame's ground footprint (the shorter side) of the true position.
+
+- **R@k:** a hit among the first k spots of the coarse ranking. Only the top 20 are logged, so R@20 is the deepest.
+- **Fine-stage candidates:** a hit among the spots actually handed to the fine stage. That is up to 30 spots, including the four shifted looks around rank 1; when rank 1 is confident (sweep z ≥ 6.1), it is rank 1 and its looks only.
+
+| Case | Frames | R@1 | R@5 | R@10 | R@20 | Truth among fine-stage candidates | Median rank-1 error (m) | Median half footprint (m) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| d1 | 500 | 0.956 | 0.960 | 0.962 | 0.966 | 0.986 | 7 | 98 |
+| dev2 | 500 | 0.864 | 0.896 | 0.908 | 0.930 | 0.982 | 23 | 427 |
+| P4 | 300 | 0.987 | 0.993 | 0.993 | 0.993 | 1.000 | 31 | 821 |
+| tuav_test | 2350 | 0.955 | 0.969 | 0.975 | 0.980 | 0.991 | 4 | 77 |
+| cederberg | 145 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 78 | 1627 |
+| hif_SwartbergBox7ZA_tc_hi | 60 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 91 | 1742 |
+| hif_WinelandsBox2ZA_tc_hi | 60 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 81 | 1742 |
+| mt_test_20210804t125801_SuffolkGB_s0 | 60 | 0.617 | 0.683 | 0.683 | 0.683 | 0.817 | 22 | 225 |
+| mt_test_20231025t134650_TheewatersHytesCalZA_s0 | 60 | 0.950 | 1.000 | 1.000 | 1.000 | 1.000 | 34 | 690 |
+| mt_test_20231025t135824_TheewatersHytesCalZA_s0 | 60 | 0.967 | 0.983 | 0.983 | 1.000 | 1.000 | 47 | 717 |
+| mt_test_20231113t131047_TankwaKarooLVISBoxZA_s0 | 60 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 47 | 1067 |
+| mt_test_NBakersfieldPipeline_20140707_67da_h750_s0 | 60 | 0.983 | 0.983 | 0.983 | 0.983 | 1.000 | 23 | 491 |
+| mt_test_TankwaKarooLVISBoxZA_20231113_7a50_h2250_s0 | 60 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 78 | 1478 |
+| mt_test_TankwaKarooLVISBoxZA_20231113_89aa_h2750_s0 | 60 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 98 | 1806 |
+| mt_test_old_20230621103516_s0 (Treviso) | 60 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 31 | 674 |
+| mt_val_20231026t124346_LangebaanBox9ZA_s0 | 60 | 0.850 | 0.917 | 0.933 | 0.967 | 1.000 | 82 | 1637 |
+| mt_val_20231030t135315_DeHoopBox6ZA_s0 | 60 | 0.883 | 0.967 | 0.983 | 0.983 | 1.000 | 82 | 1582 |
+| mt_val_DeHoopBox6ZA_20231030_25fe_h2750_s0 | 60 | 0.867 | 0.950 | 1.000 | 1.000 | 1.000 | 104 | 1791 |
+| sthelena | 93 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 67 | 1605 |
+| FerraraIT | 60 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 29 | 684 |
+| VintageDairy | 136 | 0.853 | 0.890 | 0.912 | 0.941 | 1.000 | 12 | 268 |
+| hifdem_AlisoCanyonNHigh | 100 | 0.810 | 0.880 | 0.890 | 0.920 | 0.930 | 39 | 365 |
+| hifdem_GrandBlanco | 100 | 0.950 | 0.970 | 0.970 | 0.980 | 1.000 | 17 | 317 |
+| hifdem_LaPlata | 100 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 14 | 342 |
+| hifdem_NSanJacinto | 100 | 0.860 | 0.890 | 0.900 | 0.920 | 0.940 | 18 | 272 |
+| hifdem_TargetArea4 | 100 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 13 | 282 |
+| **HyTES (15 cases), pooled** | 1018 | 0.948 | 0.970 | 0.974 | 0.977 | 0.989 | | |
+| **HyTES DEM-test sites, pooled** | 500 | 0.924 | 0.948 | 0.952 | 0.964 | 0.974 | | |
+
+**Reading:**
+- The coarse stage rarely misses outright.
+- The weakest cases are Suffolk (R@1 0.617, 0.817 among the fine-stage candidates), Aliso Canyon (0.810), North San Jacinto (0.860), VintageDairy (0.853) and dev2 (0.864).
+- The half-footprint criterion is wide at altitude (about 1.6–1.8 km above 2 km), so R@1 is near 1 there. The median rank-1 error shows how close rank 1 actually lands.
+
 ## 3. Displaced search: wrong answers when the search centre is 5.5–7.5 km off
 
 **Setup:**
