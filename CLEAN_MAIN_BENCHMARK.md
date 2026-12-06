@@ -3,7 +3,7 @@
 Current `main` is [`9cd7c2d`](https://github.com/atoms-matter/final-dance/commit/9cd7c2d). Its ≥ 1 km fine matcher is now `s0_1to3bb_C_seed0_s500` ("bb0").
 
 **Results on PARAM:**
-- **Normal frames:** 5,964 frames across 26 cases, run through the production serve path. No result was late, and there were 2 gross errors (beyond 8σ).
+- **Normal frames:** 5,364 frames across 26 cases, run through the production serve path. No result was late, and there were 2 gross errors (beyond 8σ).
 - **Displaced search:** the search centre is moved 5.5–7.5 km from the truth. Compared paired with the previous ≥ 1 km matcher (s250), bb0 adds 4 wrong answers and removes 1, on 660 frames.
 
 **Not covered:** the Orin deadline and truth-masked negatives.

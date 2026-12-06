@@ -1,0 +1,83 @@
+{
+ "env": {
+  "NADIR_RANSAC_PX": "8",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+  "NADIR_SWAP_BASE": "minima_loftr_ft_s250.ckpt",
+  "NADIR_ADAPTER_MAX_ALT": "1000",
+  "NADIR_LOWALT_THR": "1.50:1000"
+ },
+ "fine_over": {
+  "loftr_thr": 0.0,
+  "accept_thr": 145,
+  "fallback_accept_thr": 145,
+  "early_exit": 322,
+  "topk": 9,
+  "fallback_ranks": [
+   10,
+   30
+  ],
+  "rot_turn_min_deg": 7.0,
+  "rot_roll_slope": -0.16,
+  "rot_guard_max_roll": 30.0,
+  "image_tilt_weight": 0.25,
+  "image_tilt_weight_frame": {
+   "bands": [],
+   "s_imu": [
+    1.0
+   ],
+   "cal": [
+    17.49079468258229
+   ]
+  },
+  "image_tilt_quality_pct": 40.0,
+  "image_tilt_max_deg": 3.0,
+  "scale_consistency_max": 0.2,
+  "takeoff_elev_check_m": 30.0,
+  "dem_gate_m": 20.0,
+  "ambiguity_rho": 0.5,
+  "ambiguity_min_sigma": 8.0,
+  "z_rescue_pool": 16,
+  "z_rescue_accept": [
+   20,
+   5,
+   null
+  ],
+  "z_rescue_mid_min_s": 0.0,
+  "z_rescue_late": [
+   12,
+   4.5
+  ]
+ },
+ "corr_batch": 8,
+ "s250": "/scratch/yashm.iitp/hif_fine_v1/stage5/runs/cs250_d2ns/minima_loftr_ft_s1500.ckpt",
+ "s250_high": "s0_1to3bb_C_seed0_s500.ckpt",
+ "coarse_photo_lora": "/scratch/yashm.iitp/audit_1121/main_9cd7c2d_full19/engine/weights/coarse_photo_lora.pt",
+ "early_fine": 2,
+ "early_fine_stream": true,
+ "last_answer_z": 6.1,
+ "rank1_fusion_below_z": 4.0,
+ "looks_top_z": 6.1,
+ "looks_dirs": [
+  [
+   1,
+   1
+  ],
+  [
+   -1,
+   -1
+  ],
+  [
+   -1,
+   1
+  ],
+  [
+   1,
+   -1
+  ]
+ ],
+ "answer_s": 28.5,
+ "models": "/scratch/yashm.iitp/full_v/weights",
+ "images": "/scratch/yashm.iitp/hif_fine_v1/regime_1124/mt_test_NBakersfieldPipeline_20140707_67da_h750_s0/images_deg",
+ "preprocess": "/scratch/yashm.iitp/audit_1121/pose_ablation_1206/stores_nodem/mt_test_NBakersfieldPipeline_20140707_67da_h750_s0",
+ "heads_dir": "/scratch/yashm.iitp/full_v/weights/stock_heads"
+}

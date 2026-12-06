@@ -1,0 +1,68 @@
+[
+ {
+  "part": "DEM",
+  "set": "HyTES",
+  "n": 1011,
+  "gain": 0.08387734915924827,
+  "lo": 0.05473631352840396,
+  "hi": 0.11758418111477287,
+  "wrong_without": 0,
+  "wrong_with": 1,
+  "missing": 7
+ },
+ {
+  "part": "image-tilt blend",
+  "set": "HyTES",
+  "n": 1018,
+  "gain": 0.007170923379174852,
+  "lo": -0.02724621150271302,
+  "hi": 0.037037323701410385,
+  "wrong_without": 1,
+  "wrong_with": 1,
+  "missing": 0
+ },
+ {
+  "part": "image-tilt blend",
+  "set": "P4",
+  "n": 300,
+  "gain": 0.071,
+  "lo": 0.03714021164021164,
+  "hi": 0.10417011589403968,
+  "wrong_without": 0,
+  "wrong_with": 0,
+  "missing": 0
+ },
+ {
+  "part": "image-tilt blend",
+  "set": "Thermal-UAV",
+  "n": 560,
+  "gain": 0.0,
+  "lo": 0.0,
+  "hi": 0.0,
+  "wrong_without": 1,
+  "wrong_with": 1,
+  "missing": 28
+ },
+ {
+  "part": "pooled tilt weight",
+  "set": "HyTES",
+  "n": 205,
+  "gain": 0.032682926829268294,
+  "lo": 0.014453528399311532,
+  "hi": 0.05411268143621085,
+  "wrong_without": 0,
+  "wrong_with": 0,
+  "missing": 813
+ },
+ {
+  "part": "pooled tilt weight",
+  "set": "P4",
+  "n": 300,
+  "gain": -0.004,
+  "lo": -0.010264900662251655,
+  "hi": 0.0006825938566552901,
+  "wrong_without": 0,
+  "wrong_with": 0,
+  "missing": 0
+ }
+]
