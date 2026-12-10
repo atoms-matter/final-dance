@@ -1,0 +1,12 @@
+--- a/current_best/engine/nadirx/coarse.py	2026-12-06 08:53:40.000000000 +0530
++++ b/current_best/engine/nadirx/coarse.py	2026-12-10 22:44:07.000000000 +0530
+@@ -261,6 +261,9 @@
+ 
+ 
+ def photo_lora_path(cfg, log=print):
++    if cfg.get("coarse_photo_lora") is None:
++        log("COARSE photo LoRA = none (no-W arm)")
++        return None
+     name = str(cfg["coarse_photo_lora"])
+     p = Path(name) if Path(name).is_absolute() or "/" in name else Path(cfg["models"]) / name
+     if not p.exists() and p.name == "coarse_photo_lora.pt":

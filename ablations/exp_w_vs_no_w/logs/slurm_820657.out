@@ -1,0 +1,38 @@
+==========================================
+SLURM_CLUSTER_NAME = paramprabha
+SLURM_JOB_ACCOUNT = <account>
+SLURM_JOB_ID = 820657
+SLURM_JOB_NAME = abl_w_vs_no_w
+SLURM_JOB_NODELIST = rpgpu026
+SLURM_JOB_USER = <user>
+SLURM_JOB_UID = <uid>
+SLURM_JOB_PARTITION = gpu
+SLURM_TASK_PID = 3647389
+SLURM_SUBMIT_DIR = <run_dir>
+SLURM_CPUS_ON_NODE = 48
+SLURM_NTASKS = 1
+SLURM_TASK_PID = 3647389
+==========================================
+rpgpu026
+0, NVIDIA A100 80GB PCIe, 81920 MiB, Default
+1, NVIDIA A100 80GB PCIe, 81920 MiB, Default
+[22:45:20] gpus 2 mem 81920 mode Default -> 4 slots
+d1 500 rows in 2 halves
+dev2 500 rows in 2 halves
+[22:45:20] START W d1 half 0 gpu 0
+[22:54:50] END W d1 half 0 rc=0 results 250 tracebacks 0
+[22:54:50] START W dev2 half 0 gpu 0
+[23:05:10] END W dev2 half 0 rc=0 results 250 tracebacks 0
+[22:45:20] START noW d1 half 0 gpu 1
+[22:55:05] END noW d1 half 0 rc=0 results 250 tracebacks 0
+[22:55:05] START noW dev2 half 0 gpu 1
+[23:05:59] END noW dev2 half 0 rc=0 results 250 tracebacks 0
+[22:45:20] START W d1 half 1 gpu 0
+[22:54:52] END W d1 half 1 rc=0 results 250 tracebacks 0
+[22:54:52] START W dev2 half 1 gpu 0
+[23:05:54] END W dev2 half 1 rc=0 results 250 tracebacks 0
+[22:45:20] START noW d1 half 1 gpu 1
+[22:55:13] END noW d1 half 1 rc=0 results 250 tracebacks 0
+[22:55:13] START noW dev2 half 1 gpu 1
+[23:05:52] END noW dev2 half 1 rc=0 results 250 tracebacks 0
+[23:05:59] DONE
