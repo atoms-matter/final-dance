@@ -473,7 +473,7 @@
     zone(470, 280, 800, 330, "Coarse retrieval", 1.6);
     [["Token search", "DINOv2 + adapter W", icTok], ["CFOG edges", "fine, coarse, structural", icEdge], ["BoQ + MegaLoc", "whole-view vectors", icVec]].forEach(([n, sb, ic], i) => { const y = 344 + i * 87, f = B(t, 2 + i * .35, .5); al(c, f, () => { c.save(); c.translate(500, y); c.scale(.82, .82); ic(c, 0, 0, t); c.restore(); tx(c, n, 595, y + 24, { z: 30, w: 600 }); tx(c, sb, 595, y + 54, { z: 20, col: C.g }); bars3(c, 900, y + 10, i === 1 ? 3 : 1, 1); }); const ex = i === 1 ? 1090 : 965; ln(c, [[ex, y + 36], [1100, y + 36]], E(t, 3.4, .4), C.l, 3); });
     ln(c, [[1100, 380], [1100, 554]], E(t, 3.5, .4), C.l, 3); ln(c, [[1100, 460], [1133, 460]], E(t, 3.6, .3), C.l, 3);
-    const sf = B(t, 3.6); dot(c, 1185, 460, 52 * sf, C.p); ring(c, 1185, 460, 52 * sf, C.k, 3); tx(c, "RRF", 1185, 462, { al: "center", z: 30, w: 700, a: sf });
+    const sf = B(t, 3.6); dot(c, 1185, 460, 52 * sf, C.p); ring(c, 1185, 460, 52 * sf, C.k, 3); tx(c, "WRRF", 1185, 462, { al: "center", z: 30, w: 700, a: sf });
     zone(1330, 280, 480, 330, "Shortlist", 4.2); cover(c, im.mid, 1360, 330, 420, 190, E(t, 4.4) * .6, 300, 500, 1400, 640); al(c, E(t, 4.6), () => { W.peaks.slice(0, 14).filter(([e, n]) => Math.abs(e * .052) < 200 && Math.abs(n * .052) < 88).forEach(([e, n], i) => dot(c, 1570 + e * .052, 425 - n * .052, i ? 6 : 11, i ? "#C9D2CE" : C.k)); }); lab(c, "30 places, in order", "", 1570, 565, E(t, 4.6), { al: "center" });
     arrow(c, [412, 445], [464, 445], E(t, 1.4, .4)); arrow(c, [1240, 460], [1324, 460], E(t, 4, .4));
     ln(c, [[1570, 612], [1570, 650], [290, 650], [290, 680]], E(t, 5.2, .9), C.k, 4); arrow(c, [290, 650], [290, 692], E(t, 5.9, .2));
@@ -503,10 +503,10 @@
   // ----- 03 data: query generation (two rows)
   S.synth = (c, t) => {
     mono(c, "QUERY GENERATION PROCESS", 110, 790, O(t, 2.4));
-    const rows = [["HyTES", 845, [["Quality gate", "drop bad strips"], ["Radiance", "to drone height"], ["Mosaic", "UTM grid"], ["Ray cast", "dev camera, terrain, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP (US) or Sentinel-2, same footprint"], ["NAIP render", 945, [["NAIP 2021", "image as source"], ["3DEP surface", "lidar heights"], ["Ray cast", "dev camera, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP 2017, four years apart"]];
+    const rows = [["HyTES", 845, [["Quality gate", "drop bad strips"], ["Radiance", "to drone height"], ["Mosaic", "UTM grid"], ["Ray cast", "dev camera, terrain, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP (US) or Sentinel-2"], ["NAIP render", 945, [["NAIP 2021", "image as source"], ["3DEP surface", "lidar heights"], ["Ray cast", "dev camera, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP 2017, four years apart"]];
     rows.forEach(([n, y, st, mp], r) => { const d = 2.6 + r * 1.2, f = O(t, d); tx(c, n, 110, y, { z: 26, w: 800, col: C.k, a: f }); const x0 = 300, x1 = 1450; ln(c, [[x0, y], [x1, y]], E(t, d + .2, 1.2), C.k, 3); const dx = (x1 - x0 - 120) / (st.length - 1);
       st.forEach(([a, b], i) => { const x = x0 + 60 + i * dx, g = B(t, d + .3 + i * .2, .4); dot(c, x, y, 10 * g, C.k); tx(c, a, x, y - 26, { z: 22, w: 750, al: "center", a: g }); tx(c, b, x, y + 26, { z: 18, col: C.g, al: "center", a: g }); });
-      arrow(c, [x1, y], [1490, y], E(t, d + 1.2, .3), C.k, 3); flow(c, [[x0, y], [1490, y]], t, d + 2, C.k, 2.4); tx(c, mp, 1450, y + 26 + 22, { z: 17, col: C.g, al: "right", a: O(t, d + 1) }); });
+      arrow(c, [x1, y], [1490, y], E(t, d + 1.2, .3), C.k, 3); flow(c, [[x0, y], [1490, y]], t, d + 2, C.k, 2.4); tx(c, mp, 1390, y + 26 + 22, { z: 17, col: C.g, al: "center", a: O(t, d + 1) }); });
     const pf = E(t, 4.4, .6); pic(c, im.hut, 1520, 790, 140, 140 * 320 / 560, pf, { st: C.k }); pic(c, im.hum, 1670, 790, 140, 140 * 320 / 560, pf, { st: C.k }); tx(c, "map–query pair", 1665, 892, { z: 20, w: 700, col: C.k, al: "center", a: pf }); tx(c, "query · map, urban 486 m", 1665, 918, { z: 17, col: C.g, al: "center", a: pf });
   };
 
