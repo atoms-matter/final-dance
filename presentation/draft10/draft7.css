@@ -1,5 +1,4 @@
 /* Draft 7 additions: 3D entrances and the new slides (coarse gate, abstention ladder, answer correction tiles, edge staircase). */
-@font-face { font-family: "EB Garamond"; src: url("fonts/EBGaramond-Italic.ttf") format("truetype"); font-style: italic; }
 :root { --red: #E5735A; }
 
 /* --- 3D entrances: cards flip up out of the floor, rungs swing in from the left */
@@ -40,7 +39,7 @@ svg [data-r="pop"] { transform-box: view-box; }
 .d7-flow .bx.lime { stroke: #8CC63F; stroke-width: 3; fill: rgba(140,198,63,.1); }
 .d7-flow .wl, .d7-flow .wg { fill: none; stroke-width: 4; stroke-linejoin: round; }
 .d7-flow .wl { stroke: #8CC63F; } .d7-flow .wg { stroke: #8C9A98; }
-.d7-flow text { font-family: Archivo, sans-serif; fill: #EEF2EE; text-anchor: middle; }
+.d7-flow text { font-family: var(--sans); fill: #EEF2EE; text-anchor: middle; }
 .d7-flow text.l { text-anchor: start; }
 .d7-flow .t1 { font-size: 36px; font-weight: 750; } .d7-flow .t2 { font-size: 27px; fill: #8C9A98; } .d7-flow .t3 { font-size: 30px; font-weight: 750; } .d7-flow .t4 { font-size: 24px; fill: #8C9A98; }
 .d7-flow .bx.lime + text { fill: #8CC63F; }
@@ -82,7 +81,7 @@ svg [data-r="pop"] { transform-box: view-box; }
 .d7-meth .n { font: 700 34px var(--mono); color: var(--lime); width: 28px; }
 .d7-meth .m { flex: 1; }
 .d7-meth .h { font-size: 30px; font-weight: 750; line-height: 1.1; }
-.d7-meth .f { font: italic 25px "EB Garamond", serif; color: var(--grey); }
+.d7-meth .f { font: 400 23px var(--mono); color: var(--grey); }
 .d7-meth .v { text-align: right; font-size: 27px; font-weight: 700; line-height: 1.25; }
 .d7-meth .v .g { font-weight: 400; font-size: 22px; }
 .d7-big { position: absolute; display: flex; gap: 60px; border-top: 1px solid var(--line); padding-top: 14px; }

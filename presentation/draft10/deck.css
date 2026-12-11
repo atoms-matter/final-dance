@@ -143,8 +143,8 @@ html.export .fm-pipeline-card, html.export .fm-pipeline-footer { opacity:1!impor
   --grey: #8C9A98;
   --lime: #8CC63F;
   --lime-dim: rgba(140, 198, 63, .14);
-  --sans: "Archivo", system-ui, sans-serif;
-  --mono: "JetBrains Mono", monospace;
+  --sans: "Archivo";
+  --mono: "JetBrains Mono";
   --ease: cubic-bezier(.22, .61, .36, 1);
   --pop: cubic-bezier(.34, 1.56, .64, 1);
 }

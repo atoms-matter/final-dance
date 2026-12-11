@@ -116,7 +116,7 @@
     else if (e.key === "f") doc.documentElement.requestFullscreen?.();
     else if (e.key === "p") {
       pw = open("", "notes", "width=900,height=640"); if (!pw) return; start = Date.now();
-      pw.document.body.innerHTML = `<style>body{background:#07090A;color:#EEF2EE;font:28px/1.45 Archivo,sans-serif;padding:30px 40px}#h{font-size:40px;font-weight:800;margin:14px 0 22px}.g{color:#8C9A98;font-size:22px}b{float:right;color:#8CC63F}</style><div class="g"><span id="n"></span><b id="c">0:00</b></div><div id="h"></div><div id="t"></div><p class="g">Next: <span id="x"></span></p>`;
+      pw.document.body.innerHTML = `<style>body{background:#07090A;color:#EEF2EE;font:28px/1.45 Archivo;padding:30px 40px}#h{font-size:40px;font-weight:800;margin:14px 0 22px}.g{color:#8C9A98;font-size:22px}b{float:right;color:#8CC63F}</style><div class="g"><span id="n"></span><b id="c">0:00</b></div><div id="h"></div><div id="t"></div><p class="g">Next: <span id="x"></span></p>`;
       pw.onkeydown = key; setInterval(() => { if (pw && !pw.closed) { const s = (Date.now() - start) / 1000 | 0; pw.document.getElementById("c").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500); present();
     }
   }
@@ -132,7 +132,8 @@
   addEventListener("hashchange", () => go((parseInt(location.hash.slice(1), 10) || 1) - 1));
 
   (async () => {
-    await doc.fonts.ready; await Promise.all(["800 40px Archivo", "400 40px Archivo", "400 24px 'JetBrains Mono'"].map(f => doc.fonts.load(f).catch(() => 0)));
+    await doc.fonts.ready;
+    await Promise.all(["800 40px Archivo", "400 40px Archivo", "400 24px 'JetBrains Mono'", "700 24px 'JetBrains Mono'"].map(f => doc.fonts.load(f).catch(() => 0)));
     await Promise.all([world?.ready, window.SCENES_READY]);
     if (EXPORT) {
       world?.size(1920, 1080); if (world) { world.still("title", 9); world.still("title", 9); }

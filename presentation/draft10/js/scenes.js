@@ -423,7 +423,9 @@
 
   // ----- edge backup: never rush an answer, and did it cost a correct answer?
   S.rush = (c, t) => {
-    const fb = B(t, .3, .5); box(c, 110, 300, 860, 96, { f: fb, st: C.k, lw: 3, fill: "rgba(140,198,63,.08)" }); al(c, fb, () => { c.font = "italic 40px 'EB Garamond', serif"; c.fillStyle = C.t; c.textBaseline = "middle"; c.fillText("start a candidate only if  time left > 1.5 t̂ + 0.5 s", 140, 349); });
+    const fb = B(t, .3, .5);
+    box(c, 110, 300, 860, 96, { f: fb, st: C.k, lw: 3, fill: "rgba(140,198,63,.08)" });
+    tx(c, "start a candidate only if  time left > 1.5 t̂ + 0.5 s", 140, 349, { z: 24, m: 1, a: fb });
     [["estimate", "one candidate’s cost: starts at 1 s on every photo,"], ["", "then follows the last candidate (≤ 8 s, never below half)."], ["1.5, 0.5 s", "hand-set margins, not tuned"]].forEach(([a, b], i) => { const f = O(t, .8 + i * .2); tx(c, a, 110, 440 + i * 38, { z: 24, w: 700, col: C.k, a: f }); tx(c, b, 250, 440 + i * 38, { z: 24, col: i === 2 ? C.g : C.t, a: f }); });
     tx(c, "Out of time = no match = 0 points; a wrong answer = −20.", 110, 580, { z: 26, w: 700, a: O(t, 1.4) });
     const g = B(t, 1.8); box(c, 110, 630, 860, 210, { f: g, st: C.l }); al(c, g, () => { tx(c, "13", 150, 730, { z: 110, w: 800, col: C.k }); tx(c, "photos ran past 26 s on the board", 330, 690, { z: 30, w: 700 }); tx(c, "13 no match · 0 wrong", 330, 736, { z: 30, w: 800, col: C.k }); tx(c, "11 of them stopped before 28.5 s: the rule held back", 330, 782, { z: 22, col: C.g }); tx(c, "a candidate that could not finish", 330, 810, { z: 22, col: C.g }); });
