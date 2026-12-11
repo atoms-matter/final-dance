@@ -29,6 +29,10 @@ Same keys, plus **O** for the slide list and **drag** to turn the 3D view. `html
 
 One real photo followed end to end. Same keys as draft 4. The example's data: `gen_match.py`, `gen_cfog.py`, then `gen_ex.py` in `draft5/src/`.
 
+## Draft 9 (`draft9/`, PDF `5709_draft9.pdf`): latest
+
+Draft 8 plus the second 11 Dec review: `python3 draft9/src/build9.py`. Title contrast; pipeline slide with answer correction, early answer, matcher split and 28.5 s; data and 5 km disc visuals; candidate selection with the looks ablation; what LoFTR does; matchers by height and window by window; abstention flowchart auto-plays; answer correction in dev2 points; edge slide fixes and two new edge backups (deadline proof, never rush). `js/scenes.js` is the source for all 2D scenes. Changes and the source of every new number: `draft9/NUMBERS.md`. PDF export as for draft 8 (`draft9/src/cdp_export.mjs`).
+
 ## Draft 8 (`draft8/`, PDF `5709_draft8.pdf`)
 
 Built on draft 7 (from Ideaforgedox) with the 11 Dec review: `python3 draft8/src/build8.py`. New 2D scenes are in `draft8/src/scenes8.js` (pasted into `js/scenes.js`); the abstention flowchart is the teammate's `slide8-share` (`js/abstain.js`, styles in `draft8.css`; each click adds one part).
@@ -40,4 +44,4 @@ The team's 14-slide order, as received on 11 Dec; draft 8 is built on it. See `d
 
 ## Which PDF is which
 
-`5709_endterm_presentation.pdf` is the first HTML deck (draft 3); `5709_draft4.pdf` … `5709_draft8.pdf` are the later drafts; `v1_pptx/` holds the original PowerPoint.
+`5709_endterm_presentation.pdf` is the first HTML deck (draft 3); `5709_draft4.pdf` … `5709_draft9.pdf` are the later drafts; `v1_pptx/` holds the original PowerPoint.
