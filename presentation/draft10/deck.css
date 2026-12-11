@@ -168,7 +168,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 
 /* === CHROME === */
 .chrome { position: absolute; left: 110px; right: 110px; top: 52px; display: flex; justify-content: space-between; align-items: center;
-  font-family: var(--mono); font-size: 22px; letter-spacing: .18em; text-transform: uppercase; color: var(--grey); z-index: 2; }
+  font-family: var(--mono); font-size: 22px; letter-spacing: .18em; text-transform: none; color: var(--grey); z-index: 2; }
 .chrome b { color: var(--lime); font-weight: 700; }
 .chrome .pg { color: var(--lime); }
 /* the "f" mark: a lime chevron like the ideaForge wing */
@@ -180,7 +180,7 @@ h1, h2 { margin: 0; font-family: var(--sans); font-weight: 800; letter-spacing: 
 h2 { position: absolute; left: 110px; top: 128px; width: 1700px; font-size: 76px; line-height: 1.02; z-index: 2; }
 h2 em, h1 em { font-style: normal; color: var(--lime); }
 .k { font-family: var(--mono); font-size: 24px; letter-spacing: .18em; text-transform: uppercase; color: var(--lime); }
-.k.sans-k { font-family: var(--sans); letter-spacing: .06em; }
+.k.sans-k { font-family: var(--sans); letter-spacing: .06em; text-transform: none; }
 .g { color: var(--grey); }
 .num { font-weight: 800; font-stretch: 85%; font-variant-numeric: tabular-nums; letter-spacing: -.03em; line-height: .9; }
 .lime { color: var(--lime); }
