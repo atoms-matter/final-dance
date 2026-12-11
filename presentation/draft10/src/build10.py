@@ -105,7 +105,7 @@ OUTS.append(slide('<h2>Abstention <em>&amp; Rescue</em></h2><div class="afc" dat
 
 # ------------------------------------------------------------------ 10 Answer correction
 OUTS.append(slide('<h2>Estimating the final <em>latitude and longitude</em></h2>',
-  "The match tells us where the camera was looking, point G. There is no gimbal, so when the drone leans the view slides sideways, and we have to step back to the point below the drone: height above ground times the tangent of the tilt. Height above the ground comes from the GLO-30 DEM. The tilt comes from two places. First, the metadata: the pitch and roll logged with every photo, off by about a degree. Second, the match itself: we place the matched points on 3D terrain and solve for the camera angle that best fits them, which is called PnP. That measures this photo's own tilt. We blend the two: the more precise the PnP tilt, the more weight it gets, and if it disagrees with the metadata tilt by more than three degrees we ignore it. The chart is dev2's score at each step, with the median error under each bar. In points: answering at the photo centre would score minus 2,520 on dev2; the step back with the metadata tilt makes it 4,046 and the blend 4,521.",
+  "The match tells us where the camera was looking, point G. There is no gimbal, so when the drone leans the view slides sideways, and we have to step back to the point below the drone: height above ground times the tangent of the tilt. Height above the ground comes from the GLO-30 DEM. The tilt comes from two places. First, the metadata: the pitch and roll logged with every photo, off by about a degree. Second, the match itself: we place the matched points on 3D terrain and solve for the camera angle that best fits them, which is called PnP. That measures this photo's own tilt. We blend the two: the more precise the PnP tilt, the more weight it gets, and if it disagrees with the metadata tilt by more than three degrees we ignore it. The chart is dev2's score after the step back and blend, with the median error under each bar. In points, the step back with the metadata tilt makes it 4,046 and the blend 4,521.",
   6, scene="corr"))
 
 # ------------------------------------------------------------------ 11 Edge: Jetson Orin NX
@@ -118,7 +118,7 @@ for i, (lab, v) in enumerate(bars):
     hgt, x = v * PX, 40 + i * 170
     chart += f'<div class="bar{" first" if i == 0 else ""}{" last" if i == 4 else ""}" data-r="growy" style="--d:{.8 + .45 * i:.2f}s;left:{x}px;top:{BASE - 300 - hgt:.0f}px;height:{hgt:.0f}px"><b>{v}</b></div><p class="bl" style="left:{x}px;top:{BASE - 300 + 14}px">{lab}</p>'
 chart += '<p class="cap" style="top:0">median per photo, same photos in every run</p></div>'
-meth = [("1", "Transform the map once", "C = F⁻¹( F(M) · F(q)* )", "11.0 → 4.1 s", "+2.6 GB"),
+meth = [("1", "Transform the map once", "C = F<sup>−1</sup>(F(M) · F(q)<sup>*</sup>)", "11.0 → 4.1 s", "+2.6 GB"),
         ("2", "RANSAC under the GPU", "T ≈ n · max(GPU, CPU)", "−1.2 s", "+0 GB"),
         ("3", "Start fine matching early", "on token search’s top place", "−0.4 s", "+0.1 GB"),
         ("4", "Fused GPU kernels", "one match window", "282 → 233 ms", "exact or near")]

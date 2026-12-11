@@ -1,8 +1,6 @@
 
 /* === FONTS (local, offline) === */
 @font-face { font-family: "Archivo"; src: url("fonts/Archivo.ttf") format("truetype"); font-weight: 100 900; font-stretch: 62% 125%; }
-@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Regular.ttf") format("truetype"); font-weight: 400; }
-@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 700; }
 
 /* Fine matching: first give the comparison the stage, then bring training alongside. */
 .fm-chart { position:absolute; left:150px; top:285px; width:1320px; transform-origin:top left; z-index:2; }
@@ -144,7 +142,7 @@ html.export .fm-pipeline-card, html.export .fm-pipeline-footer { opacity:1!impor
   --lime: #8CC63F;
   --lime-dim: rgba(140, 198, 63, .14);
   --sans: "Archivo";
-  --mono: "JetBrains Mono";
+  --mono: var(--sans);
   --ease: cubic-bezier(.22, .61, .36, 1);
   --pop: cubic-bezier(.34, 1.56, .64, 1);
 }
@@ -277,7 +275,7 @@ html.export .beacon, html.export .warn, html.export .kb, html.export .wipe-top, 
 #stage { position: absolute; left: 50%; top: 50%; overflow: hidden; background: var(--bg); transform-origin: center; }
 #world { position: absolute; inset: 0; width: 1920px; height: 1080px; z-index: 0; visibility: hidden; }
 #world.on { visibility: visible; }
-html.stack-view #world { transform: translateX(120px); filter: saturate(.1); }
+html.stack-view #world { transform: translateX(120px); }
 html.stack-view .slide[data-shot="stack"] .lab { transform: translateX(120px); }
 .slide { z-index: 1; transition: none; }
 .slide.w { background: none; }

@@ -133,7 +133,7 @@
 
   (async () => {
     await doc.fonts.ready;
-    await Promise.all(["800 40px Archivo", "400 40px Archivo", "400 24px 'JetBrains Mono'", "700 24px 'JetBrains Mono'"].map(f => doc.fonts.load(f).catch(() => 0)));
+    await Promise.all(["800 40px Archivo", "400 40px Archivo"].map(f => doc.fonts.load(f).catch(() => 0)));
     await Promise.all([world?.ready, window.SCENES_READY]);
     if (EXPORT) {
       world?.size(1920, 1080); if (world) { world.still("title", 9); world.still("title", 9); }
