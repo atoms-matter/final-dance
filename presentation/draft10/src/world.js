@@ -49,7 +49,7 @@ const SHOTS = {
     if (t < 15) { const f = ss(t, 9.5, 2), k = ss(t, 13, 1.2); return { ...orbit(t, lg(15, 4.6, f), lg(6, 2.4, f), .5, .02), ty: mix(2.2, .5, f), sh: .22, relief: 1 - f, decal: f, hov: 1 - k, threads: ss(t, 11, 1.6) * (1 - k), drone: 0, beam: 0, foot: 0, lum: mix(.6, 1.15, f), fog: lg(110, 18, f) }; }
     const f = ss(t, 15, 1.8), a = ss(t, 16, 1) * .3; return { cx: mix(2, .25, f), cy: mix(2.4, 1, f), cz: mix(3.7, 4.2, f), tx: .1, ty: .5, tz: 0, sh: mix(.22, .17, f), decal: 1 - f, hov: 0, tilt: a, ray: ss(t, 16, .8), gm: ss(t, 16.6, .4), nadir: ss(t, 17.4, .8), off: ss(t, 18, .8), drone: f, beam: f * .7, foot: 0, fog: 20 }; },
   a0: AMB(.3, 30, 20, -10), a1: AMB(1.1, 24, 16, -6), a2: AMB(4.4, 10, 5), a3: AMB(2.2, 46, 34, -16), a4: AMB(.4, 4.5, 3.2), a5: AMB(1.2, 7, 3), a6: AMB(3.4, 14, 9, -3), a7: AMB(5.2, 50, 30, -20),
-  title: t => ({ ...orbit(t, 5, 2.1, .25, .045), ty: .5, sh: .22, decal: ss(t, 1.2, 1.8), fog: 24, snap: 1, foot: 0 }),  // draft 10: frustum ends on the real frame corners (patched in js/world.js too)
+  title: t => ({ ...orbit(t, 5, 2.1, .25, .045), ty: .5, sh: .22, decal: ss(t, 1.2, 1.8), fog: 24, foot: 0 }),
   task: t => { const f = ss(t, 1.6, 3.2); return { cx: mix(3, -12, f), cy: lg(2.2, 146, f), cz: mix(4.4, 88, f), tx: mix(0, -12, f), ty: mix(.4, 0, f), tz: mix(0, -20, f), lum: 1.4,
     sh: .22, decal: 1 - f, beam: 1 - f, ds: lg(.5, 5, f), alt: mix(1.07, 5, f), disc: ss(t, 3.6, 1.6), fog: mix(24, 260, f), foot: 1 - f }; },
   climb: t => { const f = ss(t, 1.2, 4.2), a = lg(1, 30, f); return { alt: a, cx: mix(2.6, -10, f), cy: lg(3, 100, f), cz: mix(4.6, 88, f), tx: mix(0, -14, f), tz: mix(0, -24, f), dx: mix(0, -14, f), dz: mix(0, -28, f), lum: 1.4, ty: a * .55, sh: .2, ds: lg(.5, 9, f), fog: lg(24, 260, f), decal: 0 }; },
@@ -115,8 +115,9 @@ function make(canvas) {
   dr.traverse(o => { if (o.isMesh) { o.renderOrder = 3; o.material.transparent = true; } });
   scene.add(dr);
 
-  // beam (4 faces) and reusable tubes
-  const bg = new T.BufferGeometry(); bg.setAttribute("position", new T.BufferAttribute(new Float32Array(36), 3));
+  // The fitted frame has transparent padding. Use the hull of its valid pixels.
+  const { hull, qw, qh } = W.match;
+  const bg = new T.BufferGeometry(); bg.setAttribute("position", new T.BufferAttribute(new Float32Array(hull.length * 9), 3));
   const bm = new T.MeshBasicMaterial({ color: LIME, transparent: true, opacity: .1, side: 2, depthWrite: false, blending: T.AdditiveBlending }), beam = new T.Mesh(bg, bm); beam.frustumCulled = false; scene.add(beam);
   const tubeG = new T.CylinderGeometry(1, 1, 1, 8, 1, true); tubeG.translate(0, .5, 0); tubeG.rotateX(Math.PI / 2);
   const tube = (col, op = 1) => { const o = new T.Mesh(tubeG, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false })); o.renderOrder = 5; scene.add(o);
@@ -128,6 +129,25 @@ function make(canvas) {
   // thermal frame, laid by its fitted homography
   const K = W.thermal.k, tg = new T.PlaneGeometry(1, 1, K, K), tm = new T.MeshBasicMaterial({ transparent: true, depthTest: false, side: 2 }), dec = new T.Mesh(tg, tm); dec.renderOrder = 1; dec.frustumCulled = false; scene.add(dec);
   load.push(tex(W.thermal.uri).then(t => { t.colorSpace = T.SRGBColorSpace; tm.map = t; tm.needsUpdate = true; }));
+  // Sample the same triangles and UVs used by the thermal mesh.
+  const hullSamples = hull.map(([u, v]) => {
+    const x = (u + .5) / qw * K, y = (v + .5) / qh * K;
+    const col = Math.floor(x), row = Math.floor(y);
+    const dx = x - col, dy = y - row, topLeft = row * (K + 1) + col;
+    const bottomLeft = topLeft + K + 1;
+    return dx + dy <= 1
+      ? [[topLeft, 1 - dx - dy], [topLeft + 1, dx], [bottomLeft, dy]]
+      : [[topLeft + 1, 1 - dy], [bottomLeft, 1 - dx], [bottomLeft + 1, dx + dy - 1]];
+  });
+  // The rectified photo is rotated in texture space. Its four tips are the
+  // left, top, right and bottom extrema of the visible footprint.
+  const rayTips = [[0, -1], [1, -1], [0, 1], [1, 1]].map(([axis, sign]) =>
+    hull.reduce((best, point, i) => sign * (point[axis] - hull[best][axis]) > 0 ? i : best, 0));
+  const edgeGeo = new T.BufferGeometry();
+  edgeGeo.setAttribute("position", new T.BufferAttribute(new Float32Array(hull.length * 3), 3));
+  const edgeMat = new T.LineBasicMaterial({ color: LIME, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
+  const frameEdge = new T.LineLoop(edgeGeo, edgeMat);
+  frameEdge.renderOrder = 5; frameEdge.frustumCulled = false; scene.add(frameEdge);
 
   // the 20 logged token-search peaks; height shows rank
   const pk = W.peaks.map(([e, n], i) => { const one = i === 0, o = new T.Mesh(new T.CylinderGeometry(.42, .42, 1, 24).translate(0, .5, 0), new T.MeshBasicMaterial({ color: one ? LIME : 0x93a19c, transparent: true, opacity: one ? .95 : .55 }));
@@ -206,11 +226,51 @@ function make(canvas) {
     const D = V(s.dx, s.alt + (s.ds < 1 ? Math.sin(t * 1.3) * .012 : 0), s.dz); dr.position.copy(D); dr.quaternion.copy(Q).multiply(yw); dr.scale.setScalar(s.ds * s.drone + 1e-5); dr.visible = s.drone > .01; rot.forEach((r, i) => r.rotation.y = t * 26 * (i % 2 ? 1 : -1));
     const eye = V(0, -.14 * s.ds, 0).applyQuaternion(Q).add(D);
     const hit = (u, v) => { const d = V(u, -1, v).applyQuaternion(yw).applyQuaternion(Q); return eye.clone().addScaledVector(d, -eye.y / Math.min(d.y, -.15)); };
-    const c4 = [hit(-TX, -TY), hit(TX, -TY), hit(TX, TY), hit(-TX, TY)], pa = bg.attributes.position; c4.forEach((c, i) => { const n = c4[(i + 1) % 4]; [eye, c, n].forEach((p, j) => pa.setXYZ(i * 3 + j, p.x, p.y, p.z)); }); pa.needsUpdate = true;
-    const bo = s.beam * s.drone; beam.visible = bo > .01; bm.opacity = .075 * bo; bE.forEach((e, i) => e.set(eye, c4[i], 1.4, 1, .65 * bo));
-    U.uFoot.value.set(s.dx, s.dz, s.alt * TX, s.alt * TY); U.uFootX.value.set(Math.cos(YAW), -Math.sin(YAW), s.foot, 0);
+    dec.visible = s.decal > .01;
+    const photo = tg.attributes.position;
+    if (dec.visible) {
+      const f = s.decal;
+      const y = mix(eye.y - .12, .004, f) + HV[1] * s.hov;
+      const scale = mix(.08, 1, f) / 100;
+      W.thermal.grid.forEach(([e, n], i) => {
+        photo.setXYZ(i, e * scale + HV[0] * s.hov, y, -n * scale + HV[2] * s.hov);
+      });
+      photo.needsUpdate = true;
+      tm.opacity = cl(f * 3);
+    }
+
+    const nominal = [hit(-TX, -TY), hit(TX, -TY), hit(TX, TY), hit(-TX, TY)];
+    const outline = dec.visible ? hullSamples.map(sample => {
+      const point = V(0, 0, 0);
+      for (const [index, weight] of sample) {
+        point.x += photo.getX(index) * weight;
+        point.y += photo.getY(index) * weight;
+        point.z += photo.getZ(index) * weight;
+      }
+      return point;
+    }) : nominal;
+    const bo = s.beam * s.drone * (dec.visible ? tm.opacity : 1);
+    const pa = bg.attributes.position;
+    outline.forEach((corner, i) => {
+      const next = outline[(i + 1) % outline.length];
+      [eye, corner, next].forEach((point, j) => pa.setXYZ(i * 3 + j, point.x, point.y, point.z));
+    });
+    bg.setDrawRange(0, outline.length * 3);
+    pa.needsUpdate = true;
+    beam.visible = bo > .01; bm.opacity = .075 * bo;
+    const tips = dec.visible ? rayTips.map(i => outline[i]) : nominal;
+    bE.forEach((edge, i) => edge.set(eye, tips[i], 1.4, 1, .65 * bo));
+
+    U.uFoot.value.set(s.dx, s.dz, s.alt * TX, s.alt * TY);
+    U.uFootX.value.set(Math.cos(YAW), -Math.sin(YAW), dec.visible ? 0 : s.foot, 0);
+    frameEdge.visible = dec.visible && Math.max(bo, s.foot * tm.opacity) > .01;
+    if (frameEdge.visible) {
+      const ep = edgeGeo.attributes.position;
+      outline.forEach((point, i) => ep.setXYZ(i, point.x, point.y, point.z));
+      ep.needsUpdate = true;
+      edgeMat.opacity = cl(Math.max(bo, s.foot * tm.opacity));
+    }
     const G = hit(0, 0), Pn = V(s.dx, 0, s.dz); ray.set(eye, G, 2, s.ray); nad.set(eye, Pn, 2.6, s.nadir); off.set(G, Pn, 3.4, s.off); bG.set(G, 9, s.gm); bP.set(Pn, 11, s.nadir > .95 ? 1 : 0);
-    dec.visible = s.decal > .01; if (dec.visible) { const p = tg.attributes.position, f = s.decal; W.thermal.grid.forEach(([e, n], i) => { const x = e / 100, z = -n / 100; p.setXYZ(i, mix(x * .08, x, f) + HV[0] * s.hov, mix(eye.y - .12, .004, f) + HV[1] * s.hov, mix(z * .08, z, f) + HV[2] * s.hov); }); p.needsUpdate = true; tm.opacity = cl(f * 3); }
     pk.forEach((o, i) => { const f = cl(s.peaks * 1.9 - (19 - i) / 19 * .9); const e = f * f * (3 - 2 * f); o.visible = e > .01 && !(i && s.looks > .99); o.scale.set(mix(1, .18, s.looks), Math.max(o.hh * e * mix(1, .12, s.looks), .001), mix(1, .18, s.looks)); });
     lk.forEach((o, i) => { const f = cl(s.looks * 4 - i * .7); o.visible = f > .01; o.scale.setScalar(f); });
     PU.uM.value = Math.max(PU.uM.value, Math.min(1, (performance.now() - fT) / 1000 / fD)); PU.uT.value = t; PU.uH.value = h; PU.uO.value = s.pa;
