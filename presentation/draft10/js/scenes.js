@@ -502,7 +502,7 @@
 
   // ----- 03 data: query generation (two rows)
   S.synth = (c, t) => {
-    mono(c, "QUERY GENERATION PROCESS", 110, 790, O(t, 2.4));
+    tx(c, "QUERY GENERATION PROCESS", 110, 790, { z: 20, col: C.k, a: O(t, 2.4) });
     const rows = [["HyTES", 845, [["Quality gate", "drop bad strips"], ["Radiance", "to drone height"], ["Mosaic", "UTM grid"], ["Ray cast", "dev camera, terrain, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP (US) or Sentinel-2"], ["NAIP render", 945, [["NAIP 2021", "image as source"], ["3DEP surface", "lidar heights"], ["Ray cast", "dev camera, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP 2017, four years apart"]];
     rows.forEach(([n, y, st, mp], r) => { const d = 2.6 + r * 1.2, f = O(t, d); tx(c, n, 110, y, { z: 26, w: 800, col: C.k, a: f }); const x0 = 300, x1 = 1450; ln(c, [[x0, y], [x1, y]], E(t, d + .2, 1.2), C.k, 3); const dx = (x1 - x0 - 120) / (st.length - 1);
       st.forEach(([a, b], i) => { const x = x0 + 60 + i * dx, g = B(t, d + .3 + i * .2, .4); dot(c, x, y, 10 * g, C.k); tx(c, a, x, y - 26, { z: 22, w: 750, al: "center", a: g }); tx(c, b, x, y + 26, { z: 18, col: C.g, al: "center", a: g }); });
@@ -554,9 +554,7 @@
     c.save(); c.translate(ep[0] + 175, ep[1] + 55); for (let i = 0; i < 9; i++) { const a = -i * Math.PI / 9, on = i === ((t * 5) | 0) % 9; ln(c, [[-44 * Math.cos(a), -44 * Math.sin(a)], [44 * Math.cos(a), 44 * Math.sin(a)]], E(t, 1.1 + i * .03, .3), on ? C.k : "rgba(140,198,63,.4)", on ? 5 : 3); } c.restore();
     tx(c, "9 edge directions,", ep[0] + 250, ep[1] + 38, { z: 24, a: E(t, 1.3) }); tx(c, "dark↔bright treated alike", ep[0] + 250, ep[1] + 70, { z: 22, col: C.g, a: E(t, 1.3) });
     [["CFOG fine", "closest to the photo’s own scale"], ["CFOG coarse", "twice as coarse"], ["Structural", "also weighs edge strength"]].forEach(([a, b], i) => { const y = 470 + i * 58, f = B(t, 1.5 + i * .2, .4); box(c, X[2], y, W, 50, { f, st: C.l }); al(c, f, () => { c.save(); c.translate(X[2] + 30, y + 25); [0, 1, 2].forEach(k => ln(c, [[-14 + k * 10, 12], [-4 + k * 10, -12]], 1, C.k, 3)); c.restore(); tx(c, a, X[2] + 70, y + 26, { z: 24, w: 700 }); tx(c, b, X[2] + 230, y + 26, { z: 20, col: C.g }); }); });
-    const nf = B(t, 2.8, .5); box(c, X[2], 676, W, 110, { f: nf, st: C.l }); al(c, nf, () => { mono(c, "NO TRAINING", X[2] + 20, 706, 1); tx(c, "Pure maths, scanned over the whole 5 km disc.", X[2] + 20, 750, { z: 22 }); });
-    const qf = E(t, 3.2, .6); al(c, qf, () => { c.fillStyle = "rgba(15,19,20,.9)"; c.fillRect(110, 960, 1700, 56); c.fillStyle = C.k; c.fillRect(110, 960, 5, 56); });
-    tx(c, "Before searching:", 135, 988, { z: 22, w: 750, col: C.k, a: qf }); tx(c, "the photo is warped to a straight-down, north-up view at map scale, from its metadata tilt and heading (+ magnetic declination).", 330, 988, { z: 21, a: qf });
+    const nf = B(t, 2.8, .5); box(c, X[2], 690, W, 258, { f: nf, st: C.l }); al(c, nf, () => { mono(c, "NO TRAINING", X[2] + 20, 748, 1); tx(c, "Pure maths, scanned over the whole 5 km disc.", X[2] + 20, 810, { z: 22 }); });
   };
 
   // ----- 06 candidate selection

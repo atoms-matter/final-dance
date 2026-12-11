@@ -180,6 +180,7 @@ h1, h2 { margin: 0; font-family: var(--sans); font-weight: 800; letter-spacing: 
 h2 { position: absolute; left: 110px; top: 128px; width: 1700px; font-size: 76px; line-height: 1.02; z-index: 2; }
 h2 em, h1 em { font-style: normal; color: var(--lime); }
 .k { font-family: var(--mono); font-size: 24px; letter-spacing: .18em; text-transform: uppercase; color: var(--lime); }
+.k.sans-k { font-family: var(--sans); letter-spacing: .06em; }
 .g { color: var(--grey); }
 .num { font-weight: 800; font-stretch: 85%; font-variant-numeric: tabular-nums; letter-spacing: -.03em; line-height: .9; }
 .lime { color: var(--lime); }
@@ -189,7 +190,7 @@ p { margin: 0; }
 .plate { position: absolute; background: #000; overflow: hidden; border: 1px solid var(--line); }
 .plate img, .plate video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .plate.contain img, .plate.contain video { object-fit: contain; }
-.tag { position: absolute; font-family: var(--mono); font-size: 22px; letter-spacing: .12em; padding: 6px 12px; background: rgba(7, 9, 10, .8); color: var(--text); }
+.tag { position: absolute; font-family: var(--sans); font-size: 22px; letter-spacing: .08em; padding: 6px 12px; background: rgba(7, 9, 10, .8); color: var(--text); }
 .card { position: absolute; background: var(--bg-2); border: 1px solid var(--line); padding: 34px 36px; box-sizing: border-box; }
 .card.on { border-color: var(--lime); }
 .card h3 { margin: 0 0 14px; font-size: 40px; font-weight: 700; letter-spacing: -.01em; }

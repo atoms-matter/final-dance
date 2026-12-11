@@ -54,7 +54,7 @@ OUTS.append(slide(
   '<h2>Datasets we used</h2>'
   '<div class="plate d7-gap" data-r="swing" style="left:110px;top:300px;width:560px;height:240px;--d:.3s"><img src="assets/wipe_map.jpg" alt=""><img class="wipe-top" src="assets/wipe_thermal.jpg" alt="" style="position:absolute;inset:0"><div class="scan"></div><span class="tag" style="left:12px;top:12px">THERMAL</span><span class="tag" style="right:12px;top:12px">PAN MAP</span></div>'
   + '<div class="d7-chips" style="left:110px;top:556px;width:560px">' + "".join(f'<div data-r="flip" style="--d:{.6 + .1 * i:.1f}s"><b>{a}</b><span>{b}</span></div>' for i, (a, b) in enumerate(chips)) + '</div>'
-  + up("TRAIN AND TEST SPLIT", .9, "position:absolute;left:760px;top:290px", "p", "k")
+  + up("TRAIN AND TEST SPLIT", .9, "position:absolute;left:760px;top:290px", "p", "k sans-k")
   + f'<div style="position:absolute;left:760px;top:330px;display:grid;grid-template-columns:112px 112px;gap:8px">{tu}</div>'
   + up("<b>Thermal-UAV</b><br><span class='g' style='font-size:18px'>real drone, one city</span>", 1.3, "position:absolute;left:760px;top:528px;width:240px;font-size:20px;line-height:1.2;display:none")
   + f'<div style="position:absolute;left:1010px;top:330px;display:flex;gap:12px">{hy}</div>'
