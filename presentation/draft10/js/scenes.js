@@ -241,7 +241,7 @@
   // ================================================================ draft 5
   const pic = (c, i, x, y, w, h, f = 1, o = {}) => { if (f <= 0) return; const k = ek("img@" + (i.src || "").slice(-24) + "@" + Math.round(x) + "," + Math.round(y)), v = ovr(k); if (v) { if (v.hide && !window.EDITING) return; const s2 = v.k || 1; x += (v.dx || 0) - w * (s2 - 1) / 2; y += (v.dy || 0) - h * (s2 - 1) / 2; w *= s2; h *= s2; } c.save(); c.globalAlpha *= cl(f) * (v?.hide ? .3 : 1); c.translate(x + w / 2, y + h / 2); const kk = mix(.92, 1, f); c.scale(kk, kk); o.s ? c.drawImage(i, ...o.s, -w / 2, -h / 2, w, h) : c.drawImage(i, -w / 2, -h / 2, w, h); c.strokeStyle = o.st || C.l; c.lineWidth = 2; if (!o.nb) c.strokeRect(-w / 2, -h / 2, w, h); c.restore(); if (f > .5) mark(c, k, x, y, w, h, "img"); };
   const lab = (c, a, b, x, y, f, o = {}) => { tx(c, a, x, y, { z: o.z || 34, w: 700, a: f, al: o.al, col: o.col }); if (b) tx(c, b, x, y + (o.z || 34) * 1.12, { z: 28, col: C.g, a: f, al: o.al }); };
-  const card5 = (c, x, y, w, h, a, b, f, on) => { box(c, x, y, w, h, { f, st: on ? C.k : C.l, lw: on ? 3 : 2 }); tx(c, a, x + w / 2, y + h / 2 - (b ? 18 : 0), { al: "center", z: 34, w: 700, a: f }); if (b) tx(c, b, x + w / 2, y + h / 2 + 24, { al: "center", z: 27, col: C.g, a: f }); };
+  const card5 = (c, x, y, w, h, a, b, f, on, subSize = 27) => { box(c, x, y, w, h, { f, st: on ? C.k : C.l, lw: on ? 3 : 2 }); tx(c, a, x + w / 2, y + h / 2 - (b ? 18 : 0), { al: "center", z: 34, w: 700, a: f }); if (b) tx(c, b, x + w / 2, y + h / 2 + 24, { al: "center", z: subSize, col: C.g, a: f }); };
   // little pictures that say what each ranker compares
   const icTok = (c, x, y, t) => { for (let i = 0; i < 16; i++) { c.fillStyle = (i === (t * 5 | 0) % 16) ? C.k : "rgba(140,198,63," + (.15 + .35 * Math.abs(Math.sin(i * 7.3))) + ")"; c.fillRect(x + (i % 4) * 20, y + (i / 4 | 0) * 20, 17, 17); } };
   const icEdge = (c, x, y, t) => { for (let i = 0; i < 9; i++) { const a = -i * Math.PI / 9, on = i === (t * 4 | 0) % 9; ln(c, [[x + 40 - 38 * Math.cos(a), y + 42 - 38 * Math.sin(a)], [x + 40 + 38 * Math.cos(a), y + 42 + 38 * Math.sin(a)]], 1, on ? C.k : "rgba(140,198,63,.4)", on ? 5 : 3); } };
@@ -438,7 +438,6 @@
   };
 
   // ===================================================================== draft 10 helpers
-  const AMBR = "#E3B341";
   // the example photo's real rectification mesh (lens -> tilt -> north-up), drawn as textured triangles
   const MS = X.mesh, MNX = 41, MNY = 33;
   function tri(c, img, p0, p1, p2, t0, t1, t2) {
@@ -472,19 +471,30 @@
     zone(470, 280, 800, 330, "Coarse retrieval", 1.6);
     [["Token search", "DINOv2 + adapter W", icTok], ["CFOG edges", "fine, coarse, structural", icEdge], ["BoQ + MegaLoc", "whole-view vectors", icVec]].forEach(([n, sb, ic], i) => { const y = 344 + i * 87, f = B(t, 2 + i * .35, .5); al(c, f, () => { c.save(); c.translate(500, y); c.scale(.82, .82); ic(c, 0, 0, t); c.restore(); tx(c, n, 595, y + 24, { z: 30, w: 600 }); tx(c, sb, 595, y + 54, { z: 20, col: C.g }); bars3(c, 900, y + 10, i === 1 ? 3 : 1, 1); }); const ex = i === 1 ? 1090 : 965; ln(c, [[ex, y + 36], [1100, y + 36]], E(t, 3.4, .4), C.l, 3); });
     ln(c, [[1100, 380], [1100, 554]], E(t, 3.5, .4), C.l, 3); ln(c, [[1100, 460], [1133, 460]], E(t, 3.6, .3), C.l, 3);
-    const sf = B(t, 3.6); dot(c, 1185, 460, 52 * sf, C.p); ring(c, 1185, 460, 52 * sf, C.k, 3); tx(c, "fuse", 1185, 462, { al: "center", z: 30, w: 700, a: sf });
+    const sf = B(t, 3.6); dot(c, 1185, 460, 52 * sf, C.p); ring(c, 1185, 460, 52 * sf, C.k, 3); tx(c, "RRF", 1185, 462, { al: "center", z: 30, w: 700, a: sf });
     zone(1330, 280, 480, 330, "Shortlist", 4.2); cover(c, im.mid, 1360, 330, 420, 190, E(t, 4.4) * .6, 300, 500, 1400, 640); al(c, E(t, 4.6), () => { W.peaks.slice(0, 14).filter(([e, n]) => Math.abs(e * .052) < 200 && Math.abs(n * .052) < 88).forEach(([e, n], i) => dot(c, 1570 + e * .052, 425 - n * .052, i ? 6 : 11, i ? "#C9D2CE" : C.k)); }); lab(c, "30 places, in order", "", 1570, 565, E(t, 4.6), { al: "center" });
     arrow(c, [412, 445], [464, 445], E(t, 1.4, .4)); arrow(c, [1240, 460], [1324, 460], E(t, 4, .4));
     ln(c, [[1570, 612], [1570, 650], [290, 650], [290, 680]], E(t, 5.2, .9), C.k, 4); arrow(c, [290, 650], [290, 692], E(t, 5.9, .2));
     zone(110, 696, 1160, 230, "Fine matching", 5.8, "top 9 first, then places 10–30");
-    [["Match", "LoFTR · <1 km | ≥1 km"], ["Consensus", "RANSAC per window"], ["Plausible?", "shape checks · veto"]].forEach(([a, b], i) => { card5(c, 150 + i * 375, 770, 310, 100, a, b, B(t, 6.2 + i * .4), !i); if (i) arrow(c, [150 + i * 375 - 62, 820], [150 + i * 375 - 10, 820], E(t, 6.3 + i * .4, .3)); });
+    const stages = [
+      ["Matching", "LoFTR (<1 km, ≥1 km)"],
+      ["Checking", "finding H and geometry checks"],
+      ["Abstention Ladder", "rescue + veto"],
+    ];
+    stages.forEach(([title, sub], i) => {
+      const x = 150 + i * 375;
+      card5(c, x, 770, 310, 100, title, sub, B(t, 6.2 + i * .4), true, 22);
+      if (i) arrow(c, [x - 65, 820], [x - 8, 820], E(t, 6.3 + i * .4, .3));
+    });
     zone(1330, 696, 480, 230, "Answer", 7.4);
-    arrow(c, [1274, 790], [1356, 790], E(t, 7.5, .3)); tx(c, "verified", 1315, 770, { z: 18, w: 700, col: C.k, al: "center", a: O(t, 7.6) });
+    ln(c, [[1210, 820], [1285, 820], [1285, 790]], E(t, 7.3, .3), C.k, 4);
+    arrow(c, [1285, 790], [1356, 790], E(t, 7.6, .3)); tx(c, "verified", 1315, 770, { z: 18, w: 700, col: C.k, al: "center", a: O(t, 7.6) });
     const cf = B(t, 7.8); box(c, 1356, 752, 214, 76, { f: cf, st: C.l }); tx(c, "Correct", 1463, 778, { al: "center", z: 30, w: 700, a: cf }); tx(c, "metadata + PnP tilt", 1463, 808, { al: "center", z: 19, col: C.g, a: cf }); arrow(c, [1574, 790], [1600, 790], E(t, 8.1, .2));
     const f1 = B(t, 8.2); box(c, 1604, 752, 186, 76, { f: f1, fill: C.k, st: null }); tx(c, "Lat, Lon", 1697, 791, { al: "center", z: 30, w: 800, col: C.bg, a: f1 });
-    ln(c, [[1274, 880], [1596, 880]], E(t, 8.4, .4), C.g, 3, [8, 7]); tx(c, "none verified", 1350, 862, { z: 18, col: C.g, al: "center", a: O(t, 8.5) });
+    ln(c, [[1055, 870], [1055, 896], [1560, 896], [1560, 880]], E(t, 8.4, .4), C.g, 3, [8, 7]);
+    arrow(c, [1560, 880], [1604, 880], E(t, 8.8, .2), C.g, 3);
+    tx(c, "none verified", 1430, 879, { z: 18, col: C.g, al: "center", a: O(t, 8.5) });
     const f2 = B(t, 8.6); box(c, 1604, 852, 186, 56, { f: f2, dash: [8, 8], fill: null, st: C.g }); tx(c, "No match", 1697, 881, { al: "center", z: 26, col: C.g, a: f2 });
-    ln(c, [[1740, 612], [1740, 742]], E(t, 8.9, .4), AMBR, 4, [9, 7]); arrow(c, [1740, 724], [1740, 748], E(t, 9.2, .2), AMBR, 4); tx(c, "z ≥ 6.1: coarse answer, sent early", 1725, 676, { z: 20, w: 700, col: AMBR, al: "right", a: O(t, 9) });
     flow(c, [[412, 445], [464, 445]], t, 9.5); flow(c, [[1240, 460], [1324, 460]], t, 9.8); flow(c, [[1570, 612], [1570, 650], [290, 650], [290, 692]], t, 10.1, C.k, 2.4);
   };
 
