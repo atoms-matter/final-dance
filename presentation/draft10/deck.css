@@ -171,6 +171,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   font-family: var(--mono); font-size: 22px; letter-spacing: .18em; text-transform: none; color: var(--grey); z-index: 2; }
 .chrome b { color: var(--lime); font-weight: 700; }
 .chrome .pg { color: var(--lime); }
+.s-title .chrome { display: none; }
 /* the "f" mark: a lime chevron like the ideaForge wing */
 .mark { display: inline-block; width: 22px; height: 22px; margin-right: 14px; vertical-align: -3px;
   background: var(--lime); clip-path: polygon(0 0, 100% 0, 100% 100%, 55% 100%, 55% 45%, 0 45%); }
@@ -276,7 +277,7 @@ html.export .beacon, html.export .warn, html.export .kb, html.export .wipe-top, 
 #stage { position: absolute; left: 50%; top: 50%; overflow: hidden; background: var(--bg); transform-origin: center; }
 #world { position: absolute; inset: 0; width: 1920px; height: 1080px; z-index: 0; visibility: hidden; }
 #world.on { visibility: visible; }
-html.stack-view #world { transform: translateX(120px); filter: saturate(.55); }
+html.stack-view #world { transform: translateX(120px); filter: saturate(.1); }
 html.stack-view .slide[data-shot="stack"] .lab { transform: translateX(120px); }
 .slide { z-index: 1; transition: none; }
 .slide.w { background: none; }

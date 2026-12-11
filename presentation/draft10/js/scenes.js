@@ -516,9 +516,9 @@
     let x = 110; for (let i = 0; i < 18; i++) { const s = 5 + i * 1.4, f = B(t, .6 + i * .04, .35); c.globalAlpha = cl(f); c.strokeStyle = i === 17 || i === 0 ? C.k : "rgba(140,198,63,.55)"; c.lineWidth = 2; c.strokeRect(x, 400 - s, s, s); c.globalAlpha = 1; x += s + 4; }
     tx(c, "18 zoom levels, 0.5 m × 1.25ᴸ", 110, 432, { z: 26, w: 750, a: O(t, 1.2) }); tx(c, "any height meets the map at its scale", 110, 464, { z: 20, col: C.g, a: O(t, 1.3) });
     const g = O(t, 1.6); tx(c, "≈ 180 GB", 110, 528, { z: 44, w: 800, col: C.k, a: g }); tx(c, "100 × 100 km", 110, 564, { z: 20, col: C.g, a: g }); tx(c, "≈ 45 GB", 360, 528, { z: 44, w: 800, col: C.k, a: g }); tx(c, "50 × 50 km test map", 360, 564, { z: 20, col: C.g, a: g });
-    mono(c, "PHOTO, EVERY FRAME", 110, 626, O(t, 2));
+    tx(c, "Photo, every frame", 110, 626, { z: 20, col: C.k, a: O(t, 2) });
     const th = [["raw 16-bit", im.raw], ["undistort + stretch", im.str], ["nadir, north-up", im.warp]]; th.forEach(([n, m], i) => { const xx = 110 + i * 160, f = E(t, 2.2 + i * .35, .5); pic(c, m, xx, 650, 116, 100, f); tx(c, n, xx, 772, { z: 17, col: C.g, a: f }); if (i) arrow(c, [xx - 38, 700], [xx - 8, 700], E(t, 2.2 + i * .35, .3), C.k, 3); });
-    mono(c, "TERRAIN: COPERNICUS GLO-30 DEM", 110, 836, O(t, 3));
+    tx(c, "Terrain: Copernicus GLO-30 DEM", 110, 836, { z: 20, col: C.k, a: O(t, 3) });
     const gy = 960, f = E(t, 3.2, .6); al(c, f, () => { c.beginPath(); c.moveTo(110, gy); for (let i = 0; i <= 40; i++) { const xx = 110 + i * 6; c.lineTo(xx, gy - 46 * Math.exp(-Math.pow((i - 26) / 7, 2))); } c.lineTo(350, gy); c.closePath(); c.fillStyle = "#16201C"; c.fill(); ln(c, [[110, gy], [350, gy]], 1, C.l, 2, [6, 5]); dot(c, 120, gy, 6, C.t); drone(c, 266, 868, .32, 0, C.t, t); ln(c, [[266, 878], [266, gy]], 1, C.g, 2, [5, 5]); ln(c, [[256, 878], [256, gy - 46 * Math.exp(-Math.pow((24.3 - 26) / 7, 2))]], 1, C.k, 3); });
     tx(c, "metadata height is above take-off;", 380, 884, { z: 20, a: O(t, 3.4) }); tx(c, "the DEM gives height above ground", 380, 910, { z: 20, a: O(t, 3.4) }); tx(c, "scale error 12.6 % → 4.0 % (median)", 380, 944, { z: 20, w: 700, col: C.k, a: O(t, 3.6) });
   };
@@ -594,6 +594,8 @@
 
   // ----- 07 LoFTR: more accurate and faster; rectification, then matching
   S.fine1 = (c, t) => {
+    // Keep the matcher story looping while the slide is on screen.
+    t %= 40;
     const X0 = 170, Y0 = 860, X1 = 960, lx = v => X0 + (Math.log(v) - Math.log(14)) / (Math.log(66) - Math.log(14)) * (X1 - X0), ly = v => Y0 - (v - 2) / 7.4 * 500;
     ln(c, [[X0, 340], [X0, Y0], [X1, Y0]], E(t, .2, .6), C.g, 3); tx(c, "↑ points per image pair (out of 10)", X0 + 14, 336, { z: 22, col: C.g, a: E(t, .4) }); tx(c, "time per image pair (ms, log) →", X1, Y0 + 32, { z: 22, col: C.g, a: E(t, .4), al: "right" });
     [["XoFTR", 48, 2.67], ["EDM", 17, 3.15], ["ALIKED + LightGlue", 38, 3.45], ["ELoFTR", 58, 3.7]].forEach(([n, a, b], i) => { const f = B(t, .6 + i * .15); dot(c, lx(a), ly(b), 10 * f, "#5E6F66"); tx(c, n, lx(a) + (a > 50 ? -14 : 18), ly(b) + (a > 50 ? -26 : 0), { z: 22, col: C.g, a: f, al: a > 50 ? "right" : "left" }); });
@@ -602,9 +604,9 @@
     const g = O(t, 3.4); [["4.6 → 8.7", "points per pair, public → ours"], ["29 → 20 ms", "per pair, public → ours"]].forEach(([a, b], i) => { tx(c, a, 760, 385 + i * 84, { z: 34, w: 800, col: C.k, a: g }); tx(c, b, 760, 419 + i * 84, { z: 20, col: C.g, a: g }); });
     up(c, "Held-out thermal–satellite pairs, each matcher tested on its own.", 110, 925, t, 3.6, { z: 20, col: C.g });
     ln(c, [[1050, 310], [1050, 960]], E(t, .3, .8), C.l, 2);
-    tx(c, "What LoFTR sees", 1100, 320, { z: 36, w: 800, a: O(t, .6) });
+    tx(c, "How LoFTR matches", 1100, 320, { z: 36, w: 800, a: O(t, .6) });
     // phase 1 (slow): rectification of the real frame
-    const A = 1 - E(t, 7.2, .8); if (A > .01) { const k1 = E(t, 1.4, 1.1), k2 = E(t, 3.2, 1.1), k3 = E(t, 5, 1.2); warpMesh(c, im.str, 1225, 528, .86, k1, k2, k3, E(t, .8) * A); const st = t < 3 ? "undistort the lens" : t < 4.8 ? "remove the tilt (metadata)" : "turn north-up, at matching scale"; tx(c, "1 · Rectify: " + st, 1100, 720, { z: 22, w: 700, col: C.k, a: A * E(t, 1) }); }
+    const A = 1 - E(t, 7.2, .8); if (A > .01) { const k1 = E(t, 1.4, 1.1), k2 = E(t, 3.2, 1.1), k3 = E(t, 5, 1.2); warpMesh(c, im.str, 1225, 528, .86, k1, k2, k3, E(t, .8) * A); const st = t < 3 ? "undistort the lens" : t < 4.8 ? "remove the tilt (metadata)" : "turn north-up, at matching scale"; tx(c, "Rectify: " + st, 1100, 720, { z: 22, w: 700, col: C.k, a: A * E(t, 1) }); }
     // phase 2 (slow): matches drawn as lines; the photo shown upright (rotation undone), inliers lime, outliers red then gone
     const Bf = E(t, 7.6, .8); if (Bf > .01) { const w = wins[2], kq = 250 / 409, Q = [1225, 528], x2 = 1400, y2 = 380, k2 = 410 / 640, b0 = w.x, b1 = w.y, ang = 0, ca = Math.cos(ang), sa = Math.sin(ang), rs = E(t, 10.6, 2.6);
       const qp = (px, py) => { const x = (px + 4 - 202) * kq, y = (py + 4 - 204.5) * kq; return [Q[0] + x * ca - y * sa, Q[1] + x * sa + y * ca]; };
@@ -612,9 +614,9 @@
       cover(c, im.crop, x2, y2, 410, 480 * k2, Bf * .7, b0, b1, 640, 480); c.strokeStyle = C.l; c.lineWidth = 2; c.globalAlpha = Bf; c.strokeRect(x2, y2, 410, 480 * k2); c.globalAlpha = 1;
       w.p.forEach((p, i) => { if (i % 3) return; const f = cl((t - 8.2 - (i % 90) / 90 * 1.8) * 2); if (f <= 0) return; const ok = p[4], a = ok ? 1 : 1 - rs; if (a < .01) return; const A2 = qp(p[0], p[1]), B2 = [x2 + (p[2] - b0 + 4) * k2, y2 + (p[3] - b1 + 4) * k2], col = ok ? (rs > .2 ? C.k : C.t) : (rs > .05 ? "#E5534B" : C.t);
         al(c, a * Bf * .8, () => { ln(c, [A2, B2], f, col, 1.1); dot(c, ...A2, 2.4, col); if (f > .98) dot(c, ...B2, 2.4, col); }); });
-      tx(c, rs > .1 ? "2 · Match: inliers (lime) kept, outliers (red) dropped" : "2 · Match: every mutual best pair", 1100, 720, { z: 22, w: 700, col: C.k, a: Bf }); }
-    const st = [["1", "Cut both images into 8 × 8 pixel cells", "the backbone gives every cell a feature", 1.6], ["2", "Cells compare within and across images", "coarse transformer: self + cross attention", 2.3], ["3", "Keep every mutual best pair", "fine stage and confidence cut removed; RANSAC decides", 3]];
-    st.forEach(([k, a, b, d], i) => { const yy = 780 + i * 66, f = O(t, d); tx(c, k, 1100, yy, { z: 34, w: 800, col: C.k, a: f }); tx(c, a, 1145, yy - 11, { z: 25, w: 750, a: f }); tx(c, b, 1145, yy + 18, { z: 19, col: C.g, a: f }); });
+      tx(c, rs > .1 ? "Match: inliers (lime) kept, outliers (red) dropped" : "Match: every mutual best pair", 1100, 720, { z: 22, w: 700, col: C.k, a: Bf }); }
+    const st = [["Cut both images into 8 × 8 pixel cells", "the backbone gives every cell a feature", 1.6], ["Cells compare within and across images", "coarse transformer: self + cross attention", 2.3], ["Keep every mutual best pair", "fine stage and confidence cut removed; RANSAC decides", 3]];
+    st.forEach(([a, b, d], i) => { const yy = 780 + i * 66, f = O(t, d); tx(c, a, 1100, yy - 11, { z: 25, w: 750, a: f }); tx(c, b, 1100, yy + 18, { z: 19, col: C.g, a: f }); });
   };
 
   // ----- 08 one matcher per height band; window by window, then RANSAC
