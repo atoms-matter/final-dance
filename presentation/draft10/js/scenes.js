@@ -512,7 +512,7 @@
 
   // ----- 04 preprocessing extras (left of the 3D stack)
   S.prep = (c, t) => {
-    mono(c, "MAP, BUILT ONCE", 110, 318, O(t, .4));
+    tx(c, "Map, built once", 110, 318, { z: 20, col: C.k, a: O(t, .4) });
     let x = 110; for (let i = 0; i < 18; i++) { const s = 5 + i * 1.4, f = B(t, .6 + i * .04, .35); c.globalAlpha = cl(f); c.strokeStyle = i === 17 || i === 0 ? C.k : "rgba(140,198,63,.55)"; c.lineWidth = 2; c.strokeRect(x, 400 - s, s, s); c.globalAlpha = 1; x += s + 4; }
     tx(c, "18 zoom levels, 0.5 m × 1.25ᴸ", 110, 432, { z: 26, w: 750, a: O(t, 1.2) }); tx(c, "any height meets the map at its scale", 110, 464, { z: 20, col: C.g, a: O(t, 1.3) });
     const g = O(t, 1.6); tx(c, "≈ 180 GB", 110, 528, { z: 44, w: 800, col: C.k, a: g }); tx(c, "100 × 100 km", 110, 564, { z: 20, col: C.g, a: g }); tx(c, "≈ 45 GB", 360, 528, { z: 44, w: 800, col: C.k, a: g }); tx(c, "50 × 50 km test map", 360, 564, { z: 20, col: C.g, a: g });

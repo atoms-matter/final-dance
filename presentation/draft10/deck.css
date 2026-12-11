@@ -276,6 +276,8 @@ html.export .beacon, html.export .warn, html.export .kb, html.export .wipe-top, 
 #stage { position: absolute; left: 50%; top: 50%; overflow: hidden; background: var(--bg); transform-origin: center; }
 #world { position: absolute; inset: 0; width: 1920px; height: 1080px; z-index: 0; visibility: hidden; }
 #world.on { visibility: visible; }
+html.stack-view #world { transform: translateX(120px); filter: saturate(.55); }
+html.stack-view .slide[data-shot="stack"] .lab { transform: translateX(120px); }
 .slide { z-index: 1; transition: none; }
 .slide.w { background: none; }
 .slide.w::before { background: linear-gradient(90deg, rgba(7,9,10,.88) 0%, rgba(7,9,10,.55) 36%, transparent 62%), linear-gradient(0deg, rgba(7,9,10,.75), transparent 22%), linear-gradient(180deg, rgba(7,9,10,.6), transparent 22%); mask-image: none; -webkit-mask-image: none; opacity: 1; background-size: auto; }
