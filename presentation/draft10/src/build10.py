@@ -185,7 +185,7 @@ page = page.replace("<title>Team 5709, UAV visual geo-localisation</title>", "<t
 page = page.replace('<link rel="stylesheet" href="deck.css">', '<link rel="stylesheet" href="deck.css?v=prep-layout">\n<link rel="stylesheet" href="draft7.css">\n<link rel="stylesheet" href="draft8.css">')
 page = page.replace('src="js/world.js"', 'src="js/world.js?v=prep-layout"')
 page = page.replace('src="js/deck.js"', 'src="js/deck.js?v=prep-layout"')
-page = page.replace('<script src="js/scenes.js"></script>', '<script src="js/edits.js"></script>\n<script src="js/edit-pre.js"></script>\n<script src="js/scenes.js?v=matcher-chart-spacing"></script>')
+page = page.replace('<script src="js/scenes.js"></script>', '<script src="js/edits.js"></script>\n<script src="js/edit-pre.js"></script>\n<script src="js/scenes.js?v=shared-ranker-query"></script>')
 page = page.replace('<script src="js/deck.js?v=prep-layout"></script>', '<script src="js/deck.js?v=prep-layout"></script>\n<script src="js/abstain.js"></script>\n<script src="js/edit.js"></script>')
 open(OUT, "w", encoding="utf-8").write(page)
 main = sum(1 for s in OUTS if f'data-mod="{BK}"' not in s)
