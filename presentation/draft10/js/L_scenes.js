@@ -550,7 +550,7 @@
     for (let i = 0; i < 18; i++) { const size = 6 + i * 1.9, f = B(t, .6 + i * .04, .35); al(c, f, () => { c.strokeStyle = i === 0 || i === 17 ? C.k : rgba(C.k, .5); c.lineWidth = 2; c.strokeRect(x, 366 - size, size, size); }); x += size + 6; }
     tx(c, "18 zoom levels, 0.5 to 22 m/px", x0, 396, { z: 25, w: 700, a: O(t, 1.2) });
     const storage = O(t, 1.6);
-    [["≈ 180 GB", "100 × 100 km"], ["≈ 45 GB", "50 × 50 km test map"]].forEach(([size, area], i) => { const xx = x0 + i * 300; tx(c, size, xx, 452, { z: 46, w: 800, col: C.k, a: storage }); tx(c, area, xx, 488, { z: 19, col: C.g, a: storage }); });
+    [["≈ 180 GB", "100 × 100 km"], ["56 GB", "56 × 52 km Satara map"]].forEach(([size, area], i) => { const xx = x0 + i * 300; tx(c, size, xx, 452, { z: 46, w: 800, col: C.k, a: storage }); tx(c, area, xx, 488, { z: 19, col: C.g, a: storage }); });
     head("Each photo, as it arrives", 566, 2);
     // the four stages are the engine's own lens + tilt mesh for this frame (EX.mesh): raw, undistorted, tilt removed, north-up
     const stages = [["Raw frame", [0, 0, 0], .84, [-2, 3]], ["Undistorted", [1, 0, 0], .59, [-3, 4]], ["Tilt removed", [1, 1, 0], .54, [-24, -5]], ["Nadir, north-up", [1, 1, 1], .35, [-13, -30]]], TY = 594, TW = 150, TH = 122;
