@@ -29,23 +29,13 @@ Same keys, plus **O** for the slide list and **drag** to turn the 3D view. `html
 
 One real photo followed end to end. Same keys as draft 4. The example's data: `gen_match.py`, `gen_cfog.py`, then `gen_ex.py` in `draft5/src/`.
 
-## Draft 10 (`draft10/`, PDF `5709_draft10.pdf`): latest
-
-Draft 9 plus the 12 Dec review: `python3 draft10/src/build10.py`. Title frustum on the photo's corners; architecture overview with the real rectification and separate answer / no-match routes; datasets and train/test split; preprocessing with photo steps and the DEM; ranker recipes and goals; rank fusion and z-score explained; diagonal-looks gain; LoFTR rectification then inliers; matchers by height; abstention wording; final latitude and longitude in dev2 points. Edit mode: press E (move, resize, recolour, hide, retype; Ctrl+S saves `js/edits.js`). PDF export uses headless Firefox: `node draft10/src/ffx_export.mjs pdf "file://$PWD/draft10/index.html?export" out.pdf`. Changes and sources: `draft10/NUMBERS.md`.
-
-## Draft 9 (`draft9/`, PDF `5709_draft9.pdf`)
-
-Draft 8 plus the second 11 Dec review: `python3 draft9/src/build9.py`. Title contrast; pipeline slide with answer correction, early answer, matcher split and 28.5 s; data and 5 km disc visuals; candidate selection with the looks ablation; what LoFTR does; matchers by height and window by window; abstention flowchart auto-plays; answer correction in dev2 points; edge slide fixes and two new edge backups (deadline proof, never rush). `js/scenes.js` is the source for all 2D scenes. Changes and the source of every new number: `draft9/NUMBERS.md`. PDF export as for draft 8 (`draft9/src/cdp_export.mjs`).
-
 ## Draft 8 (`draft8/`, PDF `5709_draft8.pdf`)
 
 Built on draft 7 (from Ideaforgedox) with the 11 Dec review: `python3 draft8/src/build8.py`. New 2D scenes are in `draft8/src/scenes8.js` (pasted into `js/scenes.js`); the abstention flowchart is the teammate's `slide8-share` (`js/abstain.js`, styles in `draft8.css`; each click adds one part).
 PDF: Chrome is not installed on this machine, so `node draft8/src/cdp_export.mjs pdf "file://$PWD/draft8/index.html?export" out.pdf` drives Vivaldi headless (edit its scratch path first).
 
-## Draft 7 (`draft7/`, PDF `5709_draft7.pdf`)
+## Draft 9 (11 Dec, review 2)
+`draft9/` (build: `python3 draft9/src/build9.py`), PDF `5709_draft9.pdf` (39 pages: 14 main + 25 backup). Changes and sources in `draft9/NUMBERS.md`.
 
-The team's 14-slide order, as received on 11 Dec; draft 8 is built on it. See `draft7/NUMBERS.md`.
-
-## Which PDF is which
-
-`5709_endterm_presentation.pdf` is the first HTML deck (draft 3); `5709_draft4.pdf` … `5709_draft10.pdf` are the later drafts; `v1_pptx/` holds the original PowerPoint.
+## Draft 10 (12 Dec review)
+`draft10/` (build: `python3 draft10/src/build10.py`), PDF `5709_draft10.pdf` (39 pages). Exported with headless Firefox: `node draft10/src/ffx_export.mjs pdf "file://$PWD/draft10/index.html?export" out.pdf`. Changes and sources in `draft10/NUMBERS.md`.

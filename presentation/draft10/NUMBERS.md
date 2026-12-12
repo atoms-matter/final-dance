@@ -77,3 +77,9 @@ Press E in the deck; a toolbar appears. Click to select any text, picture or box
 Drag or arrow keys to move (Shift = 10 px) · + / − to resize · colour picker · Delete to hide · double-click or Enter to retype · R resets an item's layout · Esc clears the selection.
 Edits are kept in the browser at once; Ctrl+S downloads `edits.js` → put it in `draft10/js/` to make them permanent (other browsers and the PDF export read it). "Undo all" clears everything.
 Not movable: lines, arrows, chart bars, the drone and the 3D scenes (titles and labels on top of them are). Files: `js/edit.js`, `js/edit-pre.js`, `js/edits.js`; hooks in `tx`, `wrapTx`, `box`, `cover`, `pic` (scenes.js) and `paint`/`key` (deck.js).
+
+## Editable PowerPoint (12 Dec)
+`presentation/5709_draft10_editable.pptx`: every word is a real text box (place, size, colour, font as in the deck; line breaks as the browser wraps them), photos are separate pictures, and diagram lines/boxes/charts plus the 3D views are one picture behind the text per slide. Speaker notes included. No animations.
+Fonts it uses (install from Google Fonts for an exact look): Archivo, Archivo SemiCondensed (titles), JetBrains Mono, EB Garamond.
+Rebuild: capture with `src/pptx/ffpptx.mjs pptx "file://…/index.html?export" <dir>` (data + text-free PDFs), `pdftoppm -r 96` them to fg-/bg- PNGs, `python crops.py`, `node build_pptx.js <dir> out.pptx` (needs pptxgenjs). The deck side is `js/pptx-probe.js` (active only with `?pptx=`).
+Rectified query everywhere = the true rectification (lens undistorted, tilt removed, north-up: the end of the warp mesh). Match points come from the matcher's frame and are mapped onto it with a 4-corner affine fit (≈ 3 % of the frame).
