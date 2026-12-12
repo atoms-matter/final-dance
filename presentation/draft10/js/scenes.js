@@ -390,16 +390,14 @@
       const gs = (m, sg, col, fill) => { c.save(); c.beginPath(); for (let x = x0; x <= x1; x += 3) { const v = yb - H / sg * Math.exp(-Math.pow((x - m) / sg, 2) / 2); x === x0 ? c.moveTo(x, v) : c.lineTo(x, v); } c.strokeStyle = col; c.lineWidth = 3; c.stroke(); if (fill) { c.lineTo(x1, yb); c.lineTo(x0, yb); c.fillStyle = fill; c.fill(); } c.restore(); };
       ln(c, [[x0, yb], [x1, yb]], 1, C.l, 2); gs(mi, si, C.g); gs(mp, sp, C.t); gs(mf, sf, C.k, "rgba(140,198,63,.2)"); ln(c, [[mf, yb], [mf, yb - H / sf]], 1, C.k, 2, [5, 5]);
       tx(c, "metadata", mi, yb - H / si - 14, { z: 16, col: C.g, al: "center" }); tx(c, "PnP", mp, yb - H / sp - 14, { z: 16, al: "center" }); tx(c, "blend", mf, yb - H / sf - 14, { z: 17, w: 750, col: C.k, al: "center" }); });
-    // how far each answer lands: median error by dataset, before and after each correction (log scale)
-    tx(c, "How far answers land from the drone", 780, 672, { z: 28, w: 750, a: O(t, 5.6) }); tx(c, "median error, log scale · same photos in each pair", 780, 702, { z: 18, col: C.g, a: O(t, 5.6) });
-    const LX0 = 1010, LX1 = 1540, lxm = m => LX0 + (Math.log(m) - Math.log(2)) / (Math.log(100) - Math.log(2)) * (LX1 - LX0), RY = [750, 808, 866, 924];
-    [2, 5, 10, 20, 50, 100].forEach(m => { const x = lxm(m); ln(c, [[x, 728], [x, 944]], E(t, 5.7, .4), "#1B2426", 2); tx(c, m + " m", x, 966, { z: 15, m: 1, col: C.g, al: "center", a: E(t, 5.7) }); });
-    const legend = [["photo centre / no DEM", "#4A5753"], ["metadata tilt", "#9FB0A8"], ["blend (final)", C.k]]; legend.forEach(([n, col], i) => { const lx = 1240 + i * 190; dot(c, lx, 702, 7, col); tx(c, n, lx + 14, 702, { z: 16, col: C.g, a: O(t, 5.7) }); });
-    const rowsE = [["dev2", "500 photos", [[78, "#4A5753"], [12, "#9FB0A8"], [7.9, C.k]], "0.809 → 0.904"], ["P4", "300 photos", [[18.1, "#9FB0A8"], [15.8, C.k]], "0.763 → 0.834"], ["HyTES", "DEM off → on", [[31.4, "#4A5753"], [25.5, C.k]], "0.681 → 0.763"], ["Thermal-UAV", "camera straight down", [[2.9, "#9FB0A8"], [3.0, C.k]], "no change"]];
-    rowsE.forEach(([n, sub, pts, sc], r) => { const y = RY[r], f = E(t, 6 + r * .35, .6); tx(c, n, 780, y - 8, { z: 22, w: 750, a: f }); tx(c, sub, 780, y + 16, { z: 15, col: C.g, a: f });
-      const xs = pts.map(([m]) => lxm(m)); if (xs.length > 1) arrow(c, [xs[0], y], [mix(xs[0], xs[xs.length - 1], f) + (xs[0] > xs[xs.length - 1] ? 9 : -9), y], f, rgba(C.k, .6), 2);
-      pts.forEach(([m, col], k) => { const g = B(t, 6.2 + r * .35 + k * .2, .4); dot(c, lxm(m), y, 9 * g, col); const last = k === pts.length - 1; tx(c, (m < 10 ? m.toFixed(1) : Math.round(m)) + " m", lxm(m), last ? y + 21 : y - 19, { z: 15, m: 1, col: last ? C.k : C.g, al: "center", a: g }); });
-      tx(c, sc, 1810, y, { z: 19, w: 700, col: r === 3 ? C.g : C.k, al: "right", a: f }); });
+    // with vs without the blend, same photos: score bars per dataset, median error under each pair
+    tx(c, "With and without the blend", 780, 672, { z: 28, w: 750, a: O(t, 5.6) }); tx(c, "score on the same photos · median error below", 780, 702, { z: 18, col: C.g, a: O(t, 5.6) });
+    [["metadata tilt only", "#9FB0A8"], ["with the blend", C.k]].forEach(([n, col], i) => { const lx = 1430 + i * 200; c.fillStyle = col; c.globalAlpha = O(t, 5.7); c.fillRect(lx, 694, 16, 16); c.globalAlpha = 1; tx(c, n, lx + 24, 702, { z: 17, col: C.g, a: O(t, 5.7) }); });
+    const z0 = 902, kh = 148, setsB = [["dev2", .809, .904, "12 → 7.9 m"], ["P4", .763, .834, "18.1 → 15.8 m"], ["HyTES", .756, .763, "23 → 25 m"], ["Thermal-UAV", .945, .944, "2.9 → 3.0 m"]];
+    ln(c, [[780, z0], [1810, z0]], E(t, 5.7, .4), C.g, 2);
+    setsB.forEach(([n, a0, a1, me], i) => { const gx = 800 + i * 255, f0 = E(t, 6 + i * .3, .6), f1 = E(t, 6.25 + i * .3, .6);
+      [[a0, "#9FB0A8", f0], [a1, C.k, f1]].forEach(([v, col, f], j) => { const x = gx + j * 92, h = v * kh * f; c.fillStyle = col; c.fillRect(x, z0 - h, 80, h); tx(c, v.toFixed(3), x + 40, z0 - h - 16, { z: 19, w: 750, m: 1, al: "center", col: j ? C.k : C.t, a: f }); });
+      tx(c, n, gx + 86, z0 + 26, { z: 21, w: 750, al: "center", a: f0 }); tx(c, me, gx + 86, z0 + 52, { z: 16, col: C.g, al: "center", a: f0 }); });
   };;
 
   // ----- preprocessing extras: zoom levels and the 5 km disc (left of the 3D stack)
@@ -718,18 +716,18 @@
     // what fine matching receives: the candidate place from coarse, the map crop around it, and what goes into LoFTR
     tx(c, "What LoFTR gets", 1100, 320, { z: 30, w: 800, a: O(t, .4) });
     const SB = [["From coarse", ["a candidate", "place + its", "rank"]], ["Map crop", ["600 m + the", "photo’s footprint,", "photo’s scale"]], ["Into LoFTR", ["rectified photo", "+ one 640 × 480", "map window"]]];
-    SB.forEach(([h, ls], i) => { const bx = 1100 + i * 240, by = 345, f = B(t, .6 + i * .35, .5); box(c, bx, by, 226, 150, { f, st: i === 2 ? C.k : C.l, lw: i === 2 ? 3 : 2 }); if (f < .05) return;
-      al(c, f, () => { tx(c, h, bx + 14, by + 24, { z: 19, w: 750, col: C.k }); ls.forEach((l, j) => tx(c, l, bx + 92, by + 62 + j * 24, { z: 17, col: C.t }));
-        if (i === 0) { cover(c, im.mid, bx + 14, by + 44, 72, 72, 1); dot(c, bx + 52, by + 78, 6, C.k); ring(c, bx + 52, by + 78, 13, C.k, 2); }
-        if (i === 1) { cover(c, im.crop, bx + 14, by + 44, 72, 72, 1); c.strokeStyle = C.k; c.lineWidth = 2; c.strokeRect(bx + 14, by + 44, 72, 72); }
-        if (i === 2) { thAt(c, bx + 32, by + 66, .1, 1); cover(c, im.crop, bx + 30, by + 92, 44, 33, 1, wins[2].x, wins[2].y, 640, 480); c.strokeStyle = C.k; c.lineWidth = 1.5; c.strokeRect(bx + 30, by + 92, 44, 33); } });
-      if (i) arrow(c, [bx - 12, by + 70], [bx - 2, by + 70], f, C.k, 3); });
-    tx(c, "How LoFTR matches", 1100, 530, { z: 30, w: 800, a: O(t, 1.4) });
+    SB.forEach(([h, ls], i) => { const bx = 1100 + i * 240, by = 345, f = B(t, .6 + i * .35, .5); box(c, bx, by, 226, 172, { f, st: i === 2 ? C.k : C.l, lw: i === 2 ? 3 : 2 }); if (f < .05) return;
+      al(c, f, () => { tx(c, h, bx + 14, by + 26, { z: 21, w: 750, col: C.k }); ls.forEach((l, j) => tx(c, l, bx + 92, by + 66 + j * 26, { z: 18, col: C.t }));
+        if (i === 0) { cover(c, im.mid, bx + 14, by + 52, 72, 72, 1); dot(c, bx + 50, by + 88, 6, C.k); ring(c, bx + 50, by + 88, 13, C.k, 2); }
+        if (i === 1) { cover(c, im.crop, bx + 14, by + 52, 72, 72, 1); c.strokeStyle = C.k; c.lineWidth = 2; c.strokeRect(bx + 14, by + 52, 72, 72); }
+        if (i === 2) { thAt(c, bx + 34, by + 72, .1, 1); cover(c, im.crop, bx + 30, by + 104, 48, 36, 1, wins[2].x, wins[2].y, 640, 480); c.strokeStyle = C.k; c.lineWidth = 1.5; c.strokeRect(bx + 30, by + 104, 48, 36); } });
+      if (i) arrow(c, [bx - 12, by + 86], [bx - 2, by + 86], f, C.k, 3); });
+    tx(c, "How LoFTR matches", 1100, 552, { z: 30, w: 800, a: O(t, 1.4) });
     // one photo throughout: the rectification ends by fading into the rectified frame at the same place, and the matches are drawn on that frame
-    const QC = [1205, 700], QS = .56, k1 = E(t, 1.4, 1.1), k2 = E(t, 3.2, 1.1), k3 = E(t, 5, 1.2), ef = E(t, 6.4, .8);
+    const QC = [1205, 722], QS = .56, k1 = E(t, 1.4, 1.1), k2 = E(t, 3.2, 1.1), k3 = E(t, 5, 1.2), ef = E(t, 6.4, .8);
     warpMesh(c, im.str, ...QC, QS, k1, k2, k3, E(t, .8) * (1 - ef)); thAt(c, ...QC, QS, ef);
     if (t < 6.4) { const st = t < 3 ? "undistort the lens" : t < 4.8 ? "remove the tilt (metadata)" : "turn north-up, at matching scale"; tx(c, "Rectify: " + st, 1100, 870, { z: 21, w: 700, col: C.k, a: E(t, 1) }); }
-    const Bf = E(t, 7.2, .8); if (Bf > .01) { const w = wins[2], x2 = 1440, y2 = 570, k2 = 360 / 640, b0 = w.x, b1 = w.y, rs = E(t, 10.6, 2.6);
+    const Bf = E(t, 7.2, .8); if (Bf > .01) { const w = wins[2], x2 = 1440, y2 = 592, k2 = 360 / 640, b0 = w.x, b1 = w.y, rs = E(t, 10.6, 2.6);
       cover(c, im.crop, x2, y2, 360, 480 * k2, Bf * .7, b0, b1, 640, 480); c.strokeStyle = C.l; c.lineWidth = 2; c.globalAlpha = Bf; c.strokeRect(x2, y2, 360, 480 * k2); c.globalAlpha = 1;
       w.p.forEach((p, i) => { if (i % 3) return; const f = cl((t - 7.8 - (i % 90) / 90 * 1.8) * 2); if (f <= 0) return; const ok = p[4], a = ok ? 1 : 1 - rs; if (a < .01) return; const A2 = thPt(...QC, QS, p[0] + 4, p[1] + 4), B2 = [x2 + (p[2] - b0 + 4) * k2, y2 + (p[3] - b1 + 4) * k2], col = ok ? (rs > .2 ? C.k : C.t) : (rs > .05 ? "#E5534B" : C.t);
         al(c, a * Bf * .8, () => { ln(c, [A2, B2], f, col, 1.1); dot(c, ...A2, 2.2, col); if (f > .98) dot(c, ...B2, 2.2, col); }); });

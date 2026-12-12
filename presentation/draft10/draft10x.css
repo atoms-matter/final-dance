@@ -29,3 +29,11 @@ html.export .slide.f { background: url("assets/bg_blur.jpg") center / cover no-r
 @keyframes t10outb { to { opacity: 0; transform: translateX(46px); } }
 #world { transition: opacity .42s ease; }
 @media (prefers-reduced-motion: reduce) { .thru.active, .thru.leaving { animation: none !important; } }
+
+/* ideaForge logo: small on every page (top left), larger on the title page (top right) */
+.chrome .iflogo { display: inline-flex; align-items: center; }
+.chrome .iflogo img { height: 60px; width: auto; opacity: .95; }
+.s-title img.if-title { position: absolute; right: 110px; top: 64px; height: 132px; width: auto; z-index: 4; }
+
+/* formatting: every page title at the same height */
+.slide[data-shot="stack"] h2 { top: 128px; font-size: 78px; }

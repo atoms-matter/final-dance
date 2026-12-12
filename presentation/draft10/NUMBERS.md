@@ -96,3 +96,8 @@ Rectified query everywhere = the true rectification (lens undistorted, tilt remo
   P4 metadata tilt only 0.763 / 18.1 m → blend 0.834 / 15.8 m; HyTES no DEM 0.681 / 31.4 m → DEM 0.763 / 25.5 m (blend alone on HyTES +0.007, median 23.3 → 25.5 m, so HyTES is shown for the DEM);
   Thermal-UAV 0.945 / 2.9 m vs 0.944 / 3.0 m. dev2: photo centre 78 m, metadata step back 0.809 / 12 m, blend 0.904 / 7.9 m (dev2 logs, as before). Ground point relabelled "nadir".
 - Background: assets/bg_blur.jpg = hero.jpg, blurred, desaturated, 13 % over the page colour. Transition: one slide-and-fade for every page (draft10x.css).
+
+## Round 4 (12 Dec)
+- ideaForge logo: assets/ideaforge_logo.png, taken from the organisers' problem statement PDF (page 1), recoloured for the dark deck (green kept, lettering white, background transparent). Small at top left of every page, larger at top right of the title page.
+- 10: back to a simple with / without the blend chart, same photos (PARAM pose_ablation_1206; dev2 from its logs): dev2 0.809 → 0.904 (12 → 7.9 m), P4 0.763 → 0.834 (18.1 → 15.8 m), HyTES 0.756 → 0.763 (23 → 25 m), Thermal-UAV 0.945 → 0.944 (2.9 → 3.0 m).
+- js/edits.js: the team's own placement edits from edit mode (12 Dec), applied at load.

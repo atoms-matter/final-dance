@@ -36,6 +36,7 @@ OUTS = []
 
 # ------------------------------------------------------------------ 1 Intro (draft 6 title, 3D map)
 ttl = old("Finding a thermal photo on a satellite map").replace("<span>End-term</span>", "<span></span>").replace('style="--d:1.1s;width:1300px;line-height:1.2"', 'style="--d:1.1s;width:780px;line-height:1.25;font-size:38px;color:#C7F08A"')
+ttl = ttl.replace('<h1>', '<img class="if-title" src="assets/ideaforge_logo.png" alt="ideaForge"><h1>', 1)
 OUTS.append(renote(ttl,
   "Good morning, we are team 5709. Our task: a drone's thermal photo, a satellite map, and 30 seconds on a 15 watt board to say where the drone is. In one line: we search the whole map three ways, check the best places with matchers we tuned for thermal, and answer only when we are sure. Behind me is the organisers' dev2 map with one of their photos where our system placed it."))
 
