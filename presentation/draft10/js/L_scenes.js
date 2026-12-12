@@ -329,7 +329,7 @@
   S.scat = (c, t) => {
     const X0 = 190, Y0 = 860, X1 = 1330, lx = v => X0 + (Math.log(v) - Math.log(14)) / (Math.log(66) - Math.log(14)) * (X1 - X0), ly = v => Y0 - (v - 2) / 7.4 * 540; ln(c, [[X0, 320], [X0, Y0], [X1, Y0]], E(t, .2, .8), C.g, 3); tx(c, "points per pair, out of 10", X0 + 14, 318, { z: 28, col: C.g, a: E(t, .5) }); tx(c, "slower →", X1, Y0 + 36, { z: 28, col: C.g, a: E(t, .5), al: "right" }); tx(c, "time per pair", X0, Y0 + 36, { z: 28, col: C.g, a: E(t, .5) });
     [["MINIMA-XoFTR", 48, 2.67], ["EDM", 17, 3.15], ["ALIKED + LightGlue", 38, 3.45], ["MINIMA-ELoFTR", 58, 3.7]].forEach(([n, a, b], i) => { const f = B(t, .8 + i * .3); dot(c, lx(a), ly(b), 12 * f, C.g); tx(c, n, lx(a) + (a > 50 ? 10 : 22), ly(b) - (a > 50 ? 34 : 0), { z: 28, col: C.g, a: f, al: a > 50 ? "right" : "left" }); });
-    const P = [["Public MINIMA-LoFTR", 29, 4.64], ["Thermal-SAT base", 28, 6.87], ["Our two matchers", 20, 8.73]].map(([n, a, b]) => [n, lx(a), ly(b)]); P.forEach(([n, x, y], i) => { const d = 2.4 + i * 1.2, f = B(t, d); if (i) arrow(c, [P[i - 1][1], P[i - 1][2] - 18], [mix(P[i - 1][1], x, .93), mix(P[i - 1][2], y, .9)], E(t, d - .5, .6), C.k, 4); dot(c, x, y, (i === 2 ? 20 : 15) * f, i === 2 ? C.k : C.t); tx(c, n, x + 34, y, { z: i === 2 ? 40 : 34, w: 750, a: f, col: i === 2 ? C.k : C.t }); });
+    const P = [["Pretrained MINIMA-LoFTR", 29, 4.64], ["Thermal-SAT base", 28, 6.87], ["Our two matchers", 20, 8.73]].map(([n, a, b]) => [n, lx(a), ly(b)]); P.forEach(([n, x, y], i) => { const d = 2.4 + i * 1.2, f = B(t, d); if (i) arrow(c, [P[i - 1][1], P[i - 1][2] - 18], [mix(P[i - 1][1], x, .93), mix(P[i - 1][2], y, .9)], E(t, d - .5, .6), C.k, 4); dot(c, x, y, (i === 2 ? 20 : 15) * f, i === 2 ? C.k : C.t); tx(c, n, x + 34, y, { z: i === 2 ? 40 : 34, w: 750, a: f, col: i === 2 ? C.k : C.t }); });
     [["Higher is better", "more accurate"], ["Further left is better", "faster"]].forEach(([a, b], i) => lab(c, a, b, 1430, 400 + i * 130, O(t, 1 + i * .5), { z: 36 })); up(c, "Pairs kept out of training,", 1430, 720, t, 5.4, { z: 30, col: C.g }); up(c, "matcher tested on its own", 1430, 760, t, 5.5, { z: 30, col: C.g });
   };
 
@@ -713,7 +713,7 @@
     [3, 5, 7, 9].forEach(v => { const yy = ly(v); ln(c, [[X0 - 7, yy], [X0, yy]], tf7, C.g, 2); tx(c, String(v), X0 - 13, yy, { z: 16, m: 1, col: C.g, al: "right", a: tf7 }); });
     [15, 20, 30, 45, 60].forEach(v => { const xx = lx(v); ln(c, [[xx, Y0], [xx, Y0 + 7]], tf7, C.g, 2); tx(c, String(v), xx, Y0 + 21, { z: 16, m: 1, col: C.g, al: "center", a: tf7 }); });
     [["XoFTR", 48, 2.67], ["EDM", 17, 3.15], ["ALIKED + LightGlue", 38, 3.45], ["ELoFTR", 58, 3.7]].forEach(([n, a, b], i) => { const f = B(t, .6 + i * .15); dot(c, lx(a), ly(b), 10 * f, "#57665E"); tx(c, n, lx(a) + (a > 50 ? -14 : 18), ly(b) + (a > 50 ? -26 : 0), { z: 22, col: C.g, a: f, al: a > 50 ? "right" : "left" }); });
-    const P = [["Public MINIMA-LoFTR", 29, 4.64], ["Thermal-SAT base", 28, 6.87], ["Our two matchers", 20, 8.73]].map(([n, a, b]) => [n, lx(a), ly(b)]);
+    const P = [["Pretrained MINIMA-LoFTR", 29, 4.64], ["Thermal-SAT base", 28, 6.87], ["Our two matchers", 20, 8.73]].map(([n, a, b]) => [n, lx(a), ly(b)]);
     P.forEach(([name, x, y], i) => {
       const d = 1.4 + i * .9, f = B(t, d), ours = i === 2;
       if (i) {

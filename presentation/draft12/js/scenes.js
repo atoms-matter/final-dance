@@ -451,7 +451,7 @@
     [3, 5, 7, 9].forEach(v => { const yy = ly(v); ln(c, [[X0 - 7, yy], [X0, yy]], tf7, C.g, 2); tx(c, String(v), X0 - 13, yy, { z: 16, m: 1, col: C.g, al: "right", a: tf7 }); });
     [15, 20, 30, 45, 60].forEach(v => { const xx = lx(v); ln(c, [[xx, Y0], [xx, Y0 + 7]], tf7, C.g, 2); tx(c, String(v), xx, Y0 + 21, { z: 16, m: 1, col: C.g, al: "center", a: tf7 }); });
     [["XoFTR", 48, 2.67], ["EDM", 17, 3.15], ["ALIKED + LightGlue", 38, 3.45], ["ELoFTR", 58, 3.7]].forEach(([n, a, b], i) => { const f = B(t, .6 + i * .15); dot(c, lx(a), ly(b), 10 * f, "#5E6F66"); tx(c, n, lx(a) + (a > 50 ? -14 : 18), ly(b) + (a > 50 ? -26 : 0), { z: 22, col: C.g, a: f, al: a > 50 ? "right" : "left" }); });
-    const P = [["Public MINIMA-LoFTR", 29, 4.64], ["Thermal-SAT base", 28, 6.87], ["Our two matchers", 20, 8.73]].map(([n, a, b]) => [n, lx(a), ly(b)]);
+    const P = [["Pretrained MINIMA-LoFTR", 29, 4.64], ["Thermal-SAT base", 28, 6.87], ["Our two matchers", 20, 8.73]].map(([n, a, b]) => [n, lx(a), ly(b)]);
     P.forEach(([name, x, y], i) => {
       const d = 1.4 + i * .9, f = B(t, d), ours = i === 2;
       if (i) {
