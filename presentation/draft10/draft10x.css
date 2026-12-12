@@ -19,16 +19,21 @@
 .slide.f { background: url("assets/bg_blur.jpg") center / cover no-repeat, var(--bg) !important; }
 html.export .slide.f { background: url("assets/bg_blur.jpg") center / cover no-repeat, var(--bg) !important; }
 
-/* one clean transition for every page: the new page slides in a little and fades up, the old one fades and drifts out; reversed when going back */
-.thru.active { animation: t10in .62s cubic-bezier(.22, 1, .36, 1) both; }
-.thru.leaving { animation: t10out .42s cubic-bezier(.55, 0, .45, 1) both; }
-.back.thru.active { animation-name: t10inb; } .back.thru.leaving { animation-name: t10outb; }
-@keyframes t10in { from { opacity: 0; transform: translateX(46px); } }
-@keyframes t10out { to { opacity: 0; transform: translateX(-46px); } }
-@keyframes t10inb { from { opacity: 0; transform: translateX(-46px); } }
-@keyframes t10outb { to { opacity: 0; transform: translateX(46px); } }
-#world { transition: opacity .42s ease; }
-@media (prefers-reduced-motion: reduce) { .thru.active, .thru.leaving { animation: none !important; } }
+/* one clean transition for every page: a swipe. The new page is revealed by a wipe from the right edge with a thin lime leading line;
+   the old page slides a little left and dims underneath. Going back mirrors it. */
+.thru.active { animation: swin .78s cubic-bezier(.7, 0, .18, 1) both; z-index: 3; }
+.thru.leaving { animation: swout .78s cubic-bezier(.7, 0, .18, 1) both; z-index: 1; }
+.back.thru.active { animation-name: swinb; } .back.thru.leaving { animation-name: swoutb; }
+@keyframes swin { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+@keyframes swinb { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes swout { to { transform: translateX(-6%); opacity: .45; } }
+@keyframes swoutb { to { transform: translateX(6%); opacity: .45; } }
+.thru.active::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; background: var(--lime); box-shadow: 0 0 18px rgba(140,198,63,.7); z-index: 50; pointer-events: none; animation: swline .78s cubic-bezier(.7, 0, .18, 1) both; }
+.back.thru.active::after { animation-name: swlineb; }
+@keyframes swline { from { left: 100%; opacity: 1; } 92% { opacity: 1; } to { left: 0; opacity: 0; } }
+@keyframes swlineb { from { left: 0; opacity: 1; } 92% { opacity: 1; } to { left: 100%; opacity: 0; } }
+#world { transition: opacity .5s ease; }
+@media (prefers-reduced-motion: reduce) { .thru.active, .thru.leaving, .thru.active::after { animation: none !important; } .thru.active::after { display: none; } }
 
 /* ideaForge logo: small on every page (top left), larger on the title page (top right) */
 .chrome .iflogo { display: inline-flex; align-items: center; }

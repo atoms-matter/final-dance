@@ -101,3 +101,10 @@ Rectified query everywhere = the true rectification (lens undistorted, tilt remo
 - ideaForge logo: assets/ideaforge_logo.png, taken from the organisers' problem statement PDF (page 1), recoloured for the dark deck (green kept, lettering white, background transparent). Small at top left of every page, larger at top right of the title page.
 - 10: back to a simple with / without the blend chart, same photos (PARAM pose_ablation_1206; dev2 from its logs): dev2 0.809 → 0.904 (12 → 7.9 m), P4 0.763 → 0.834 (18.1 → 15.8 m), HyTES 0.756 → 0.763 (23 → 25 m), Thermal-UAV 0.945 → 0.944 (2.9 → 3.0 m).
 - js/edits.js: the team's own placement edits from edit mode (12 Dec), applied at load.
+
+## Round 6 (12 Dec)
+- 03: each generation flow ends in a real query · map pair (HyTES urban pair; NAIP render P4 pair from round 3).
+- 04: left column in three sections; photo stages on dark tiles.
+- 07: "Into LoFTR" shows the rectified photo and the 640 × 480 map window large.
+- Background: a text-free still of the deck's own 3D title view (world shot "title"), lightly blurred, 21 % over the page colour.
+- Transition: a swipe (clip-path wipe from the right with a lime leading line; mirrored going back).
