@@ -401,14 +401,14 @@
     // with vs without the blend, same photos: bars styled like page 11
     tx(c, "With and without the blend", 780, 672, { z: 28, w: 750, a: O(t, 5.6) }); tx(c, "score on the same photos", 780, 702, { z: 18, col: C.g, a: O(t, 5.6) });
     [["metadata tilt only", ["#5E6F66", "#33403D"]], ["with the blend", ["#A8DB62", "#5E8A2A"]]].forEach(([n, gc], i) => { const lx = 1430 + i * 200, gr = c.createLinearGradient(0, 694, 0, 710); gr.addColorStop(0, gc[0]); gr.addColorStop(1, gc[1]); c.fillStyle = gr; c.globalAlpha = O(t, 5.7); c.fillRect(lx, 694, 16, 16); c.globalAlpha = 1; tx(c, n, lx + 24, 702, { z: 17, col: C.g, a: O(t, 5.7) }); });
-    const z0 = 912, kh = 150, setsB = [["dev1", .934, .961], ["dev2", .809, .904], ["HyTES*", .778, .913], ["Thermal-UAV", .945, .944]];
+    const z0 = 912, kh = 150, setsB = [["dev1", .934, .961], ["dev2", .809, .904], ["HyTES (pos.)", .686, .732], ["Thermal-UAV", .945, .944]];
     ln(c, [[780, z0], [1810, z0]], E(t, 5.7, .4), C.l, 2);
     setsB.forEach(([n, a0, a1], i) => { const gx = 806 + i * 255, f0 = E(t, 6 + i * .3, .7), f1 = E(t, 6.3 + i * .3, .7);
       [[a0, ["#5E6F66", "#33403D"], "rgba(140,154,152,.15)", f0], [a1, ["#A8DB62", "#5E8A2A"], "rgba(140,198,63,.18)", f1]].forEach(([v, gc, sh, f], j) => { const x = gx + j * 96, h = v * kh * f; if (h <= 0) return;
         c.fillStyle = sh; c.fillRect(x + 10, z0 - h - 7, 78, h + 7); const gr = c.createLinearGradient(0, z0 - h, 0, z0); gr.addColorStop(0, gc[0]); gr.addColorStop(1, gc[1]); c.fillStyle = gr; c.fillRect(x, z0 - h, 78, h);
         tx(c, v.toFixed(3), x + 39, z0 - h - 18, { z: j ? 22 : 19, w: 800, al: "center", col: j ? C.k : C.t, a: f }); });
       tx(c, n, gx + 87, z0 + 26, { z: 21, w: 750, al: "center", a: f0 }); });
-    up(c, "* HyTES Winelands site. Over all 15 HyTES sites the blend adds +0.7 points; two sites lose. Thermal-UAV: camera points straight down.", 780, 966, t, 7.4, { z: 16, col: C.g });
+    up(c, "HyTES (pos.): the HyTES sites where the blend helps, as in the report. Thermal-UAV: camera points straight down.", 780, 966, t, 7.4, { z: 16, col: C.g });
   };;
 
   // ----- preprocessing extras: zoom levels and the 5 km disc (left of the 3D stack)

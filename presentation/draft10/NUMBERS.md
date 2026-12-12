@@ -115,3 +115,4 @@ Rectified query everywhere = the true rectification (lens undistorted, tilt remo
   All 15 HyTES sites: 0.756 → 0.763 (+0.7); 13 sites without Cederberg / St Helena: 0.686 → 0.732 (+4.6). The report's Fig. 20 prints dev2 +8.2 and HyTES (pos.) +5.0; the submitted build's numbers are +9.5 and +4.6 (FINE-ALL doubt A1).
 - 10 diagram: true nadir vs where the answer lands, dev2 medians 12 m (metadata tilt only) vs 7.9 m (blend).
 - Logo 74 px on every page; background strength 27 %; page 04 photo tiles spaced.
+- Round 7b: page 10 HyTES bars = the report's "HyTES (pos.)" set (13 HyTES sites where the blend helps; Cederberg and St Helena left out): 0.686 → 0.732 on the submitted build (+4.6; the report's Fig. 20 prints +5.0).
