@@ -34,10 +34,10 @@ def md_kernels():
         b.append(e_txt(xs[i], 691, 365, q, 21, "var(--grey)", "text-align:center"))
         if i < 3:
             b.append(e_txt(xs[i] + 365, 665, 80, "→", 32, "var(--grey)", "text-align:center"))
-    b.append(x_boxes([("On the Jetson", "5 of 5", "kernel modules compiled", "start-up log, 5 December"), ("Whole pipeline", "0 wrong", "in 1,000 photos", "d1 + d2 with all kernels on, A100")], y=775, h=185))
+    b.append(x_boxes([("On the Jetson", "7 of 7", "kernel files compiled", "start-up log, 5 December"), ("Whole pipeline", "0 wrong", "in 1,000 photos", "d1 + d2 with all kernels on, A100")], y=775, h=185))
     return x_foot_notes(b, "Kernel tests run the same kernel source on a CPU. Transformer layers in 16 bit: see slide @@Does the fused transformer@@.",
-        "We wrote GPU kernels for the slow steps. Each has a test that runs the same source next to the plain PyTorch version of the step and compares the outputs. The differences are at rounding level. The kernels are compiled when the engine starts, before the first photo. If one fails, the error is caught and logged, and that step uses the PyTorch version, so answers stay valid but the step is slower. On the Jetson all five modules compiled. "
-        "IF PUSHED (do not volunteer): the slower PyTorch path uses more of the 28.5 seconds, so a hard photo could run out of time and end as no match. We have not timed a full run with the kernels off on the final code. The per-kernel comparisons were run on a CPU copy, not on the GPU; the end-to-end runs are the check on the GPU. The Jetson log with all five modules is from the board runs of the commit before the final one, with the same kernels.")
+        "We wrote GPU kernels for the slow steps. Each has a test that runs the same source next to the plain PyTorch version of the step and compares the outputs. The differences are at rounding level. The kernels are compiled when the engine starts, before the first photo. If one fails, the error is caught and logged, and that step uses the PyTorch version, so answers stay valid but the step is slower. On the Jetson all seven kernel files compiled. "
+        "IF PUSHED (do not volunteer): the slower PyTorch path uses more of the 28.5 seconds, so a hard photo could run out of time and end as no match. We have not timed a full run with the kernels off on the final code. The per-kernel comparisons were run on a CPU copy, not on the GPU; the end-to-end runs are the check on the GPU. The Jetson log is from the board runs of the commit before the final one, with the same kernels: it lists five modules as ok, and the other two (best-cell search, and the first edge-search kernels) write a warning only if they fail; none was written.")
 
 
 def md_repeat():

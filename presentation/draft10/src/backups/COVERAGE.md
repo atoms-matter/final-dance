@@ -101,7 +101,7 @@ Made by `src/backups/make_coverage.py`.
 | 94 | Preprocessing a big map takes hours. Does it finish in time? |
 | 95 | 68 GB of BoQ + MegaLoc fingerprints: are they worth the space? |
 
-## Edge: Jetson Orin NX (slides 97–109)
+## Edge: Jetson Orin NX (slides 97–114)
 
 | Slide | Question |
 |---|---|
@@ -109,15 +109,20 @@ Made by `src/backups/make_coverage.py`.
 | 98 | Do the speed-ups change the answers? |
 | 99 | Does the fused transformer change the answers? |
 | 100 | Are your GPU kernels correct, and what if one does not compile? |
-| 101 | Can the same photo get a different answer on a second run? |
-| 102 | Why not simply use TensorRT? |
-| 103 | Does the time hold for every photo, not just the median? |
-| 104 | What if a photo hangs, or the engine crashes mid-test? |
-| 105 | The small Jetson scores higher than the A100. How can that be? |
-| 106 | Does the Jetson slow down or overheat over a long run? |
-| 107 | Same code on a different machine: did anything change? |
-| 108 | Fine matching starts before the vote is done. Is that work wasted? |
-| 109 | Photos come from one flight. Why not use the previous position? |
+| 101 | How are the GPU kernels built and run? |
+| 102 | Best-cell search: how does the kernel avoid the copy? |
+| 103 | Fused LoFTR layer: which steps are merged? |
+| 104 | Map transformed once: how is it shared? |
+| 105 | Where does one matching window spend its time on the Jetson? |
+| 106 | Can the same photo get a different answer on a second run? |
+| 107 | Why not simply use TensorRT? |
+| 108 | Does the time hold for every photo, not just the median? |
+| 109 | What if a photo hangs, or the engine crashes mid-test? |
+| 110 | The small Jetson scores higher than the A100. How can that be? |
+| 111 | Does the Jetson slow down or overheat over a long run? |
+| 112 | Same code on a different machine: did anything change? |
+| 113 | Fine matching starts before the vote is done. Is that work wasted? |
+| 114 | Photos come from one flight. Why not use the previous position? |
 
 ## Answered inside another slide
 
@@ -127,7 +132,7 @@ Made by `src/backups/make_coverage.py`.
 | Is the search exhaustive? | 37 |
 | Is threaded RANSAC still the same? | 98 |
 | How much does each rescue add? | 59 |
-| Are the board's no-matches time-outs? | 103 |
-| Has it run above 1 km on the board? | 103 |
+| Are the board's no-matches time-outs? | 108 |
+| Has it run above 1 km on the board? | 108 |
 | Do training and test ground overlap? | 52 |
 | What if there is no terrain map? | 77 |

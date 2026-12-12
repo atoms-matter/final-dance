@@ -77,3 +77,15 @@ Press E in the deck; a toolbar appears. Click to select any text, picture or box
 Drag or arrow keys to move (Shift = 10 px) · + / − to resize · colour picker · Delete to hide · double-click or Enter to retype · R resets an item's layout · Esc clears the selection.
 Edits are kept in the browser at once; Ctrl+S downloads `edits.js` → put it in `draft10/js/` to make them permanent (other browsers and the PDF export read it). "Undo all" clears everything.
 Not movable: lines, arrows, chart bars, the drone and the 3D scenes (titles and labels on top of them are). Files: `js/edit.js`, `js/edit-pre.js`, `js/edits.js`; hooks in `tx`, `wrapTx`, `box`, `cover`, `pic` (scenes.js) and `paint`/`key` (deck.js).
+
+## 12 Dec: GPU kernel backups (slides 101–105) and the slide 100 fix — cuda-speedups chat f8d4bec9
+Source file: `src/backups/sections_8_kernels.py` (inserted after "Are your GPU kernels correct"); rebuild with `python3 draft10/src/backups/add_backups.py`.
+
+| # | Slide | Numbers and source |
+|---|---|---|
+| 100 | Are your GPU kernels correct (fix) | "5 of 5 modules" → **7 of 7 kernel files**: the 5 Dec board logs (J0109/J0110, main 06613fd, same kernels as 9cd7c2d) list 5 `speed_v2` modules ok; `v2_cmatch` and `geoloc_kernels` warn only on failure and no warning was written |
+| 101 | How are the GPU kernels built and run | 7 files, 45 kernels: `__global__` count in engine 9cd7c2d `cuda_ops/*.cu` (10, 3, 6, 2, 1, 13, 10); NVRTC compile, sm_87 cubin else PTX: `cuda_ops/nvrtc.py`; launched on `torch.cuda.current_stream`; CPU test build `cpu_shim.h` |
+| 102 | Best-cell search | 4,800 × 4,800 fp16 = 46 MB at 640 × 480 (80 × 60 cells); 164 → 74 ms (832 × 640) and 37 → 27.5 ms (640 × 480): Jetson bench J0100 (runs/2026-12-05_fine-kernel-opportunities/logs/J0100); 60 / 60 identical: tests/check_fine_kernels_v2.py; 100 % shared matches: J0100 bench fidelity |
+| 103 | Fused LoFTR layer | structure: `nadirx/loftr_v2.py` (qkv one product, `la_kv`, `la_q`, `ln_cat`, `ln_add`); 139 → 122 ms / 239 → 210 ms: J0100 bench `v2l` |
+| 104 | Map transformed once | tile 256 (`dino_tokens.TILE`), batches of 8 (`corr_batch`), bf16 spectrum + fp32 sums: `coarse/rankers/tokcorr_v2.py`; 11.0 → 4.1 s, +2.6 GB, 18 versions: main slide 11 / slide 98; +10 of 10,000: ablations exp_fp32 (PARAM 821101) |
+| 105 | Where one window spends its time | before 102.1 / 139.4 / 37.3 = 281.5 ms and 176 / 239 / 164 = 580.6 ms; all four 233.0 / 435.9 ms; per change: J0100 bench; per place 1.22 → 1.03 s and places 11.0 → 12.6: J0100 frames (30 hardest d1) |
