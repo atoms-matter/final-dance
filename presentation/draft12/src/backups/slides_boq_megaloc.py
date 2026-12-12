@@ -52,7 +52,7 @@ def boq_slide(label):
     L += f'<image href="assets/d2_warp.png" x="10" y="252" width="130" height="130" preserveAspectRatio="xMidYMid meet"/>'
     L += t(0, 406, "our photo, made", 16) + t(0, 426, "nadir and north-up", 16)
     L += arrow(160, 320, 200)
-    L += trunk(208, 265, 5, "8–12 BoQ’s own")
+    L += trunk(208, 265, 5, "8–12 BoQ only")
     L += arrow(452, 320, 492)
     L += grid(500, 264)
     L += t(500, 401, "23 × 23 patch tokens,", 16) + t(500, 421, "768 numbers each", 16)
@@ -103,4 +103,67 @@ def boq_slide(label):
              "with our photo-side adapter, scored against every window within 5 kilometres, and the best 20 places, added to MegaLoc's scores, become one vote. "
              "IF PUSHED (do not volunteer): BoQ was published for street-level colour photos, not thermal views from above; that is why the photo side has an "
              "adapter. The map side is the released model unchanged, so the stored map never has to be rebuilt.")
+    return slide(body, notes)
+
+
+def megaloc_slide(label):
+    PAL = ["#8CC63F", "#4F7A22", "#C9D88A", "#5E6F66"]
+    L = ""
+    L += f'<image href="assets/d2_warp.png" x="10" y="252" width="130" height="130" preserveAspectRatio="xMidYMid meet"/>'
+    L += t(0, 406, "our photo, made", 16) + t(0, 426, "nadir and north-up", 16)
+    L += arrow(160, 320, 200)
+    L += trunk(208, 265, 5, "8–12 MegaLoc")
+    L += arrow(452, 320, 492)
+    # patches coloured by the group each one is sorted into
+    import random
+    rnd = random.Random(7)
+    cl = [rnd.choice([0, 0, 1, 1, 2, 3, 3, 3]) for _ in range(64)]
+    L += "".join(f'<rect x="{500 + (i % 8) * 14}" y="{264 + (i // 8) * 14}" width="12" height="12" fill="{PAL[cl[i]]}"/>' for i in range(64))
+    L += t(500, 401, "23 × 23 patch tokens,", 16) + t(500, 421, "each sorted into groups", 16)
+    L += arrow(620, 320, 660)
+    for g in range(4):
+        y = 262 + g * 26
+        L += f'<rect x="668" y="{y}" width="{18 + 22 * cl.count(g) // 4}" height="18" fill="{PAL[g]}"/>'
+    L += t(668, 378, "⋮", 18) + f'<rect x="668" y="388" width="34" height="18" fill="none" stroke="{GREY}" stroke-dasharray="4 3"/>'
+    L += t(710, 400, "“fits nowhere”", 15) + t(710, 418, "bin, dropped", 15)
+    L += t(668, 250, "64 groups, each one adds up its patches", 16, "#EEF2EE", w=650)
+    L += arrow(836, 320, 868)
+    L += "".join(f'<rect x="{874 + i * 6}" y="304" width="4" height="32" fill="{LIME if i % 3 else OLD}"/>' for i in range(21))
+    L += t(874, 362, "+ the whole-image", 15) + t(874, 380, "token:", 15) + t(874, 404, "8,448 numbers", 17, "#EEF2EE", w=650)
+    # how it differs from BoQ
+    L += '<path d="M0,480 L1000,480" stroke="#2B3537" stroke-width="2"/>'
+    L += t(0, 530, "Not the same summary as BoQ", 20, "#EEF2EE", w=700)
+    rows = [("", "BoQ", "MegaLoc"),
+            ("How it sums up patches", "64 learned questions ask every patch", "64 groups of patches, each added up"),
+            ("Fingerprint", "12,288 numbers", "8,448 numbers"),
+            ("Blocks run once for both", "1–7 of DINOv2", "1–7 of DINOv2")]
+    for r, (a, b, c) in enumerate(rows):
+        y = 578 + r * 42
+        col = "#EEF2EE" if r == 0 else GREY
+        L += t(0, y, a, 19, GREY) + t(260, y, b, 19, LIME if r == 0 else "#EEF2EE", w=700 if r == 0 else 400) + t(640, y, c, 19, LIME if r == 0 else "#EEF2EE", w=700 if r == 0 else 400)
+    steps = [("Map, once", "the same windows as BoQ, in the same pass: 5 sizes, 256 to 4,096 m, fingerprinted with the released MegaLoc, stored as 8-bit numbers"),
+             ("Photo, each frame", "our adapter on the photo side only (rank 8); blocks 1–7 are already computed for BoQ, so MegaLoc adds only its own blocks"),
+             ("Search", "score every window within 5 km, turn the scores into z, add them to BoQ’s; the sum gives the one BoQ + MegaLoc vote")]
+    R = "".join(f'<div data-r="up" style="--d:{1.0 + i * .25:.2f}s;position:absolute;left:1236px;top:{372 + i * 150}px;width:560px;display:flex;gap:18px">'
+                f'<b style="color:var(--lime);font-size:40px;line-height:1;width:30px;flex:none">{i + 1}</b>'
+                f'<p style="margin:0;font-size:22px;line-height:1.3"><b>{h}</b><br><span class="g">{x}</span></p></div>' for i, (h, x) in enumerate(steps))
+    body = (f'<h2 style="font-size:52px;line-height:1.15;max-width:1700px">What is <em>MegaLoc</em>, and how is it different from BoQ?</h2>'
+            + p("A second place-recognition network, trained on several place datasets at once. Like BoQ it turns a whole image into one fingerprint, "
+                "but it builds that fingerprint a different way.", 110, 208, 1700, 25, d=0.15)
+            + card(110, 300, 1060, 620) + svg(140, 130, 1010, 780, L, 0.4)
+            + p("What MegaLoc does to one image", 140, 316, 900, 22, extra="font-weight:700;color:var(--lime)", d=0.3)
+            + card(1210, 300, 600, 620, 0.6)
+            + p("How the pipeline uses it", 1236, 316, 540, 22, extra="font-weight:700;color:var(--lime)", d=0.7)
+            + R
+            + p("Why we keep both: slide 38", 1236, 846, 540, 22, cls="g", d=1.8)
+            + f'<p class="foot" data-r="up" style="--d:2s;top:960px;font-size:20px">Berton, Masone, “MegaLoc: One Retrieval to Place Them All”, 2025. '
+              f'Sizes: our code (DINOv2-B input 322 × 322 px).</p>'
+            + label)
+    notes = ("MegaLoc is a second published place-recognition network, trained on several place datasets at once. Like BoQ it gives one fingerprint per image, "
+             "8,448 numbers, but it builds it differently: each of the 23 by 23 patches is sorted, softly, into 64 groups, with a bin for patches that fit no group; "
+             "each group's patches are added up, the whole-image token is added, and that becomes the fingerprint. BoQ instead asks 64 learned questions of every patch. "
+             "Both run on the same DINOv2 blocks 1 to 7, which we compute once, so MegaLoc only adds its own last blocks. The map windows are the same as BoQ's and are "
+             "fingerprinted in the same pass; each photo's MegaLoc scores are turned into z and added to BoQ's, and that sum is the one BoQ plus MegaLoc vote. "
+             "Why we keep both is slide 38. "
+             "IF PUSHED (do not volunteer): like BoQ, MegaLoc was published for ground-level colour photos, so only its photo side has our adapter; the map side is the released model.")
     return slide(body, notes)
