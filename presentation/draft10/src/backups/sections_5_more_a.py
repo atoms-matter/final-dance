@@ -98,15 +98,14 @@ def mf1():
     b.append(e_table(110, 280, [520, 170, 170, 220, 620], ["fine matching", "d1", "d2", "Thermal-UAV", "why it was not shipped"],
         [["LoFTR alone", "0.654", "0.670", "0.807", "the version we had in November"],
          ["LoFTR, then SuperPoint + LightGlue", "0.745", "0.725", "0.849", "weights are for non-commercial use only"],
-         ["LoFTR, then eRoMa", "0.705", "0.682", "0.856", "needs a second DINOv2 in the Jetson's memory"],
          ["MIND (no training), alone", "–", "–", R_("−0.586"), "wrong on 30 % of Thermal-UAV photos"]], size=25))
-    b.append(e_txt(110, 640, 1700, "A second matcher helped a weak LoFTR. So we made LoFTR itself stronger: keep every mutual pair instead of only the confident ones.", 27, "var(--lime)"))
+    b.append(e_txt(110, 590, 1700, "A second matcher helped a weak LoFTR. So we made LoFTR itself stronger: keep every mutual pair instead of only the confident ones.", 27, "var(--lime)"))
     b.append(x_boxes([("Photos LoFTR placed correctly", "88 → 95 %", "", "after that change; held-out photos, each given its map piece"),
                       ("What RoMa still adds after it", "+1.4 %", "of photos", "for 640 ms more per map piece, and more wrong places accepted"),
                       ("Our second chance today", "no second network", "", "z-rescue and near-miss look reuse LoFTR's own pairs (slide @@Which answer rules earn their place@@)")], y=725, h=235))
-    return x_foot_notes(b, "Table: 19 November, an earlier LoFTR setting, matcher tested apart from the pipeline. eRoMa: a small, fast setting of RoMa. MIND: a hand-made image descriptor.",
-        "We did try it. In November a second matcher after LoFTR added between one and nine hundredths. SuperPoint's weights are non-commercial. eRoMa brings its own DINOv2, which the Jetson would have to hold next to ours. Instead we fixed LoFTR: we stopped throwing away low-confidence pairs. Correct placements rose from 88 to 95 percent, and after that RoMa adds only 1.4 percent. "
-        "IF PUSHED (do not volunteer): eRoMa was the only matcher that worked on a forest flight in Finland, 72 of 101 photos against 0 for that LoFTR. It was never timed on the Jetson. We have not re-run the forest flight with the final matcher.")
+    return x_foot_notes(b, "Table: an earlier LoFTR setting, matcher tested apart from the pipeline. MIND: a hand-made image descriptor.",
+        "We did try it. In November a second matcher after LoFTR added between four and nine hundredths. SuperPoint's weights are non-commercial. Instead we fixed LoFTR: we stopped throwing away low-confidence pairs. Correct placements rose from 88 to 95 percent, and after that RoMa adds only 1.4 percent. "
+        "IF PUSHED (do not volunteer): the SuperPoint + LightGlue gain was measured with the earlier LoFTR; we have not re-run it with the final matcher.")
 
 
 def mf2():

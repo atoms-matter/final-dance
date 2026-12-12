@@ -900,7 +900,8 @@ def _nodate_text(x):
     for pat, rep in [(r"\blate November\b", "earlier"), (r"\bin November\b", "earlier"), (r"\bNovember,", "earlier pipeline,"),
                      (r"\bNovember\b", "earlier"), (r"\bDecember\b", "later")]:
         x = re.sub(pat, rep, x)
-    x = re.sub(r",\s*([.)])", r"\1", x).replace("data and date", "data").replace("pipeline and date", "pipeline")
+    x = re.sub(r",\s*([.)])", r"\1", x)
+    x = re.sub(r":\s*,\s*", ": ", x).replace("data and date", "data").replace("pipeline and date", "pipeline")
     return x
 
 

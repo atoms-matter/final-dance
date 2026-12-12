@@ -82,8 +82,7 @@ def fm1():
         "photos even if we accept everything it says, and it is 20 to 35 times slower, which does not fit 28.5 seconds on the Jetson. Used only as a helper after LoFTR it rescues "
         "1.4 percent of pairs for 640 milliseconds each. "
         "IF PUSHED (do not volunteer): RoMa makes fewer wrong answers, 3 against 9 on HyTES and 0 against 8 on Thermal-UAV; the minus 20s are already inside the points shown, and the "
-        "bars and the veto were tightened later to handle ours. RoMa was not fine-tuned on thermal, ours was. RoMa was never timed on the Jetson. A DINOv2-based matcher (eRoMa) after LoFTR gained "
-        "0.05 on d1 and 0.01 on d2 and matched a forest flight LoFTR cannot, but it loads a second DINOv2 and was never timed on the board. SuperGlue itself was not run; LightGlue, its successor, was.")
+        "bars and the veto were tightened later to handle ours. RoMa was not fine-tuned on thermal, ours was. RoMa was never timed on the Jetson. SuperGlue itself was not run; LightGlue, its successor, was.")
 
 
 def fm2():
