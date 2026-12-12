@@ -1,8 +1,8 @@
-"""Adds the question backups at the end of draft 10.
+"""Builds the backup slides of draft 10.
 
-Reads ../../index.html, keeps every slide of the team's deck untouched and in order (main slides, divider and backups),
-and puts the backups built here after the last one. Safe to run again: it replaces only its own slides (data-bk="q").
-../build10.py rewrites index.html without them, so run this script after it.
+Reads ../../index.html, keeps the main slides and the Backup divider untouched, and replaces every slide after the divider
+with the backups built here: a contents slide, then six sections. Safe to run again at any time.
+../build10.py rewrites index.html with the older backups, so run this script after it.
 """
 import os, re, html
 
@@ -834,7 +834,9 @@ for _f in sorted(_glob.glob(os.path.join(HERE, "sections_*.py"))):
 
 MARK = 'data-bk="q" '   # marks the slides built here, so a re-run replaces only these
 secs = re.findall(r"<section.*?</section>", SRC, re.S)
-new = [s for s in secs if MARK not in s[:200]]   # every slide of the team's deck, exactly as it is in index.html
+_div = [i for i, s in enumerate(secs) if re.match(r'<section class="[^"]*\bs-div\b', s)]
+assert len(_div) == 1, f"expected one Backup divider, found {len(_div)}"
+new = secs[:_div[0] + 1]   # the main slides and the Backup divider, exactly as they are in index.html
 kept = len(new)
 GROUPS = [("Coarse retrieval", [t for _, t in COARSE]), ("Fine matching", FINE_MATCH), ("Abstention", ABSTAIN),
           ("Answer correction", FINE_POS), ("Data and preprocessing", DATA_PREP), ("Edge: Jetson Orin NX", EDGE_BK)]
@@ -862,8 +864,8 @@ def _divider(k):
 
 
 def _contents():
-    rows = [("Walkthrough and full results", 16, kept)] + [(f"{k + 1} · {g[0]}", _start[k], _start[k] + len(g[1])) for k, g in enumerate(GROUPS)]
-    b = "".join(f'<a href="#{a}" {LINK}position:absolute;left:110px;top:{290 + n * 96}px;width:1700px;display:flex;justify-content:space-between;'
+    rows = [(f"{k + 1} · {g[0]}", _start[k], _start[k] + len(g[1])) for k, g in enumerate(GROUPS)]
+    b = "".join(f'<a href="#{a}" {LINK}position:absolute;left:110px;top:{290 + n * 110}px;width:1700px;display:flex;justify-content:space-between;'
                 f'font-size:40px;font-weight:600;border-top:1px solid var(--line);padding-top:22px"><span>{t}</span>'
                 f'<span style="color:var(--lime)">{a}–{z}</span></a>' for n, (t, a, z) in enumerate(rows))
     return (f'<section class="slide f s-sec" data-mod="{BK}" data-notes="Contents of the backup slides. Click a section to jump to its list of questions.">\n'
@@ -894,4 +896,4 @@ new = [re.sub(r"@@(.+?)@@", _ref, t) for t in new]
 head = SRC[:SRC.index(secs[0])]
 tail = SRC[SRC.index(secs[-1]) + len(secs[-1]):]
 open(OUT, "w", encoding="utf-8").write(head + "\n\n".join(new) + tail)
-print(f"{len(new)} slides: {kept} from the team's deck, {len(new) - kept - 1 - len(GROUPS)} question backups, 1 contents slide, {len(GROUPS)} dividers")
+print(f"{len(new)} slides: {kept} main slides and divider, {len(new) - kept - 1 - len(GROUPS)} question backups, 1 contents slide, {len(GROUPS)} dividers")

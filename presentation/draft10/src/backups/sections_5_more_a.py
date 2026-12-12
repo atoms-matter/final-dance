@@ -221,7 +221,7 @@ def mf7():
     b.append(x_boxes([("1–2 km and above 2 km", "0.68σ", "in both", "in σ the error stays the same from 1 km to 2 km"),
                       ("Wrong answers on d2", "0", "at any height", "179 answers above 1 km"),
                       ("Lowest band", "7.5 m", "median", "σ is only 8 m there, so a few metres already cost the +10; d1 at that height: 3.8 m")], y=765, h=215))
-    return x_foot_notes(b, "Submitted code, A100, d2: 488 answers of 500 photos. Slide @@By height: higher flights@@ shows a second run of the same files. d1: Jetson run.",
+    return x_foot_notes(b, "Submitted code, A100, d2: 488 answers of 500 photos. d1: Jetson run.",
         "In metres the error grows, from about 6 metres at a few hundred metres up to 21 metres above two kilometres. But the scoring unit grows as well, from 8 to 31 metres. Divided by sigma, the median stays at about 0.68 from one kilometre upwards. "
         "IF PUSHED (do not volunteer): the weak band is actually the lowest one on d2: 53 percent within one sigma over 40 photos. Those answers sit 5 to 7 metres east of the truth by an amount that changes with heading, which points to a bias in that aircraft's logged attitude. It cannot be learned without ground truth. d2 stops at 2,017 metres; for 3 kilometres we only have HyTES, 0.773 above 2 km.")
 
@@ -268,7 +268,7 @@ def mp2():
     return x_foot_notes(b, "Submitted code, A100, blend switched on and off: NAIP render 300, HyTES 1,018, Thermal-UAV 560 photos. d1 and d2: computed from the run's logs.",
         "Yes, on some photos. On d2 the blend moved 386 answers closer and 96 farther. Over whole sets it gains clearly on the NAIP render, ties on HyTES and Thermal-UAV, and adds 475 points on d2 and 132 on d1. Two HyTES sites lose, Cederberg and Saint Helena. They were left out when we fitted the weight. "
         "The weight is not fixed: it depends on how precisely the photo's own match fixes the tilt. And beyond three degrees from the IMU we ignore it. "
-        "IF PUSHED (do not volunteer): without those two sites HyTES gains 0.046. Below one kilometre on our own sets the fitted weight lost 28 points against the older hand-set one. Slide @@Over whole sets, blending wins@@ shows an earlier run, d2 plus 8.2 points; the final logs give plus 9.5.")
+        "IF PUSHED (do not volunteer): without those two sites HyTES gains 0.046. Below one kilometre on our own sets the fitted weight lost 28 points against the older hand-set one. An earlier run gave d2 plus 8.2 points of 100; the final logs give plus 9.5.")
 
 
 FINE_POS += [mp1(), mp2()]
