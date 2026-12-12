@@ -247,11 +247,11 @@ def build(slide, BK):
         "Settings around the matcher, tested on our own 4,010 development photos. Kept: the canvas that grows to fit the whole photo, which also cut wrong answers from 28 to 16; the retry at a coarser ground pixel; the early stop, which costs nothing and saves time. Dropped: pooling RANSAC across windows, agreement sums, one big LoFTR call, CLAHE, using PnP's camera position, and a relational veto that canvas fit made redundant.")
 
     add("Fine matching", "Three ways to fine-tune LoFTR, <em>two shipped</em>",
-        card(110, 320, 540, 600, "TRANSFORMER ONLY", "More training of the coarse transformer", "0.86 → 0.93",
+        card(110, 320, 540, 470, "TRANSFORMER ONLY", "More training of the coarse transformer", "0.86 → 0.93",
              ["correct pairs on held-out HyTES", "Whole pipeline: never beat the Thermal-SAT base", "Thermal-UAV wrong answers 4 → 23"], "dropped", d=.5, bigg=True)
-        + card(690, 320, 540, 600, "BACKBONE L2–L3 + TRANSFORMER", "High-altitude backbone-FT", "0.785 → 0.844",
+        + card(690, 320, 540, 470, "BACKBONE L2–L3 + TRANSFORMER", "High-altitude backbone-FT", "0.785 → 0.844",
                ["dev2 at 1 km and up", "HyTES 1 km and up: 0.719 → 0.742", "0 wrong; the only kind that lifted high flights"], "shipped ≥ 1 km", on=True, d=.8)
-        + card(1270, 320, 540, 600, "SMALL ADAPTER, FROZEN BASE", "Low-altitude adapter", "+0.013",
+        + card(1270, 320, 540, 470, "SMALL ADAPTER, FROZEN BASE", "Low-altitude adapter", "+0.013",
                ["our own held-out photos below 1 km", "0.66 M trained numbers", "at 1 km and up it hurts: −0.024"], "shipped < 1 km", on=True, d=1.1)
         + src("docs LOFTR_FINETUNING B5–B7; FINE B1; PARAM rounds 13 Nov – 5 Dec", "mixed"),
         "Every fine-tuning round falls into three kinds. Training the coarse transformer more makes pairs match better but the whole pipeline no better, and it adds confident wrong answers, because training raises look-alike inliers too. Training the upper backbone with the transformer is the only kind that lifted high-altitude flights; that is the High-altitude backbone-FT. A small adapter on a frozen base helps below 1 kilometre and hurts above; that is the Low-altitude adapter. So each is used only on its own side.")
@@ -347,9 +347,9 @@ def build(slide, BK):
         "The parts that turn a match into a position, each switched off. The DEM, height above the ground instead of above take-off, adds 0.084 on HyTES. Blending the match's own tilt with the metadata tilt adds 0.071 on P4, a little on HyTES, and nothing on Thermal-UAV, whose camera points straight down. Stepping back from where the camera looked to the drone is the biggest single correction: on dev2, answering at the photo centre would score minus 2,520 points. Using PnP's camera position instead of the step back loses badly at 2 to 3 kilometres.")
 
     add("Answer correction", "Tilt from the match: <em>three versions, one kept</em>",
-        card(110, 330, 540, 560, "21 NOV", "Terrain only where relief ≥ 20 m", "0.929 · 0.846", ["dev1 · dev2", "on flat dev2 the terrain was switched off almost everywhere"], "replaced", d=.5, bigg=True)
-        + card(690, 330, 540, 560, "23 NOV", "3D terrain everywhere, per-photo weight", "0.940 · 0.883", ["dev1 · dev2", "failed a stress test where the DEM disagrees with the ground: −0.063"], "rejected", d=.8, bigg=True)
-        + card(1270, 330, 540, 560, "23 NOV", "3D terrain only where it explains the photo better than a plane", "0.939 · 0.880", ["dev1 · dev2", "every stress test passes: relief, 3 km, 5° and 10° heading error, night"], "shipped", on=True, d=1.1)
+        card(110, 330, 540, 470, "21 NOV", "Terrain only where relief ≥ 20 m", "0.929 · 0.846", ["dev1 · dev2", "on flat dev2 the terrain was switched off almost everywhere"], "replaced", d=.5, bigg=True)
+        + card(690, 330, 540, 470, "23 NOV", "3D terrain everywhere, per-photo weight", "0.940 · 0.883", ["dev1 · dev2", "failed a stress test where the DEM disagrees with the ground: −0.063"], "rejected", d=.8, bigg=True)
+        + card(1270, 330, 540, 470, "23 NOV", "3D terrain only where it explains the photo better than a plane", "0.939 · 0.880", ["dev1 · dev2", "every stress test passes: relief, 3 km, 5° and 10° heading error, night"], "shipped", on=True, d=1.1)
         + src("docs POSE_LAYER §2–3; PARAM A100, 500 photos per set; tilt error above 350 m 0.64° → 0.54°", "older"),
         "Three versions of the tilt we measure from the match. The first switched the terrain off wherever relief was under 20 metres, which on dev2 is everywhere, yet a few metres of relief already matter at 1 kilometre. Using 3D terrain everywhere scored highest but broke when the DEM disagrees with the real ground. The shipped version uses the terrain only where it explains the photo better than a flat plane: almost the same score, and it passes every stress test.")
 
