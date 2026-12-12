@@ -1,0 +1,115 @@
+/* Draft 7 additions: 3D entrances and the new slides (coarse gate, abstention ladder, answer correction tiles, edge staircase). */
+:root { --red: #84210C; }
+
+/* --- 3D entrances: cards flip up out of the floor, rungs swing in from the left */
+.slide.active [data-r="flip"]  { animation-name: r-flip; animation-duration: .9s; animation-timing-function: cubic-bezier(.2, .8, .25, 1.12); }
+.slide.active [data-r="swing"] { animation-name: r-swing; animation-duration: .95s; }
+@keyframes r-flip  { from { opacity: 0; transform: perspective(1100px) rotateX(-82deg) translateY(40px); } 55% { opacity: 1; } to { opacity: 1; transform: perspective(1100px) rotateX(0); } }
+@keyframes r-swing { from { opacity: 0; transform: perspective(1400px) rotateY(58deg) translateX(-80px); } to { opacity: 1; transform: perspective(1400px) rotateY(0); } }
+[data-r="flip"] { transform-origin: 50% 100%; backface-visibility: hidden; }
+[data-r="swing"] { transform-origin: 0 50%; }
+svg [data-r="pop"] { transform-box: view-box; }
+@media (prefers-reduced-motion: reduce) { .fd { display: none; } }
+
+/* --- shared tiles */
+.d7-tiles { position: absolute; display: flex; gap: 26px; }
+.d7-tiles.col { flex-direction: column; gap: 18px; }
+.d7-tile { flex: 1; background: linear-gradient(180deg, rgba(72,107,25,.06), rgba(247,249,249,.92) 60%); border: 1px solid var(--line); border-top: 3px solid var(--lime); padding: 18px 26px; box-sizing: border-box; box-shadow: 0 26px 50px -30px rgba(255,255,255,.9); }
+.d7-tile .cap { color: var(--grey); font-size: 24px; line-height: 1.2; margin-top: 8px; }
+.d7-tile .pair { display: flex; gap: 40px; margin-top: 8px; }
+.d7-tile .pair span { display: flex; align-items: baseline; gap: 10px; }
+.d7-tile .pair b { font-size: 70px; }
+.d7-tile .pair i { font-style: normal; font: 400 22px var(--mono); color: var(--grey); }
+
+/* --- data slide */
+.d7-gap { box-shadow: 0 40px 80px -40px #FFFFFF; }
+.d7-gap .tag { z-index: 3; }
+.d7-chips { position: absolute; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; }
+.d7-chips div { border-left: 3px solid var(--lime); padding-left: 14px; }
+.d7-chips b { display: block; font-size: 32px; line-height: 1.05; }
+.d7-chips span { display: block; font-size: 21px; color: var(--grey); }
+.d7-kinds { position: absolute; display: flex; flex-wrap: wrap; gap: 10px; }
+.d7-kinds span { font: 400 21px var(--mono); padding: 7px 13px; border: 1px solid var(--line); background: var(--bg-2); }
+.d7-kinds span:nth-child(-n+2) { border-color: var(--lime); color: var(--lime); }
+
+/* --- coarse gate */
+.d7-flow { position: absolute; overflow: visible; }
+.d7-flow .bx { fill: rgba(247,249,249,.92); stroke: #C1CDCF; stroke-width: 2.5; }
+.d7-flow .bx.on { stroke: #090C09; }
+.d7-flow .bx.lime { stroke: #486B19; stroke-width: 3; fill: rgba(72,107,25,.1); }
+.d7-flow .wl, .d7-flow .wg { fill: none; stroke-width: 4; stroke-linejoin: round; }
+.d7-flow .wl { stroke: #486B19; } .d7-flow .wg { stroke: #3F4746; }
+.d7-flow text { font-family: var(--sans); fill: #090C09; text-anchor: middle; }
+.d7-flow text.l { text-anchor: start; }
+.d7-flow .t1 { font-size: 36px; font-weight: 750; } .d7-flow .t2 { font-size: 27px; fill: #3F4746; } .d7-flow .t3 { font-size: 30px; font-weight: 750; } .d7-flow .t4 { font-size: 24px; fill: #3F4746; }
+.d7-flow .bx.lime + text { fill: #486B19; }
+.d7-flow .fd { fill: #486B19; filter: drop-shadow(0 0 8px #486B19); } .d7-flow .fd.g { fill: #1C211F; filter: none; }
+.d7-proof { position: absolute; display: flex; gap: 70px; font-size: 28px; color: var(--grey); }
+.d7-proof b { font-size: 34px; margin-right: 6px; }
+
+/* --- abstention ladder */
+.d7-rung { position: absolute; width: 900px; height: 90px; display: flex; align-items: center; gap: 22px; background: var(--bg-2); border: 1px solid var(--line); border-left: 4px solid var(--lime); padding: 0 24px; box-sizing: border-box; box-shadow: 0 22px 40px -28px #FFFFFF; }
+.d7-rung.v { border-left-color: var(--grey); }
+.d7-rung .n { font: 700 44px var(--mono); color: var(--lime); width: 36px; }
+.d7-rung .h { font-size: 32px; font-weight: 750; line-height: 1.1; }
+.d7-rung .s { font-size: 22px; color: var(--grey); line-height: 1.2; margin-top: 3px; }
+.d7-out { position: absolute; display: flex; gap: 22px; }
+.d7-out span { font-size: 30px; font-weight: 750; padding: 16px 28px; }
+.d7-out .yes { background: var(--lime); color: var(--bg); }
+.d7-out .no { border: 2px dashed var(--grey); color: var(--grey); }
+.d7-score { position: absolute; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.d7-score div { background: var(--bg-2); border: 1px solid var(--line); text-align: center; padding: 10px 0 8px; }
+.d7-score b { display: block; font-size: 40px; font-weight: 800; color: var(--lime); }
+.d7-score span { display: block; font: 400 17px var(--mono); color: var(--grey); }
+.d7-score .bad { border-color: var(--red); } .d7-score .bad b { color: var(--red); }
+.d7-score .nm b { color: var(--text); }
+.d7-tiles.col .d7-tile { padding: 14px 24px; }
+
+/* --- edge staircase */
+.d7-stair { position: absolute; }
+.d7-stair .bar { position: absolute; width: 120px; background: linear-gradient(180deg, #507B14, #5E8A2A); box-shadow: 14px -10px 0 -2px rgba(72,107,25,.18); }
+.d7-stair .bar.first { background: linear-gradient(180deg, #57665E, #B4C3C0); box-shadow: 14px -10px 0 -2px rgba(63,71,70,.15); }
+.d7-stair .bar.last { background: linear-gradient(180deg, #5B9309, #486B19); }
+.d7-stair .bar b { position: absolute; left: 0; right: 0; top: -50px; text-align: center; font-size: 36px; font-weight: 800; }
+.d7-stair .bar.last b { color: var(--lime); font-size: 44px; top: -58px; }
+.d7-stair .bl { position: absolute; width: 120px; text-align: center; font: 400 22px var(--mono); color: var(--grey); }
+.d7-stair .dl { position: absolute; left: 0; right: 0; border-top: 3px dashed var(--lime); }
+.d7-stair .dl span { position: absolute; right: 0; top: -40px; font: 400 22px var(--mono); color: var(--lime); }
+.d7-stair .cap { position: absolute; left: 40px; font-size: 24px; color: var(--grey); }
+.d7-meth { position: absolute; display: flex; flex-direction: column; gap: 12px; }
+.d7-meth > div { display: flex; align-items: center; gap: 20px; height: 92px; padding: 0 22px; background: var(--bg-2); border: 1px solid var(--line); box-sizing: border-box; }
+.d7-meth .n { font: 700 34px var(--mono); color: var(--lime); width: 28px; }
+.d7-meth .m { flex: 1; }
+.d7-meth .h { font-size: 30px; font-weight: 750; line-height: 1.1; }
+.d7-meth .f { font: 400 23px var(--mono); color: var(--grey); }
+.d7-meth .v { text-align: right; font-size: 27px; font-weight: 700; line-height: 1.25; }
+.d7-meth .v .g { font-weight: 400; font-size: 22px; }
+.d7-big { position: absolute; display: flex; gap: 60px; border-top: 1px solid var(--line); padding-top: 14px; }
+.d7-big > div { flex: 1; }
+.d7-big .num { font-size: 64px; }
+.d7-big .cap { font-size: 23px; color: var(--grey); margin-top: 6px; }
+
+/* --- placeholder */
+.d7-empty { position: absolute; border: 3px dashed rgba(72,107,25,.55); background: rgba(251,252,252,.55); display: grid; place-items: center; }
+
+/* --- limitations */
+.d7-lim { position: absolute; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.d7-lim > div { background: var(--bg-2); border: 1px solid var(--line); border-top: 3px solid var(--grey); padding: 24px 26px; height: 236px; box-sizing: border-box; box-shadow: 0 26px 50px -30px #FFFFFF; }
+.d7-lim > div.on { border-top-color: var(--lime); }
+.d7-lim .h { font-size: 36px; font-weight: 800; line-height: 1.1; }
+.d7-lim .on .h { color: var(--lime); }
+.d7-lim .s { font-size: 26px; color: var(--grey); margin-top: 12px; line-height: 1.25; }
+
+/* --- export: final state, no moving dots */
+html.export .fd { display: none; }
+html.export .d7-gap .wipe-top { clip-path: inset(0 50% 0 0) !important; }
+html.export .d7-gap .scan { left: 50% !important; }
+
+/* no bottom section bar: it took space from every slide */
+#nav { display: none !important; }
+.d7-tiles.inl .d7-tile { display: flex; align-items: center; gap: 22px; padding: 12px 22px; }
+.d7-tiles.inl .d7-tile .cap { margin-top: 0; }
+.d7-tiles.col.inl .d7-tile .num { font-size: 54px !important; min-width: 210px; }
+.d7-tiles.sm .d7-tile { flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 18px; }
+.d7-tiles.sm .d7-tile .cap { font-size: 20px; }
+.d7-stair .bar.first b { top: 14px; color: var(--text); }
