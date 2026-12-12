@@ -24,7 +24,7 @@ Made by `src/backups/make_coverage.py`.
 | 79 | Are we allowed to use these models and data? |
 | 80 | Why DINOv2-B, read at block 9, and not another network? |
 | 81 | Why BoQ + MegaLoc and CFOG for the other two searches? |
-| 82 | Do BoQ and MegaLoc just repeat each other? |
+| 82 | Why use BoQ and MegaLoc together, and not just one? |
 | 83 | Why merge the searches by rank, and not by their scores? |
 | 84 | So fast over 79 km²: which positions do you skip? |
 | 85 | What if the true spot falls at the edge of the crop? |

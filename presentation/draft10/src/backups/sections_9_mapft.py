@@ -174,8 +174,8 @@ def _stack(x, y, w, h, parts, total):
 
 
 def cq_boq_mega():
-    b = [x_h("Do BoQ and MegaLoc just repeat each other?")]
-    b.append(x_sub("Two whole-view networks on one shared trunk: are they sure on the same photos, and do they find the same places?"))
+    b = [x_h("Why use BoQ and MegaLoc together, and not just one?")]
+    b.append(x_sub("Two whole-view networks on one shared trunk. If they found the same places, one would be enough. Do they?"))
     b.append(x_head(110, 280, 800, "How alike their scores are, per photo (1 = identical, 0 = unrelated)"))
     b.append(x_bars(110, 330, 420, 330, [("confidence, BoQ vs MegaLoc · d1", 0.74, "0.74", LIME), ("confidence, BoQ vs MegaLoc · d2", 0.58, "0.58", LIME),
                                         ("right place's rank, BoQ vs MegaLoc · d1", 0.41, "0.41", OLD), ("right place's rank, BoQ vs MegaLoc · d2", 0.28, "0.28", OLD),
@@ -191,7 +191,7 @@ def cq_boq_mega():
                       ("MegaLoc adds", "50 / 54", "photos, d1 / d2", "where BoQ misses the right place and MegaLoc has it"),
                       ("Token search", "≈ 0.1", "rank agreement", "nearly independent of both, so the vote gets three different opinions")], y=700, h=240))
     return x_foot_notes(b, "Submitted bank and code, A100, 500 photos per set (ablation exp_desc_pca_bank, arm full). Confidence: Pearson r of each search's z. Rank: Spearman ρ, missing = 21. Script: checks/boq_megaloc_corr.py.",
-        "BoQ and MegaLoc are both whole-view place-recognition networks on the same DINOv2 trunk, so a fair question is whether the second one adds anything. "
+        "BoQ and MegaLoc are both whole-view place-recognition networks on the same DINOv2 trunk, so a fair question is why we keep both. "
         "Their confidence is clearly related: the correlation is 0.74 on d1 and 0.58 on d2, so they tend to be sure on the same photos. "
         "But where the right place lands agrees much less, 0.41 and 0.28. In the top 5, MegaLoc has the right place on 50 d1 photos and 54 d2 photos where BoQ does not. Either one finds it on 64 and 62 percent, against 54 and 51 for BoQ alone. "
         "Token search's ranks are nearly unrelated to both, about 0.1, which is why the vote combines all three. "
