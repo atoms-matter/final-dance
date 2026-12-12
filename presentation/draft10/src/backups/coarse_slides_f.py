@@ -6,7 +6,7 @@
 
 
 def f_cb21_slide():
-    b = [E_H2.format("Why DINOv2-B inside token search, and not another network?")]
+    b = [E_H2.format("Why DINOv2-B, read at block 9, and not another network?")]
     b.append(e_txt(110, 215, 1700, "Same token search, only the network swapped: how often the true location came first", 26))
     sets = [("d1", "real flights, 100–350 m"), ("Thermal-UAV", "real city flights, 300 m"), ("Night desert (Boson)", "real night flights over plain ground")]
     rows = [("DINOv2-B (ours)", [(94, "94 %"), (96, "96 %"), (88, "88 %")], LIME),
@@ -28,14 +28,15 @@ def f_cb21_slide():
             b.append(f'<div style="position:absolute;left:{px}px;top:{ry}px;width:{v / 100 * bw:.0f}px;height:44px;background:{col}"></div>')
             b.append(e_txt(px + v / 100 * bw + 10, ry + 6, 130, f"<b>{t}</b>", 24))
     b.append(stat_box(110, 765, 553, 215, "Why not MobileNet v3?", "−10", "percentage points on night desert",
-                      "95 %: −16 to −4. It ties on easy ground and drops where the ground is plain"))
-    b.append(stat_box(683, 765, 553, 215, "What that drop costs", "4.5 → 1.5", "points per photo",
-                      "night desert, every photo answered with its first place (+10 at best, −20 if wrong)"))
+                      "95 %: −16 to −4. Points per photo there: 4.5 → 1.5, every photo answered with its first place"))
+    b.append(stat_box(683, 765, 553, 215, "Why block 9 of 12, and its value vectors?", "94.5 %", "right map window first",
+                      "block 9's other outputs: query 66.5 %, key 58 %, final 48.5 %. Last block, final output: 72.5 %"))
     b.append(stat_box(1256, 765, 554, 215, "Why not a place-tuned trunk?", "tie", "on all three sets",
                       "MegaLoc on d1: +2 percentage points (95 %: −2 to +5), within noise, so no reason to switch"))
     b.append(e_foot("300 photos per set, coarse only, networks as published, exact metadata, 4 Nov pipeline. "
-                    "Each network uses its best scoring rule on each set."))
-    notes = ("MobileNet looks nearly as good on d1, 93 against 94 percent, and on the Thermal-UAV city flights, 95 against 96. The "
+                    "Each network uses its best scoring rule on each set. Block 9: 200 Thermal-UAV photos, untrained."))
+    notes = ("Why block 9: DINOv2 has 12 blocks. The early ones describe brightness and texture, which differ between heat and daylight. The last ones describe what a thing is and lose where it sits. Block 9 is in between, and a published method, AnyLoc, also found middle value vectors best for matching places. "
+             "We checked it on 200 real Thermal-UAV photos: block 9's value vectors put the right window first on 94.5 percent, its other outputs on 48.5 to 66.5, and the last block's output on 72.5. Blocks 10 to 12 are never run, which also saves time. ""MobileNet looks nearly as good on d1, 93 against 94 percent, and on the Thermal-UAV city flights, 95 against 96. The "
              "difference shows on hard ground. On real night flights over desert, where there are few buildings or roads, MobileNet "
              "puts the true location first on 79 percent of photos against 88 for DINOv2-B, and the points per photo fall from 4.5 "
              "to 1.5. We do not know what ground the test map covers, so we chose the network that holds on all three. The same "
@@ -43,7 +44,7 @@ def f_cb21_slide():
              "The trunks of BoQ, MegaLoc and SALAD are DINOv2-B tuned for places, and they tie with plain DINOv2-B everywhere. "
              "If asked about speed: MobileNet is a much smaller network, 5.5 million numbers against 86 million, but the board "
              "already finishes a photo in 15.1 seconds median, so we did not need to trade accuracy for time. "
-             "IF PUSHED (do not volunteer): on synthetic rendered photos the gap is wider, MobileNet 18 percent against 61 for "
+             "IF PUSHED (do not volunteer): with a correction that removes each position's average, blocks 8 to 11 tie, so 9 is not a sharp optimum; we ship the raw value vectors, which need no correction. On synthetic rendered photos the gap is wider, MobileNet 18 percent against 61 for "
              "DINOv2-B, but 61 is low for us too. MobileNet's board time was never measured. MobileNet was not fine-tuned. The range "
              "is computed from the two percentages, 300 photos each, not photo by photo. All numbers are from an early frozen setup "
              "with a simulated pan map. Never measured: ViT-L or G, DINOv3, NetVLAD, CosPlace, EigenPlaces, MixVPR. "

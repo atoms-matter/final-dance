@@ -202,34 +202,37 @@ def fp1():
     b.append(box(1290, 285, 520, 380, '<h3 style="font-size:28px;margin:0 0 14px">Why position is the weak part</h3><p style="font-size:25px;line-height:1.4;margin:0">'
                  'From high up, a small tilt and a small sideways move shift the picture almost the same way. One nearly flat view cannot tell them apart.</p>'
                  '<p style="font-size:25px;line-height:1.4;margin:16px 0 0">The IMU already knows tilt to about 1°, so we anchor on it.</p>', d=0))
-    b.append(x_boxes([("PnP tilt, blended: d2", "386", "answers closer, 96 farther", "484 answers; median weight on the PnP tilt 0.8"),
-                      ("PnP tilt, blended: d1", "298", "answers closer, 102 farther", "426 answers; median weight 0.2: on low photos the PnP tilt is less certain"),
-                      ("Why ignore it beyond 3°?", "−111", "points without that limit", "Thermal-UAV, 588 photos (95 %: −156 to −71): PnP and IMU differ by a steady 3–6° there")], y=730, h=235))
-    b.append(e_foot("PnP position: 3,190 rendered held-out HyTES photos; brackets: 95 % range. Closer / farther: final position against the IMU-only step back, submitted code, A100."))
+    b.append(x_boxes([("What we take from PnP", "only the tilt", "", "blended with the IMU's; how much we trust it, and what it gains: slide @@How far do you trust the match's tilt@@"),
+                      ("Where the position comes from", "height × tilt", "", "the matched ground point, then a step back; what an error costs: slide @@How much rests on the drone's tilt@@")], y=730, h=215))
+    b.append(e_foot("3,190 rendered held-out HyTES photos; brackets: 95 % range."))
     return slide("".join(b), "PnP returns a full camera pose, so why not just use its position? We tested that on 3,190 rendered held-out photos. It is worse at every height, clearly so at 2 to 3 kilometres, minus 0.19. The reason is geometry: from one nearly flat "
-        "view, a small tilt and a small sideways move look the same, so PnP trades one for the other. The IMU already gives the tilt to about a degree, so we anchor on it and let PnP correct the tilt only. That moved 386 of 484 d2 answers closer. "
-        "If PnP and IMU disagree by more than 3 degrees we ignore PnP; without that limit Thermal-UAV loses 111 points, because PnP and IMU differ by a steady 3 to 6 degrees on that drone, most likely a camera mounting offset. "
-        "IF PUSHED (do not volunteer): below 2 kilometres the loss is within noise. The minus 111 comes from a run with other changes, traced photo by photo to this one. The blend does not help every set: Thermal-UAV 0, HyTES plus 0.007 with a range through zero.")
+        "view, a small tilt and a small sideways move look the same, so PnP trades one for the other. The IMU already gives the tilt to about a degree, so we anchor on it and let PnP correct the tilt only. "
+        "IF PUSHED (do not volunteer): below 2 kilometres the loss is within noise.")
 
 
 def fp2():
-    b = [x_h("What if the ground is hilly, or there is no terrain map?")]
-    b.append(e_txt(110, 208, 1700, "The metadata gives height above take-off. Over a hill the true height above ground is different, and scale and step back both depend on it.", 25))
-    b.append(box(110, 280, 830, 385, '<h3 style="font-size:28px;margin:0 0 10px">Hilly ground: use the terrain map (DEM)</h3>'
-                 '<p style="font-size:24px;line-height:1.35;margin:0;color:var(--grey)">height above ground = altitude + take-off elevation − ground elevation</p>', d=0))
-    b.append(e_txt(140, 410, 760, "Height error on a hilly HyTES site, 100 photos", 24))
-    b.append(x_bars(140, 455, 260, 320, [("altitude alone", 12.6, "12.6 % median", OLD), ("with the DEM", 4.0, "4.0 % median", LIME)], 12.6, rh=62, gap=20, size=24))
-    b.append(box(980, 280, 830, 385, '<h3 style="font-size:28px;margin:0 0 10px">No terrain map: use the logged altitude</h3>'
-                 '<p style="font-size:24px;line-height:1.35;margin:0;color:var(--grey)">the engine keeps running; score on sets run without a DEM</p>', d=0))
-    b.append(x_bars(1010, 410, 270, 360, [("Thermal-UAV", .954, "0.954", LIME), ("VintageDairy", .927, "0.927", LIME), ("NAIP render", .834, "0.834", LIME)], 1, rh=56, gap=18, size=24))
+    # zero level and relief: atoms-docs ALL_PAGES.md section 6 (T4, "Parallax from rugged relief", 19 Nov); DEM on/off: pose_gains.json
+    b = [x_h("What if the ground is hilly, or heights use another zero level?")]
+    b.append(e_txt(110, 208, 1700, "height above ground = altitude above take-off + take-off elevation − ground elevation (from the terrain map, DEM). Scale and step back both use it.", 25))
+    b.append(x_head(110, 275, 800, "Height error on a hilly HyTES site, 100 photos"))
+    b.append(x_bars(110, 322, 270, 340, [("altitude alone", 12.6, "12.6 % median", OLD), ("with the DEM", 4.0, "4.0 % median", LIME)], 12.6, rh=52, gap=14, size=24))
+    b.append(x_head(1010, 275, 800, "Do the metadata and the DEM count height from the same zero?"))
+    b.append(x_bars(1010, 322, 330, 240, [("offset measured on d1", .9, "0.9 m", LIME), ("offset measured on d2", 3.6, "3.6 m", LIME), ("if the zeros were mixed up", 57, "45–69 m", RED)], 69, rh=44, gap=12, size=24))
+    b.append(e_txt(1010, 492, 800, "Both count from mean sea level. A GPS-style zero (the ellipsoid) would sit 45–69 m away there.", 23, "var(--grey)"))
+    b.append(x_head(110, 475, 840, "A homography assumes flat ground. What does relief cost?"))
+    b.append(e_txt(110, 520, 840, "d2 photos bent by real Western Ghats hills: <b style='color:var(--lime)'>−0.016</b> score.<br>Nothing lost where hills shift the picture under 2 px; 0.02 to 0.05 above 5 px.", 24))
     b.append(x_boxes([("DEM on against off", "+0.084", "score", "1,011 HyTES photos (95 %: +0.055 to +0.118); 249 better, 71 worse"),
-                      ("Five hilly sites together", "0.838", "score, 0 wrong in 500", "HyTES flights, 41 to 873 m above take-off"),
-                      ("Wrong take-off elevation?", "± 30 m", "check", "if it does not fit the DEM around the start point, the DEM is not used for that photo")], y=720, h=235))
-    b.append(e_foot("Submitted code, A100. Height error: Grand Blanco site. VintageDairy: rendered flight with no DEM tile, 136 photos."))
-    return slide("".join(b), "Altitude in the metadata is above take-off, not above the ground in view. The DEM fixes that at every candidate place: on a hilly HyTES site the median height error drops from 12.6 to 4.0 percent, and over 1,011 HyTES photos the score "
-        "rises by 0.084. If there is no DEM, or the take-off elevation is missing or implausible, the engine falls back to the logged altitude and carries on; Thermal-UAV, VintageDairy and the NAIP render all ran that way. "
+                      ("Five hilly sites", "0.838", "0 wrong in 500", "HyTES flights, 41 to 873 m above take-off"),
+                      ("Take-off elevation wrong", "± 30 m", "check", "if it does not fit the DEM within 15 km, the logged altitude is used"),
+                      ("No DEM at all", "0.954 · 0.927", "", "score on Thermal-UAV and VintageDairy, run on the logged altitude alone")], y=680, h=265))
+    b.append(e_foot("Boxes and height error: submitted code, A100. Relief test and zero-level check: pipeline of 19 November, d1 and d2."))
+    return slide("".join(b), "Altitude in the metadata is above take-off, not above the ground in view. The DEM fixes that at every candidate place: on a hilly HyTES site the median height error drops from 12.6 to 4.0 percent, and over 1,011 HyTES photos the score rises by 0.084. "
+        "The sum only works if take-off elevation and DEM start from the same zero. We checked by comparing the height the picture itself implies with the DEM height: 0.9 metres apart on d1 and 3.6 on d2. With the other common zero, the GPS ellipsoid, it would be 45 to 69 metres. "
+        "A homography treats the ground in one photo as a plane. We bent d2 photos with real Western Ghats terrain to see what that costs: 0.016 of the score, and nothing where the hills shift the picture by less than 2 pixels. Height differences between places are handled by the DEM; only relief inside one photo is left. "
+        "If there is no DEM, or the take-off elevation is missing or does not fit, the engine uses the logged altitude and carries on. "
         "IF PUSHED (do not volunteer): the five hilly sites are uneven: Grand Blanco 0.945, La Plata 0.936, Target Area 4 0.934, North San Jacinto 0.865, and Aliso Canyon only 0.512, flown 132 to 873 metres above steep ground. That is the open weak case. "
-        "With the DEM on, HyTES gained one wrong answer, 0 to 1. The placement is a plane fit, so strong relief inside one photo is not modelled in the match itself. d1 and d2 are nearly flat, so the DEM changes little there.")
+        "The 30 metre check cannot catch a wrong zero level in hills, because the relief there is larger than the offset. In a simulation a 60 metre height offset took d2 from 0.774 to 0.633. HyTES take-off elevations do use the ellipsoid, 15 to 30 metres off, so part of its remaining 4 percent is that. "
+        "Height differences under 20 metres are ignored on purpose, because the DEM includes roofs and trees; at 100 metres that can be a fifth of the height, and we have not tested low flights over hills separately. With the DEM on, HyTES gained one wrong answer, 0 to 1. d1 and d2 are nearly flat, so the DEM changes little there.")
 
 
 FINE_MATCH += [fm1(), fm2(), fm3(), fm4(), fm5(), fm6()]

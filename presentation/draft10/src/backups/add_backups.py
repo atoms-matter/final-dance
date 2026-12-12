@@ -805,7 +805,7 @@ def cb2_slide():
              "percent. Under 150 metres the gap is widest: 93 against 42 percent on d1 (287 photos), 98 against 28 percent on "
              "d2 (40 photos). First place only: token search 96 and 86 percent, BoQ plus MegaLoc 43 and 25. They are still "
              "useful as a second opinion, so they feed WRRF (slide @@Coarse runs three searches: is the ext@@). "
-             "IF PUSHED (do not volunteer): we used DINOv2 Base (ViT-B); Small did worse (slide @@Why DINOv2-B inside token search, and@@), Large and Giant were never compared. We "
+             "IF PUSHED (do not volunteer): we used DINOv2 Base (ViT-B); Small did worse (slide @@Why DINOv2-B, read at block 9@@), Large and Giant were never compared. We "
              "retrained BoQ and MegaLoc heads on 25 Nov; in the pipeline that was neutral or worse on d1 (minus 0.010 to "
              "minus 0.026), so the shipped version keeps only small photo-side adapters. Block 9 was chosen on a probe on "
              "200 Thermal-UAV photos.")

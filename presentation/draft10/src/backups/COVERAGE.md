@@ -8,7 +8,7 @@ Made by `src/backups/make_coverage.py`.
 |---|---|
 | 18 | Coarse runs three searches: is the extra complexity worth it? |
 | 19 | Why is token search the main search, not BoQ + MegaLoc? |
-| 20 | Did fine-tuning token search (adapter W) help? |
+| 20 | How was token search's adapter (W) trained, and did it help? |
 | 21 | What if the logged heading or height is wrong? |
 | 22 | Can look-alike ground make token search send a wrong far place? |
 | 23 | Why hand fine matching up to 30 places, not fewer or more? |
@@ -22,7 +22,7 @@ Made by `src/backups/make_coverage.py`.
 | 31 | Is the hit rule too generous? |
 | 32 | What if the given position is more than 5 km off? |
 | 33 | Are we allowed to use these models and data? |
-| 34 | Why DINOv2-B inside token search, and not another network? |
+| 34 | Why DINOv2-B, read at block 9, and not another network? |
 | 35 | Why BoQ + MegaLoc and CFOG for the other two searches? |
 | 36 | Why merge the searches by rank, and not by their scores? |
 | 37 | So fast over 79 km²: which positions do you skip? |
@@ -41,7 +41,7 @@ Made by `src/backups/make_coverage.py`.
 | 46 | Do the safety checks ever throw away a right match? |
 | 47 | When LoFTR finds nothing, why not try a second matcher? |
 | 48 | Why match window by window, and not the whole crop at once? |
-| 49 | Why plain RANSAC with an 8-pixel limit? |
+| 49 | Why plain RANSAC with an 8-pixel limit, and can its fit be trusted? |
 | 50 | Where does fine matching fail? |
 | 51 | Which numbers in fine matching are hand-set, and what if they are off? |
 | 52 | Were the matchers trained on the flights you test them on? |
@@ -53,13 +53,13 @@ Made by `src/backups/make_coverage.py`.
 | Slide | Question |
 |---|---|
 | 56 | Can a wrong place reach the acceptance bar? |
-| 57 | Is 145 a lucky number? |
+| 57 | Why a bar of 145 pairs, and does a higher count mean a surer answer? |
 | 58 | Why does the veto fire at half, and not some other share? |
 | 59 | Which answer rules earn their place? |
 | 60 | How many right answers do we give up by saying “no match”? |
 | 61 | “No wrong answers”: how sure can you be? |
 | 62 | Why fixed rules, and not a learned model that decides when to answer? |
-| 63 | What happens over bare ground with little to match? |
+| 63 | What happens over bare ground, or through haze and cloud? |
 | 64 | Is staying silent just gaming the score? |
 | 65 | Why ask for 1.5 times more pairs below 1 km? |
 | 66 | Will a bar of 145 hold on a camera and map you have not seen? |
@@ -77,12 +77,12 @@ Made by `src/backups/make_coverage.py`.
 | Slide | Question |
 |---|---|
 | 76 | PnP gives a camera position too. Why not use it? |
-| 77 | What if the ground is hilly, or there is no terrain map? |
-| 78 | How much of the accuracy rests on the drone's tilt reading? |
-| 79 | Does blending in the match's tilt ever make an answer worse? |
+| 77 | What if the ground is hilly, or heights use another zero level? |
+| 78 | How much rests on the drone's tilt, height and lens readings? |
+| 79 | How far do you trust the match's tilt, and can it make an answer worse? |
 | 80 | Why does d2 score lower than d1? |
 
-## Data and preprocessing (slides 82–94)
+## Data and preprocessing (slides 82–95)
 
 | Slide | Question |
 |---|---|
@@ -97,26 +97,27 @@ Made by `src/backups/make_coverage.py`.
 | 90 | Why not turn the map into a thermal picture first? |
 | 91 | How do you know your own data is right? |
 | 92 | The compression is fitted on the test map itself. Is that allowed? |
-| 93 | Preprocessing a big map takes hours. Does it finish in time? |
-| 94 | 68 GB of BoQ + MegaLoc fingerprints: are they worth the space? |
+| 93 | What if the map has blank areas, or spans two UTM zones? |
+| 94 | Preprocessing a big map takes hours. Does it finish in time? |
+| 95 | 68 GB of BoQ + MegaLoc fingerprints: are they worth the space? |
 
-## Edge: Jetson Orin NX (slides 96–108)
+## Edge: Jetson Orin NX (slides 97–109)
 
 | Slide | Question |
 |---|---|
-| 96 | From 0.884 to 0.967: was that speed, or a different algorithm? |
-| 97 | Do the speed-ups change the answers? |
-| 98 | Does the fused transformer change the answers? |
-| 99 | Are your GPU kernels correct, and what if one does not compile? |
-| 100 | Can the same photo get a different answer on a second run? |
-| 101 | Why not simply use TensorRT? |
-| 102 | Does the time hold for every photo, not just the median? |
-| 103 | What if a photo hangs, or the engine crashes mid-test? |
-| 104 | The small Jetson scores higher than the A100. How can that be? |
-| 105 | Does the Jetson slow down or overheat over a long run? |
-| 106 | Same code on a different machine: did anything change? |
-| 107 | Fine matching starts before the vote is done. Is that work wasted? |
-| 108 | Photos come from one flight. Why not use the previous position? |
+| 97 | From 0.884 to 0.967: was that speed, or a different algorithm? |
+| 98 | Do the speed-ups change the answers? |
+| 99 | Does the fused transformer change the answers? |
+| 100 | Are your GPU kernels correct, and what if one does not compile? |
+| 101 | Can the same photo get a different answer on a second run? |
+| 102 | Why not simply use TensorRT? |
+| 103 | Does the time hold for every photo, not just the median? |
+| 104 | What if a photo hangs, or the engine crashes mid-test? |
+| 105 | The small Jetson scores higher than the A100. How can that be? |
+| 106 | Does the Jetson slow down or overheat over a long run? |
+| 107 | Same code on a different machine: did anything change? |
+| 108 | Fine matching starts before the vote is done. Is that work wasted? |
+| 109 | Photos come from one flight. Why not use the previous position? |
 
 ## Answered inside another slide
 
@@ -124,9 +125,9 @@ Made by `src/backups/make_coverage.py`.
 |---|---|
 | What did PCA cost? | 28 |
 | Is the search exhaustive? | 37 |
-| Is threaded RANSAC still the same? | 97 |
+| Is threaded RANSAC still the same? | 98 |
 | How much does each rescue add? | 59 |
-| Are the board's no-matches time-outs? | 102 |
-| Has it run above 1 km on the board? | 102 |
+| Are the board's no-matches time-outs? | 103 |
+| Has it run above 1 km on the board? | 103 |
 | Do training and test ground overlap? | 52 |
 | What if there is no terrain map? | 77 |

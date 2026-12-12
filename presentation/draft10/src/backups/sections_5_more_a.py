@@ -5,19 +5,6 @@ G_ = "<b style='color:var(--lime)'>{}</b>".format
 R_ = "<b style='color:#E98A86'>{}</b>".format
 
 
-def x_sub(t, y=208):
-    return e_txt(110, y, 1700, t, 26)
-
-
-def x_head(x, y, w, t, size=25):
-    return e_txt(x, y, w, t, size)
-
-
-def x_foot_notes(b, foot, notes):
-    b.append(e_foot(foot))
-    return slide("".join(b), notes)
-
-
 # ---------------------------------------------------------------- coarse
 def mc1():
     b = [x_h("Why merge the searches by rank, and not by their scores?")]
@@ -140,20 +127,25 @@ def mf2():
 
 
 def mf3():
-    b = [x_h("Why plain RANSAC with an 8-pixel limit?")]
-    b.append(x_sub("LoFTR's pairs sit on an 8-pixel grid, so even a correct pair can be a few pixels off. A tighter limit would throw good pairs away."))
-    b.append(x_head(110, 290, 900, "Held-out photos placed correctly, each given its map piece"))
-    b.append(x_bars(110, 345, 420, 400, [("RANSAC, 8 px (ours)", 94.8, "94.8 %", LIME), ("MAGSAC, a newer RANSAC", 91.2, "91.2 %", OLD), ("No pairs: slide the whole image", 87.3, "87.3 %", OLD)], 100, rh=58, gap=22, size=24))
-    b.append(x_head(1110, 290, 700, "Also tried, no gain"))
-    b.append(e_table(1110, 335, [420, 280], ["change", "result"],
-        [["Drop pairs with a close rival (ratio test)", "lower score"], ["Refine each pair below one cell", "no gain in the pipeline"], ["Learned accept / reject model", "never beat the pair count"]], size=24))
+    # tries and bunched pairs: src/backups/checks/ransac_tries.py, ransac_bunched.py (simulated pairs, same OpenCV call as match_edm.fit)
+    b = [x_h("Why plain RANSAC with an 8-pixel limit, and can its fit be trusted?")]
+    b.append(x_sub("LoFTR's pairs sit on an 8-pixel grid, so even a correct pair can be a few pixels off. The limit is one grid cell."))
+    b.append(x_head(110, 275, 800, "Held-out photos placed correctly, each given its map piece"))
+    b.append(x_bars(110, 322, 400, 330, [("RANSAC, 8 px (ours)", 94.8, "94.8 %", LIME), ("MAGSAC, a newer RANSAC", 91.2, "91.2 %", OLD), ("No pairs: slide the whole image", 87.3, "87.3 %", OLD)], 100, rh=50, gap=16, size=24))
+    b.append(x_head(110, 535, 800, "Also tried, no gain"))
+    b.append(e_txt(110, 578, 830, "Dropping pairs with a close rival (ratio test): lower score.<br>Refining each pair below one cell: no gain.<br>A learned accept / reject model: never beat the pair count.", 24, "var(--grey)"))
+    b.append(x_head(1010, 275, 800, "Is the random search long enough? How often it finds the place"))
+    b.append(x_bars(1010, 350, 250, 400, [("8 % of pairs right", 62, "62 %", OLD), ("10 %", 81, "81 %", OLD), ("12 %", 97, "97 %", OLD), ("14.5 % and more", 100, "100 %", LIME)], 100, rh=46, gap=14, size=24))
+    b.append(e_txt(1010, 598, 800, "1,000 pairs per window, as in a real one: our bar of 145 pairs is a 14.5 % share. Below that we would not answer anyway.", 23, "var(--grey)"))
     b.append(x_boxes([("Is a random method repeatable?", "Yes", "", "the random seed is made from the pairs, so the same photo gives the same fit"),
                       ("Doesn't 8 px make answers coarse?", "4 m", "median on d1", "hundreds of pairs average the grid error out; 8 m on d2"),
-                      ("Same count on every machine?", "Yes", "", "we count the pairs again on the final fit; before that, two OpenCV versions differed by 7 %")], y=700, h=240))
-    return x_foot_notes(b, "Bars: November, our thermal-tuned LoFTR. Median errors: submitted code, A100.",
-        "Eight pixels is one LoFTR cell. The usual three-pixel limit belongs to sub-pixel matches, which we do not use. MAGSAC is the usual upgrade: it placed 91.2 percent correctly against 94.8 for plain RANSAC. Sliding the whole image without pairs reached 87.3 percent. "
-        "It is also repeatable: the random seed is computed from the pairs themselves. "
-        "IF PUSHED (do not volunteer): we did not sweep other pixel limits. MAGSAC did accept fewer placements shifted by a small step, but lost more points overall. The 94.8 percent row fits position with a similarity transform, while the pipeline places with the homography.")
+                      ("What if all pairs sit in one corner?", "0.2 → 0.9 px", "centre error", "pairs over the whole photo, against one quarter of it; 1σ is at least 3 photo pixels")], y=725, h=235))
+    return x_foot_notes(b, "Bars on the left: November, our thermal-tuned LoFTR. Right side and corner box: simulated pairs through the same OpenCV call. Median errors: submitted code, A100.",
+        "RANSAC tries random sets of four pairs and keeps the placement most pairs agree with. We chose it after trying the usual upgrade, MAGSAC, which placed 91.2 percent correctly against 94.8. "
+        "Is the search long enough? OpenCV tries up to 2,000 sets. With 1,000 pairs per window, a place that reaches our bar of 145 has 14.5 percent right pairs, and then the search finds it every time. Below 12 percent it can miss, but such a place would not pass the bar. "
+        "If all pairs lie in one quarter of the photo, the error at the centre grows from about 0.2 to 0.9 pixels, still well inside one sigma. And the tilt from such a match is looser, so the pipeline automatically gives it less weight. "
+        "IF PUSHED (do not volunteer): we never swept other pixel limits. The two checks on the right are simulations with made-up pairs, 80 and 200 trials each, not real photos. If the pairs fill only a ninth of the photo, the error is about 3 pixels, and 16 in the worst 5 percent; we have no rule that measures how spread out the pairs are, only the outline checks. "
+        "MAGSAC did accept fewer placements shifted by a small step, but lost more points overall. The 94.8 percent row fits position with a similarity transform, while the pipeline places with the homography.")
 
 
 def mf4():
@@ -176,7 +168,7 @@ def mf4():
 def mf5():
     b = [x_h("Which numbers in fine matching are hand-set, and what if they are off?")]
     b.append(e_table(110, 215, [300, 390, 370, 640], ["number", "what it does", "where it comes from", "what changing it does"],
-        [["8 px", "limit for an agreeing pair", "one LoFTR cell", "other limits not tried; it is the size of the matching grid"],
+        [["8 px", "limit for an agreeing pair", "one LoFTR cell", "other limits not tried; why one cell: slide @@Why plain RANSAC@@"],
          ["145 pairs", "bar to answer", "set on our own photos", "140 to 150 tie; 130 or 160 lose 50 of 20,600 points"],
          ["× 1.5 below 1 km", "higher bar down low", "wrong places on Thermal-UAV", "off: wrong answers 4 → 8 there, true place removed"],
          ["322 pairs", "stop trying windows", "by hand, 2.2 × the bar", "never stopping: +0.0002 ± 0.0043"],
@@ -231,44 +223,49 @@ FINE_MATCH += [f() for f in (mf1, mf2, mf3, mf4, mf5, mf6, mf7)]
 
 # ---------------------------------------------------------------- answer correction
 def mp1():
-    b = [x_h("How much of the accuracy rests on the drone's tilt reading?")]
-    b.append(x_sub("The match gives the ground the camera looked at. The tilt turns that into the drone's own position. Median error on d2:"))
+    b = [x_h("How much rests on the drone's tilt, height and lens readings?")]
+    b.append(x_sub("The match gives the ground the camera looked at. Height and tilt turn that into the drone's own position. Median error on d2:"))
     cols = [("no tilt used", "#B9736F"), ("IMU tilt", OLD), ("IMU and match blended (ours)", LIME)]
-    for i, (n, c) in enumerate(cols):
-        b.append(x_rect(110 + i * 330, 292, 22, 22, c) + e_txt(142 + i * 330, 287, 330, n, 23))
+    for (n, c), x in zip(cols, (110, 330, 490)):
+        b.append(x_rect(x, 292, 22, 22, c) + e_txt(x + 32, 287, 380, n, 23))
     rows = [("0–5° tilt", 61.2, 13.0, 7.2), ("5–10°", 46.2, 8.4, 6.4), ("10–15°", 147.1, 14.6, 8.4), ("15–22°", 149.7, 16.4, 12.5)]
     for i, (l, *v) in enumerate(rows):
         y = 345 + i * 98
-        b.append(e_txt(110, y + 22, 150, l, 25, extra="text-align:right"))
+        b.append(e_txt(110, y + 22, 130, l, 25, extra="text-align:right"))
         for j, q in enumerate(v):
-            w = q / 150 * 760
-            b.append(x_rect(285, y + j * 27, w, 24, cols[j][1]) + e_txt(285 + w + 10, y + j * 27 - 2, 120, f"<b>{q:g} m</b>", 21))
-    b.append(stat_box(1230, 290, 580, 205, "No tilt used: points on d2", "−2,520", "", "the spot the camera looks at is a median 78 m from the drone"))
-    b.append(stat_box(1230, 510, 580, 205, "With the IMU tilt", "4,046", "", "the drone's height and tilt give the step back"))
-    b.append(x_boxes([("With the tilt from the match blended in", "4,521", "points on d2", "the match corrects what the IMU gets wrong"),
-                      ("What if the IMU is 1° off at 3 km?", "52 m", "more than 1σ", "this is why we measure the tilt from the match as well"),
-                      ("Low flights, d1", "25 → 4 m", "median error", "from no tilt to the final answer")], y=760, h=215))
-    return x_foot_notes(b, "Submitted code, A100: d2 488 answers, d1 480 answers. Median errors by the logged camera tilt.",
-        "A lot rests on it. The match tells us which ground the camera looked at. If we sent that spot as the drone's position, d2 would score minus 2,520. Stepping back with the IMU tilt brings it to 4,046 points, and blending in the tilt measured from the match brings it to 4,521. "
-        "The IMU is off by about a degree, and at three kilometres one degree is 52 metres. That is why we do not rely on the IMU alone. "
-        "IF PUSHED (do not volunteer): above 15 degrees of tilt only 43 percent of d2 answers are within one sigma.")
+            w = q / 150 * 560
+            b.append(x_rect(260, y + j * 27, w, 24, cols[j][1]) + e_txt(260 + w + 10, y + j * 27 - 2, 120, f"<b>{q:g} m</b>", 21))
+    b.append(x_head(1010, 287, 800, "What one uncorrected error moves the answer by"))
+    b.append(e_table(1010, 330, [380, 140, 140, 140], ["error", "300 m", "1 km", "3 km"],
+        [["tilt 1° off", "5 m", "17 m", "52 m"], ["height 5 % off, at 8° tilt", "2 m", "7 m", "21 m"], ["heading 2° off, at 8° tilt", "1.5 m", "5 m", "15 m"], ["lens centre 2 px off", "3 m", "10 m", "30 m"],
+         ["<span style='color:var(--lime)'>1σ, full points inside</span>", G_("9 m"), G_("17 m"), G_("46 m")]], size=24))
+    b.append(x_boxes([("Points on d2: no tilt, IMU, blended", "−2,520 → 4,521", "", "with the IMU tilt alone 4,046; the spot looked at is a median 78 m from the drone"),
+                      ("Is the lens calibration right?", "6 % · 2 %", "d1 · d2", "size in the match against logged height and focal length. Using the match's size instead scores lower on both"),
+                      ("Low flights, d1", "25 → 4 m", "median error", "from no tilt to the final answer")], y=755, h=220))
+    return x_foot_notes(b, "Submitted code, A100: d2 488 answers, d1 480 answers. Median errors by the logged camera tilt. Table on the right: geometry, focal length 200 px.",
+        "A lot rests on it, and tilt matters most. The match tells us which ground the camera looked at. If we sent that spot as the drone's position, d2 would score minus 2,520. Stepping back with the IMU tilt brings it to 4,046 points, and blending in the tilt measured from the match brings it to 4,521. "
+        "The table shows why: at three kilometres one degree of tilt is 52 metres, more than one sigma, while 5 percent of height is 21 metres. That is why the match's tilt is blended in. A lens centre that is off acts just like a fixed tilt, so the same blend corrects for it. "
+        "Lens distortion is removed with the five numbers in the metadata. We checked height and focal length together: the size in the match differs from the logged one by a median of 6 percent on d1 and 2 percent on d2. Correcting the step back with it scored lower, 4,724 against 4,768 on d1 and 3,940 against 4,521 on d2, so we use it only beyond 20 percent. "
+        "IF PUSHED (do not volunteer): the 6 percent on d1 is one-sided and we do not know its cause, height or focal length. It costs little because d1 flies low. Above 15 degrees of tilt only 43 percent of d2 answers are within one sigma. A heading error is corrected only beyond 7 degrees, and when that or the height correction fires, the answer uses the IMU tilt alone, without the blend; the first happened on 24 d1 photos, the second never. "
+        "d2's aircraft also has a small fixed mounting error, about half a degree. The blend corrects part of it photo by photo; a fixed correction learned on one aircraft made the other worse, so we ship none.")
 
 
 def mp2():
-    b = [x_h("Does blending in the match's tilt ever make an answer worse?")]
-    b.append(x_sub("Sometimes, on single photos and on two HyTES sites. Over each whole set it gains or ties. Score with the blend minus without it:"))
-    b.append(x_whisk(110, 330, 330, 520, [("NAIP render", .071, .037, .104, "<b>+0.071</b> (+0.037 to +0.104)", LIME), ("HyTES, 15 scenes", .007, -.027, .037, "<b>+0.007</b> (−0.027 to +0.037)", OLD), ("Thermal-UAV", 0, 0, 0, "<b>0</b>: no photo changed band", OLD)], -.05, .12, rh=84, size=24, zero="no change", tw=420))
-    b.append(x_head(1400, 290, 420, "Answers moved by the blend"))
-    b.append(e_table(1400, 335, [130, 140, 140], ["set", "closer", "farther"], [["d1", G_("298"), "102"], ["d2", G_("386"), "96"]], size=25))
-    b.append(e_txt(110, 630, 1700, "The weight follows the photo: when the match fixes the tilt well, we trust it; when the estimate is loose, the IMU keeps the say.", 26, "var(--lime)"))
-    b.append(x_boxes([("Points gained on d2", "+475", "484 photos", "median weight on the match's tilt: 0.8"),
-                      ("Points gained on d1", "+132", "426 photos", "median weight 0.2: low views say less about tilt"),
+    b = [x_h("How far do you trust the match's tilt, and can it make an answer worse?")]
+    b.append(x_sub("On single photos, yes. Over each whole set it gains or ties. Score with the blend minus without it:"))
+    b.append(x_whisk(110, 330, 230, 400, [("NAIP render", .071, .037, .104, "<b>+0.071</b> (+0.037 to +0.104)", LIME), ("HyTES, 15 scenes", .007, -.027, .037, "<b>+0.007</b> (−0.027 to +0.037)", OLD), ("Thermal-UAV", 0, 0, 0, "<b>0</b>: no photo changed band", OLD)], -.05, .12, rh=84, size=24, zero="no change", tw=380))
+    b.append(x_head(1210, 275, 600, "Trust in the match's tilt = 1 ÷ (1 + 17.49 u²)"))
+    b.append(e_table(1210, 320, [400, 200], ["u: how loose the match's tilt is", "trust"], [["0.1°", G_("85 %")], ["0.25°", "48 %"], ["0.5°", "19 %"], ["1°", "5 %"]], size=24))
+    b.append(e_txt(110, 615, 1700, "<b>u</b> comes from each photo's own match: many pairs, well spread, give a small u. The IMU gets the rest of the trust. <b>17.49</b> is one number fitted on 24 HyTES site groups; d1, d2 and the NAIP render were not used.", 25))
+    b.append(x_boxes([("Points gained on d2", "+475", "386 closer, 96 farther", "median trust in the match's tilt: 80 %"),
+                      ("Points gained on d1", "+132", "298 closer, 102 farther", "median trust 20 %: low views say less about tilt"),
                       ("Two HyTES sites that lose", "−0.09, −0.16", "", "of the score at Cederberg and St Helena; 12 of the 15 scenes gain"),
-                      ("Limit on the damage", "3°", "from the IMU", "a bigger disagreement is ignored")], y=715, h=250))
+                      ("More than 3° from the IMU: ignored", "−111", "points without it", "Thermal-UAV, 588 photos (95 %: −156 to −71)")], y=715, h=250))
     return x_foot_notes(b, "Submitted code, A100, blend switched on and off: NAIP render 300, HyTES 1,018, Thermal-UAV 560 photos. d1 and d2: computed from the run's logs.",
-        "Yes, on some photos. On d2 the blend moved 386 answers closer and 96 farther. Over whole sets it gains clearly on the NAIP render, ties on HyTES and Thermal-UAV, and adds 475 points on d2 and 132 on d1. Two HyTES sites lose, Cederberg and Saint Helena. They were left out when we fitted the weight. "
-        "The weight is not fixed: it depends on how precisely the photo's own match fixes the tilt. And beyond three degrees from the IMU we ignore it. "
-        "IF PUSHED (do not volunteer): without those two sites HyTES gains 0.046. Below one kilometre on our own sets the fitted weight lost 28 points against the older hand-set one. An earlier run gave d2 plus 8.2 points of 100; the final logs give plus 9.5.")
+        "Each photo's match gives its own tilt and also how precisely it fixes that tilt, u, in degrees. If u is a tenth of a degree we give the match 85 percent of the trust; at one degree, only 5 percent, and the IMU keeps the say. The 17.49 sets how fast trust falls. It is one number, fitted on 24 groups of HyTES sites. "
+        "On d2 the blend moved 386 answers closer and 96 farther. Over whole sets it gains clearly on the NAIP render, which was not used for the fit, ties on HyTES and Thermal-UAV, and adds 475 points on d2 and 132 on d1. Two HyTES sites lose, Cederberg and Saint Helena. They were left out when we fitted the weight. "
+        "Beyond three degrees from the IMU we ignore it. Without that limit Thermal-UAV loses 111 points, because match and IMU differ by a steady 3 to 6 degrees on that drone, most likely a camera mounting offset. "
+        "IF PUSHED (do not volunteer): without those two sites HyTES gains 0.046. Below one kilometre on our own sets the fitted weight lost 28 points against the older hand-set ones. The minus 111 comes from a run with other changes, traced photo by photo to this one. If the test aircraft had a mounting error above 3 degrees, the limit would switch the blend off.")
 
 
 FINE_POS += [mp1(), mp2()]

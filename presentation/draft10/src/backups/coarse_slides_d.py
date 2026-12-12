@@ -49,7 +49,7 @@ def d_cb20_slide():
              "IF PUSHED (do not volunteer): MINIMA's code is Apache 2.0 but its weights are on Google Drive and we have not "
              "confirmed separate terms for them. MegaLoc's released weights may have been trained partly on MSLS, which is "
              "non-commercial share-alike; check before any commercial use. Thermal-UAV's page also says academic "
-             "research. The Boson night set on slide @@Why DINOv2-B inside token search, and@@ is non-commercial research only.")
+             "research. The Boson night set on slide @@Why DINOv2-B, read at block 9@@ is non-commercial research only.")
     return slide("".join(b), notes)
 
 

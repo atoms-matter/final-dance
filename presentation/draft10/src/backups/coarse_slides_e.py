@@ -181,7 +181,7 @@ def e_cb13b_slide():
     R = [("Other searches at the winning version's heading (logged heading)", "78 %", "true place in first 5, vs 88 %", "d1, 50 photos, 7 Nov"),
          ("Token search with 64 numbers, on the board (128)", "1", "wrong answer, 272 points vs 282", "d1, 60 slowest photos, Orin NX, 2 Dec"),
          ("Height from the terrain under the rough position (logged height)", "6 of 6", "sites with a larger height error", "HyTES, 150 photos per site, 2 Dec audit"),
-         ("MobileNet v3 inside token search (DINOv2-B)", "79 %", "true location first, vs 88 %; a near tie on d1 (93 vs 94 %)", "night desert (Boson), 300 photos, 4 Nov (slide @@Why DINOv2-B inside token search, and@@)")]
+         ("MobileNet v3 inside token search (DINOv2-B)", "79 %", "true location first, vs 88 %; a near tie on d1 (93 vs 94 %)", "night desert (Boson), 300 photos, 4 Nov (slide @@Why DINOv2-B, read at block 9@@)")]
     for i, (t, big, line, src) in enumerate(L):
         b.append(e_old_box(110, 275 + i * 180, t, big, line, src))
     for i, (t, big, line, src) in enumerate(R):

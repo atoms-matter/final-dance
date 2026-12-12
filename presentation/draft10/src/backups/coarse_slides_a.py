@@ -48,50 +48,30 @@ def a_hbars(x, y, w, rows, series, unit="%", lab_w=330, rh=30, gap=8, group_gap=
 
 # ------------------------------------------------------------------ CB3: adapter W
 def a_cb3_slide():
-    b = [a_h2("Did fine-tuning token search (adapter W) help?")]
-    # where W sits
-    card = ['<div class="card" style="left:110px;top:222px;width:1700px;height:360px;padding:22px 26px">'
-            '<h3 style="font-size:28px;margin:0">Where W sits</h3></div>']
-    y1, y2 = 300, 420
-    card.append(a_node(150, y1, 230, 76, "thermal photo"))
-    card.append(a_arrow(385, y1 + 38, 60))
-    card.append(a_node(455, y1, 300, 76, "<b>DINOv2 + W</b>", col="#22311c", border="#8CC63F"))
-    card.append(a_arrow(760, y1 + 38, 60))
-    card.append(a_node(830, y1, 230, 76, "photo tokens"))
-    card.append(a_node(150, y2, 230, 76, "map"))
-    card.append(a_arrow(385, y2 + 38, 60))
-    card.append(a_node(455, y2, 300, 76, "plain DINOv2"))
-    card.append(a_arrow(760, y2 + 38, 60))
-    card.append(a_node(830, y2, 230, 76, "stored map tokens"))
-    card.append(f'<div style="position:absolute;left:1068px;top:{y1 + 38}px;width:40px;height:{y2 - y1}px;'
-                f'border-top:3px solid var(--grey);border-bottom:3px solid var(--grey);border-right:3px solid var(--grey)"></div>')
-    card.append(a_arrow(1110, (y1 + y2) // 2 + 38, 40))
-    card.append(a_node(1160, (y1 + y2) // 2 + 4, 230, 70, "token search"))
-    card.append(a_text('<b>W</b>: a 1.4 MB add-on (LoRA: small trained weights merged into DINOv2 when it loads), on the photo side only.',
-                       1430, 285, 350, 22))
-    card.append(a_text('The map keeps plain DINOv2 tokens, so changing W never rebuilds the map.', 1430, 430, 350, 22, "var(--lime)"))
-    b += card
-    # evidence: four boxes
-    boxes = [("Wrong answers", "1 → 0", "", "d2: the one photo sent 7.2 km off without W is declined with W"),
-             ("First place within 128 m", "+20", "photos", "d1 474 → 483<br>d2 448 → 459"),
-             ("Points, W on vs off", "+48", "", "d1 +30 (95 %: −14 to +78)<br>d2 +18 (95 %: −37 to +79)"),
-             ("Time per photo", "0 s", "added", "d1 −0.07 s · d2 −0.02 s")]
-    for i, (t, big, line, sub) in enumerate(boxes):
-        b.append(stat_box(110 + i * 432, 630, 400, 250, t, big, line, sub))
-    b.append(a_text('Trained to lift the true place above look-alikes; the map side stays plain DINOv2.',
-                    110, 920, 1700, 24, "var(--grey)"))
-    b.append(a_foot("d1, d2: 500 photos each. Submitted code with W on / off, A100, 120 s answer limit so timing cannot change "
-                    "answers (PARAM 820657, 10 Dec)."))
-    notes = ("W is a small LoRA adapter, 1.4 megabytes, on the photo side of DINOv2 only; it is merged into the weights at load, so "
-             "it costs no time, and the map keeps plain DINOv2 tokens, so changing W never means rebuilding the map. It was trained "
-             "on HyTES and another public thermal set to lift the true place's score above look-alikes. On the "
-             "submitted code, the one wrong answer the pipeline gives without W, a d2 photo at 1,057 metres sent 7.2 kilometres off, "
-             "is declined with W. The first place handed to fine is within 128 metres for 9 more d1 photos and 11 more d2 photos. "
-             "In points W is worth 48, 30 on d1 and 18 on d2, and the time per photo does not grow. "
-             "IF PUSHED (do not volunteer): only 28 of 1,000 photos change (17 better, 11 worse), and each set's 95 percent interval "
-             "includes zero (d1 minus 14 to plus 78, d2 minus 37 to plus 79), so the gain is within noise; we keep W because it costs "
-             "nothing and removes a minus 20. An older "
-             "1 December comparison on an earlier arm found no clear gain.")
+    # training facts: reports/final-report-coarse/COARSE-TEXT.md (loss table, v1 / v3, rank 16 = rank 4); result: ablations exp_w_vs_no_w
+    b = [a_h2("How was token search's adapter (W) trained, and did it help?")]
+    y1, y2 = 225, 320
+    b += [a_node(110, y1, 210, 70, "thermal photo"), a_arrow(325, y1 + 35, 50), a_node(385, y1, 250, 70, "<b>DINOv2 + W</b>", col="#22311c", border="#8CC63F"),
+          a_arrow(640, y1 + 35, 50), a_node(700, y1, 210, 70, "photo tokens"),
+          a_node(110, y2, 210, 70, "map"), a_arrow(325, y2 + 35, 50), a_node(385, y2, 250, 70, "plain DINOv2"), a_arrow(640, y2 + 35, 50), a_node(700, y2, 210, 70, "stored map tokens")]
+    b.append(a_text("<b>W</b> (LoRA): small trained weights added to DINOv2, 356,000 numbers against DINOv2's 86 million.<br>"
+                    "<span style='color:var(--lime)'>On the photo side only, so the stored map never has to be rebuilt.</span>", 990, 228, 820, 25))
+    b.append(e_table(110, 425, [430, 1270], ["training choice", "what we did, and what else we tried"],
+        [["What it learns", "the true place must stand out: its score z goes up, and every other place's goes down"],
+         ["Where wrong places come from", "the same map crop, crops without the true place, and the hardest 10 % of a bank of 2,048 wrong-place scores"],
+         ["Keeping what DINOv2 knows", "a penalty for moving tokens away from plain DINOv2"],
+         ["Size (rank 4)", "rank 16 scored the same, so we kept the smaller one"],
+         ["Versions that did worse", "raising z directly flattened the whole score map; specially searched wrong places gave no gain"]], size=23))
+    b.append(x_boxes([("Wrong answers", "1 → 0", "", "d2: a photo sent 7.2 km off"), ("First place within 128 m", "+20", "photos", "d1 474 → 483 · d2 448 → 459"),
+                      ("Points, W on against off", "+48", "", "95 %: d1 −14 to +78, d2 −37 to +79"), ("Time per photo", "0 s", "added", "merged into DINOv2 when it loads")], y=795, h=175))
+    b.append(a_foot("Boxes: d1 and d2, 500 photos each, submitted code with W on / off, A100, 120 s answer limit so timing cannot change answers (10 Dec)."))
+    notes = ("W is a small LoRA adapter on the photo side of DINOv2 only. It is merged into the weights at load, so it costs no time, and the map keeps plain DINOv2 tokens, so changing W never means rebuilding the map. "
+             "It was trained on HyTES and Thermal-UAV, 240 steps of 512 photos. z is how far one place stands above the others. The loss lifts z at the true place and holds it down at wrong places. Wrong places come from three sources: other peaks inside the same crop, crops that do not contain the true place, "
+             "and a bank of 2,048 earlier wrong-place scores, of which it must beat the hardest tenth. A last term keeps the tokens close to plain DINOv2. "
+             "The first version pushed z up directly and flattened the whole score map. The one we ship holds the average and spread fixed while it learns. Rank 16 scored the same as rank 4. "
+             "On the submitted code, the one wrong answer without W, a d2 photo at 1,057 metres sent 7.2 kilometres off, is declined with W. The first place is within 128 metres for 20 more photos, and W is worth 48 points. "
+             "IF PUSHED (do not volunteer): only 28 of 1,000 photos change (17 better, 11 worse), and each set's 95 percent range includes zero, so the gain is within noise; we keep W because it costs nothing and removes a minus 20. "
+             "A far photo-map pair can look alike by chance; we did not check the wrong examples for such near twins by hand. An older 1 December comparison on an earlier arm found no clear gain.")
     return slide("".join(b), notes)
 
 
@@ -184,7 +164,7 @@ def a_cb4_slide():
              "percent. Measured on real flights, the logged heading is off by a median of 2.2 degrees on d1 and 0.9 on d2, 95 percent of photos within 7 degrees, and only 2 of 903 answered photos beyond 10, both inside fine matching's 15 degree limit; the size is within 9 percent for 95 percent. When a chosen "
              "version's first place was wrong, its z stayed below 6.1, so WRRF merged in the as-logged list and the true location "
              "stayed in the list for all 36 such photos, with no wrong answers. "
-             "IF PUSHED (do not volunteer): on d2 the picture is different: under 1 km the versions fixed 0 and broke 3; at 1 km and "
+             "IF PUSHED (do not volunteer): we also forced a 10 degree heading error and a 10 percent height error onto every photo of the submitted code, far worse than what we measured on real flights. The score fell from 0.961 to 0.836 on d1, 0.904 to 0.667 on d2 and 0.814 to 0.751 on 360 HyTES photos, with 3 wrong answers in 1,360 photos. The higher the flight the more it costs: above 2 kilometres d2 fell from 0.81 to 0.30. On d2 the picture of the versions is also different: under 1 km the versions fixed 0 and broke 3; at 1 km and "
              "up they fixed 7 and broke 28. Those are the 36 photos above, all recovered, but whether the version choice pays in points "
              "above 1 km has not been run. Edge search and BoQ plus MegaLoc use the logged heading and size, not the versions. The "
              "grid covers plus or minus 10 degrees; on an older pipeline a 25 degree heading error collapsed retrieval (0.049 against "
@@ -346,7 +326,7 @@ def a_cb7_slide():
     return slide("".join(b), notes)
 
 
-EXTRA["CB3"] = a_cb3_slide()
+# CB3 (adapter W) is built at the end of sections_6_more_b.py, where e_table and x_boxes exist
 EXTRA["CB4"] = a_cb4_slide()
 EXTRA["CB5"] = a_cb5_slide()
 EXTRA["CB6"] = a_cb6_slide()

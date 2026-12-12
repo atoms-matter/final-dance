@@ -325,7 +325,35 @@ def md4():
     return x_foot_notes(b, "Submitted code, A100, 120 s limit so time cannot change answers. First place within 128 m of the truth.",
         "PCA finds the 128 directions along which the map's own patches differ most. It needs no labels, only the map we are handed before the test, so nothing about the answers can leak in. We fit it on the new map because then it keeps what matters on that ground. "
         "Going down to 64 or 32 numbers loses places. "
-        "IF PUSHED (do not volunteer): we did not test more than 128 in the final code. The sample that PCA is fitted on comes from the first strip of the map, not from all over it. If the test map has blank corners or very mixed ground, a sample spread over the map would be safer, and we have not measured the difference.")
+        "IF PUSHED (do not volunteer): we did not test more than 128 in the final code. It is fitted on a sample from the first strip of the map; what that means for blank corners is on slide @@What if the map has blank@@.")
+
+
+def md_blank():
+    # code: nadirx/preprocess.py single_source, mosaic_vrt, fine_copy; coarse/rankers/dino_tokens.py CELL_VALID 0.7, correlate_many; tests/test_map_ingest.py
+    b = [x_h("What if the map has blank areas, or spans two UTM zones?")]
+    b.append(x_sub("A large satellite map is many files. Some have empty borders, and they can come in different map grids (UTM zones)."))
+    # sketch: photo half over blank
+    b.append(x_rect(110, 300, 620, 330, "#1b2421", "border:2px solid #3a4644;box-sizing:border-box") + x_rect(112, 302, 190, 326, "repeating-linear-gradient(45deg,#0f1513 0 10px,#26302c 10px 20px)"))
+    b.append(e_txt(120, 585, 180, "<b>blank</b>", 24) + e_txt(540, 585, 180, "<b>map</b>", 24, extra="text-align:right"))
+    for x, y, c, t in ((260, 345, "var(--lime)", "most of it on the map:<br>scored on that part"), (190, 480, "#E98A86", "")):
+        b.append(x_rect(x, y, 150, 95, "transparent", f"border:3px solid {c};box-sizing:border-box"))
+        if t:
+            b.append(e_txt(x + 165, y + 18, 300, t, 22, c))
+    b.append(e_txt(355, 500, 370, "less than half on the map:<br>not a place at all", 22, "#E98A86"))
+    b.append(e_table(790, 285, [400, 620], ["in the map files", "what happens, without anyone stepping in"],
+        [["A blank patch", "a patch counts only if at least 70 % of it is real map"],
+         ["A photo partly over blank", "compared on the covered part; a place needs at least half the photo on the map"],
+         ["Files in two zones", "the zone with more files is kept, the others are redrawn into it once"],
+         ["Files that overlap", "merged into one map; blank pixels never cover real ones"],
+         ["Files of different types", "preprocessing stops at once with a clear error"]], size=24))
+    b.append(x_boxes([("d2 photos taken over a hole in the map", "37", "of 500", "on all of d2 only 12 photos got no answer, so at least 25 of the 37 were still answered"),
+                      ("Wrong answers on d2", "0", "in 488 answers", "holes included"),
+                      ("Checked before the test", "automatic test", "", "fake map files in two zones with blank borders, merged and compared with the true ground")], y=735, h=220))
+    return x_foot_notes(b, "Submitted code. A hole: no map pixel within about 4 m of the drone's true position.",
+        "The map for the test is delivered as many files. Our preprocessing merges them. If some files are in another UTM zone, they are redrawn once into the main zone. Blank pixels are marked, and they are never compared: a patch counts only if 70 percent of it is real map, and a place needs at least half of the photo on the map. So a photo at the edge is matched on the part that exists. "
+        "d2 itself has holes: for 37 of its 500 photos there is no map pixel right under the drone. On the submitted code only 12 d2 photos in total end without an answer, so at least 25 of those 37 are answered, and none of d2's answers is wrong. "
+        "IF PUSHED (do not volunteer): on an earlier pipeline, 18 November, those 37 photos scored 0.53 against 0.72 for the rest, so holes do cost points. A map that is in no UTM zone at all, for example plain latitude and longitude, is refused with an error and would have to be converted first. "
+        "The sample that the 128-number compression is fitted on comes from the first strip of the map, at its top left, and blank patches there are not taken out. On a map whose corner is empty, a sample spread over the map would be safer; we have not measured the difference.")
 
 
 def md5():
@@ -366,7 +394,7 @@ def md6():
                       ("If space were short", "68 → 23 GB", "", "PCA to 3,072 numbers: the fingerprints' own first-5 rate within 2 points of 100; tested, not shipped")], y=715, h=250))
     return x_foot_notes(b, "Submitted code, A100, 1,000 photos of d1 + d2. Disk sizes: computed from the code's grid rules, which match our measured builds.",
         "They cost 68 gigabytes and 1.3 seconds a photo. They bring 33 points on d1 and d2, and the range stays below zero when we remove them. They act as a second opinion in the vote when token search is not sure. Space is not a problem on our board, which had 316 gigabytes free. "
-        "IF PUSHED (do not volunteer): 30 of the 33 points are on d1 and only 3 on d2. The smaller version was tested for retrieval only, not through the whole pipeline.")
+        "IF PUSHED (do not volunteer): 30 of the 33 points are on d1 and only 3 on d2. That run had a 120 second limit. With the real 28.5 second limit, switching them off cost 20 points on d1 and gained 3 on d2, so in points they are close to a tie, and we keep them as a second opinion. The smaller version was tested for retrieval only, not through the whole pipeline.")
 
 
 def md7():
@@ -521,3 +549,7 @@ def me5():
 
 
 EDGE_BK.append(me5())
+
+COARSE[:] = [(k, a_cb3_slide() if k == "CB3" else v) for k, v in COARSE]
+_k = [i for i, t in enumerate(DATA_PREP) if "fitted on the test map itself" in t][0]
+DATA_PREP.insert(_k + 1, md_blank())

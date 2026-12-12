@@ -35,18 +35,24 @@ def ab1():
 
 
 def ab2():
-    b = [x_h("Is 145 a lucky number?")]
-    b.append(e_txt(110, 208, 1700, "The same answer rules with the bar moved from 100 to 250: points gained or lost against 145 (real photos and true place removed).", 25))
-    v = [(100, -124), (110, -97), (120, -57), (130, -52), (140, 4), (145, 0), (150, 2), (160, -53), (170, -20), (180, -44), (190, -44), (200, -96), (210, -120), (220, -108), (230, -136), (240, -161), (250, -205)]
-    b.append(x_cols(150, 330, 1620, 270, [(str(k), d, f"{d:+d}".replace("-", "−") if d else "0", LIME if 140 <= k <= 150 else OLD) for k, d in v], -205, 20, size=22))
-    b.append(e_txt(110, 690, 400, "acceptance bar, agreeing pairs", 21, "var(--grey)"))
-    b.append(x_boxes([("140 to 150 is a flat top", "±4", "points", "out of about 20,600; no single value is special"),
-                      ("Lower bar", "more wrong answers", "", "true place removed: 19 wrong at 100, 13 at 145"),
-                      ("Higher bar", "fewer right ones", "", "at 200, d1 + d2 lose 68 points (95 %: −120 to −24)")], y=750, h=205))
+    # right share by count: candidate places of d1 + d2, submitted code (checks/pair_count_share.py)
+    b = [x_h("Why a bar of 145 pairs, and does a higher count mean a surer answer?")]
+    b.append(x_sub("Two checks on the submitted code's logs: how often a place is right at each pair count, and what happens when the bar moves."))
+    b.append(x_head(110, 280, 760, "Share of places that were the right one, by agreeing pairs"))
+    b.append(x_bars(110, 330, 170, 370, [("under 75", .7, "0.7 %", OLD), ("75–99", 6.4, "6 %", OLD), ("100–124", 41.5, "42 %", OLD), ("125–144", 92, "92 %", OLD), ("145 and up", 100, "100 %", LIME)], 100, rh=50, gap=14, size=24))
+    b.append(e_txt(110, 655, 760, "6,020 places matched on 1,000 photos of d1 + d2", 21, "var(--grey)"))
+    b.append(x_head(930, 280, 880, "Points gained or lost against 145 when the bar moves"))
+    v = [(100, -124), (120, -57), (140, 4), (145, 0), (150, 2), (160, -53), (180, -44), (200, -96), (220, -108), (250, -205)]
+    b.append(x_cols(930, 345, 880, 235, [(str(k), d, f"{d:+d}".replace("-", "−") if d else "0", LIME if 140 <= k <= 150 else OLD) for k, d in v], -205, 20, size=22))
+    b.append(x_boxes([("145 and up, d1 + d2", "4,590 of 4,590", "", "places with that many pairs were the right place"),
+                      ("140 to 150 is a flat top", "±4", "points of about 20,600", "so 145 is not a lucky value"),
+                      ("Lower: wrong ones pass", "13 → 19", "wrong at 100", "true place removed, 1,368 photos"),
+                      ("Higher: right ones lost", "−68", "points at 200", "d1 + d2 (95 %: −120 to −24)")], y=720, h=225))
     b.append(e_foot(REPLAY + " 1.5 × bar below 1 km kept throughout."))
-    return slide("".join(b), "145 is not a knife edge. We replayed the submitted code's logs with the bar anywhere from 100 to 250. Between 140 and 150 nothing changes beyond 4 points out of about 20,600. Lower, wrong places start to pass: 19 wrong answers at 100 against 13 at 145 when the true "
-        "place is removed. Higher, right answers are refused: at 200, d1 and d2 lose 68 points. "
-        "IF PUSHED (do not volunteer): most single steps are within noise, for example minus 124 at 100 has a range of minus 269 to plus 13; only the far ends are clear. If the 1.5 times rule below 1 kilometre is dropped, one bar of 180 to 210 at every height scores as well or slightly better here, plus 79 at 210 "
+    return slide("".join(b), "The pair count is a good measure of how sure we are, and it turns sharply. On d1 and d2, a place with under 100 pairs is almost never the right one, between 100 and 125 it is about even, and from 145 up every one of 4,590 places was right. So the bar sits just above the turn. "
+        "It is also not a knife edge: between 140 and 150 nothing changes beyond 4 points out of about 20,600. Lower, wrong places start to pass: 19 wrong answers at 100 against 13 at 145 when the true place is removed. Higher, right answers are refused: at 200, d1 and d2 lose 68 points. "
+        "IF PUSHED (do not volunteer): the curve is for d1 and d2. On other ground wrong places can reach more pairs, see slide @@Can a wrong place reach@@, which is why the veto is the second test. The confidence number we output is the pair count divided by 100 and capped at 1, so every normal match says 1; the organisers do not score it. "
+        "Most single steps of the bar are within noise, for example minus 124 at 100 has a range of minus 269 to plus 13; only the far ends are clear. If the 1.5 times rule below 1 kilometre is dropped, one bar of 180 to 210 at every height scores as well or slightly better here, plus 79 at 210 "
         "with a range of plus 2 to plus 171; we saw this after submission, and picking it on these same photos would be fitting to them. The bar was originally set by a sweep in November that included d1.")
 
 
@@ -66,7 +72,7 @@ def ab3():
     b.append(e_foot(REPLAY + " The 0.50–0.51 break-even: three held-out sensors."))
     return slide("".join(b), "If two far-apart places both match well, we cannot tell which is right. The question is how close the second must be. From 0.6 up, wrong answers come in and we lose 207 to 637 points. At 0.3 we refuse too many right answers and lose 288. 0.4 and 0.5 tie, and 0.5 keeps more right answers. The scoring "
         "rule gives the same value: a wrong answer costs twice what a right one earns, so we should answer only when more than two thirds sure. Without the veto, wrong answers go from 13 to 98 when the true place is removed. "
-        "IF PUSHED (do not volunteer): the 0.50 comes out only if the true place is assumed missing as often as present. If it is missing 1 time in 10 the break-even is 0.64 to 0.74. In our logs it is missing on about 2 percent of photos, but nobody can measure that on a new map, so we took the cautious end. Most of the 1,717 comes from the photos with the true place "
+        "IF PUSHED (do not volunteer): the break-even value depends on how often the true place is missing. On real photos alone the same calculation gives 0.69 to 0.90, and if a missing place is ten times rarer than a present one, 0.64 to 0.74. On d1 and d2 it was missing in 1.6 percent. We keep 0.5 as insurance against an unseen map; on real photos 0.5 fired on only 20 of 2,368. When token search is sure, z above 6.1, only its first place and four shifted copies are matched, so there the veto has no far rival to compare, and safety rests on the z bar and the pair bar. the 0.50 comes out only if the true place is assumed missing as often as present. If it is missing 1 time in 10 the break-even is 0.64 to 0.74. In our logs it is missing on about 2 percent of photos, but nobody can measure that on a new map, so we took the cautious end. Most of the 1,717 comes from the photos with the true place "
         "removed; on the real photos alone the veto is worth only plus 17 points. Of the 20 real photos it refused, 2 would have scored 10 and 2 would have been wrong; 14 HyTES ones could not be decided from the logs.")
 
 
@@ -124,7 +130,7 @@ def ab5():
 
 def ab6():
     b = [x_h("“No wrong answers”: how sure can you be?")]
-    b.append(e_txt(110, 208, 1700, "Share of answers that were wrong (beyond 8σ), with the 95 % range that the number of photos allows.", 26))
+    b.append(e_txt(110, 208, 1700, "Share of answers that were wrong (beyond 8σ), with its 95 % range.", 26))
     b.append(e_txt(110, 285, 1000, "True place on the map", 27, "var(--lime)"))
     rows1 = [("d1 + d2", 0, 0, .379, "<b>0</b> of 972 answers, at most 0.38 %", LIME), ("d1 on the Jetson", 0, 0, .758, "<b>0</b> of 485, at most 0.76 %", LIME),
              ("Thermal-UAV test", .044, .001, .245, "<b>1</b> of 2,274, at most 0.25 %", LIME), ("HyTES", .141, .004, .783, "<b>1</b> of 709, at most 0.78 %", LIME)]
@@ -134,11 +140,12 @@ def ab6():
     for t in (0, .5, 1, 1.5, 2):
         x = 370 + t / 2 * 820
         b.append(x_rect(x, 330, 1, 270, "#2a3432") + x_rect(x, 672, 1, 68, "#2a3432") + e_txt(x - 50, 745, 100, f"{t:g} %", 21, "var(--grey)", "text-align:center"))
-    b.append(x_boxes([("In plain words", "1 in 250", "at worst, on d1 + d2", "zero wrong in 972 answers rules out anything more frequent (95 % sure)"),
-                      ("Even with no right answer available", "99 %", "of photos end as “no match”", "1,355 of 1,368: the pipeline does not need the truth to be there to stay safe")], y=800, h=180))
-    b.append(e_foot("Submitted code. A100 except the Jetson row. Exact binomial ranges. HyTES: 780 photos of 13 flights. Thermal-UAV test: 2,350 photos."))
-    return slide("".join(b), "Zero observed does not mean zero chance, so here are the ranges. On d1 and d2, zero wrong in 972 answers means the true rate is below 0.38 percent with 95 percent confidence, about 1 in 250. On Thermal-UAV test it is 1 in 2,274, on HyTES 1 in 709. The harsher test removes the true place from the map, so every answer is wrong by construction. There the pipeline stays silent on 99 percent of photos and answers 13 of 1,368. "
-        "IF PUSHED (do not volunteer): nearby frames of one flight are similar, so the real uncertainty is somewhat wider than these ranges. d1 and d2 were in the sets used while setting thresholds. A third test moves the search centre 5.5 to 7.5 kilometres off; on 980 photos it gave 9 to 10 wrong answers, about 1 percent. An earlier version answered 1 of 1,000 d1 and d2 photos with the true place removed.")
+    b.append(x_boxes([("Photos of one flight look alike. Is the range too narrow?", "0.5 to 1.4 %", "", "counting whole flights instead of photos (21 flights, true place removed): no wider than 0.5 to 1.6 %"),
+                      ("Even with no right answer available", "99 %", "of photos end as “no match”", "1,355 of 1,368: the pipeline does not need the truth to be there to stay safe")], y=790, h=190))
+    b.append(e_foot("Submitted code. A100 except the Jetson row. Lines: exact binomial ranges over photos. HyTES: 780 photos of 13 flights. Thermal-UAV test: 2,350 photos."))
+    return slide("".join(b), "Zero observed does not mean zero chance, so here are the ranges. On d1 and d2 it is zero wrong in 972 answers, on Thermal-UAV test 1 in 2,274, on HyTES 1 in 709. The harsher test removes the true place from the map, so every answer is wrong by construction. There the pipeline stays silent on 99 percent of photos and answers 13 of 1,368. "
+        "Photos of one flight are not independent, so we also drew whole flights at random instead of single photos. Over 21 flights the range is 0.5 to 1.4 percent, against 0.5 to 1.6 counting photos, so the wrong answers are not bunched in one flight. "
+        "IF PUSHED (do not volunteer): d1 and d2 are two areas, so their 0 of 972 is weaker than it looks: only 56 of those answers show ground that does not overlap. With 56 independent views, zero wrong only rules out more than about 6 percent. The evidence that carries is the 21 flights. d1 and d2 were in the sets used while setting thresholds. A third test moves the search centre 5.5 to 7.5 kilometres off; on 980 photos it gave 9 to 10 wrong answers, about 1 percent. An earlier version answered 1 of 1,000 d1 and d2 photos with the true place removed.")
 
 
 def ab7():
@@ -158,7 +165,7 @@ def ab7():
 
 
 def ab8():
-    b = [x_h("What happens over bare ground with little to match?")]
+    b = [x_h("What happens over bare ground, or through haze and cloud?")]
     b.append(e_txt(110, 208, 1700, "We split 2,368 photos by texture: the share of 14-pixel patches in the photo with visible contrast.", 26))
     rows = [("under half of the patches", 11, 36, 64, 0), ("50 to 93 %: counted as flat", 189, 84, 16, 0), ("93 to 98 %", 453, 93, 6, 1), ("98 % and above", 1715, 97, 3, 0)]
     b.append(e_txt(110, 285, 400, "patches with contrast", 22, "var(--grey)") + e_txt(560, 285, 120, "photos", 22, "var(--grey)"))
@@ -170,12 +177,12 @@ def ab8():
         b.append(x_rect(X, y, a / 100 * W, 60, LIME) + x_rect(X + a / 100 * W, y, (100 - a) / 100 * W, 60, OLD))
         b.append(e_txt(X + 16, y + 13, 120, f"<b style='color:#10160b'>{a} %</b>", 25))
         b.append(e_txt(X + W + 20, y + 13, 300, f"{s} % silent · {w} wrong", 24))
-    b.append(x_boxes([("The less there is to see, the more we stay silent", "3 → 64 %", "", "unanswered, from the richest photos to the barest"),
-                      ("Wrong answers on the 200 flattest photos", "0", "", "silence costs 0 points, a guess costs 20"),
-                      ("Coarse may not answer alone on flat photos", "7 → 4", "wrong answers", "Thermal-UAV, 588 photos with the true place removed, guard off and on")], y=725, h=230))
+    b.append(x_boxes([("The less there is to see", "3 → 64 %", "no match", "from the richest photos to the barest; 0 wrong on the 200 flattest"),
+                      ("Coarse may not answer alone on flat photos", "7 → 4", "wrong answers", "Thermal-UAV, 588 photos with the true place removed, guard off and on"),
+                      ("Photos with haze, cloud and noise added", "0", "wrong in 288 answers", "NAIP render, 300 photos, 100 m to 3 km, score 0.834")], y=725, h=230))
     b.append(e_foot("Submitted code, A100: d1, d2, HyTES (13 flights), Thermal-UAV. A patch has contrast when its grey levels spread by at least 4.13."))
-    return slide("".join(b), "The fear is that over fields or sand the pipeline guesses. It does the opposite. On the richest photos we stay silent on 3 percent; on the barest, 64 percent. On the 200 flattest photos there is no wrong answer. A separate guard also stops coarse search from answering alone on flat photos: on Thermal-UAV with the true place removed it cuts wrong answers from 7 to 4. "
-        "IF PUSHED (do not volunteer): the barest group is only 11 photos. None of our sets has photos fully over open water or sand. The one wrong answer, in the 93 to 98 percent group, is flat farmland at Suffolk, where fields repeat rather than being blank; 31 of 60 photos on that flight got no answer.")
+    return slide("".join(b), "The fear is that over fields or sand the pipeline guesses. It does the opposite. On the richest photos we stay silent on 3 percent; on the barest, 64 percent. On the 200 flattest photos there is no wrong answer. For haze and cloud we have the NAIP render, whose sensor model adds haze, cloud and noise to every flight: 288 of 300 photos answered, none wrong. A separate guard also stops coarse search from answering alone on flat photos: on Thermal-UAV with the true place removed it cuts wrong answers from 7 to 4. "
+        "IF PUSHED (do not volunteer): the haze and cloud are simulated, and we have not split the score by how strong they are. Rain and wet ground were never tested: water evens out ground temperature, so contrast drops and we would expect more no-match answers. The guard works on the photo after its contrast is stretched, so a photo of plain water with strong sensor noise could look textured to it. The barest group is only 11 photos. None of our sets has photos fully over open water or sand. The one wrong answer, in the 93 to 98 percent group, is flat farmland at Suffolk, where fields repeat rather than being blank; 31 of 60 photos on that flight got no answer.")
 
 
 ABSTAIN += [ab1(), ab2(), ab3(), ab4(), ab5(), ab6(), ab7(), ab8()]
