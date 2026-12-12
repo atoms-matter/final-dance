@@ -862,8 +862,23 @@ NOTE_ADD = {
     "Why a bar of 145 pairs": ("Look-alikes accepted on copies with the true place removed: 19 at a bar of 100, 13 at 145, 7 at 200, 4 at 250.", "end"),
     "Why hand fine matching up to 30": ("In the answer-rule replay, 3,733 photos including copies with the true place removed, where any answer counts −20, "
                                         "keeping places 10 to 30 netted −15 points.", "end"),
-    "How far do you trust the match's tilt": ("Over whole sets the blend gains most on d2, from 0.809 to 0.904 (main slide 10); "
-                                              "no gain on Thermal-UAV, whose camera points straight down.", "before"),
+    "How far do you trust the match's tilt": [("Over whole sets the blend gains most on d2, from 0.809 to 0.904 (main slide 10); "
+                                              "no gain on Thermal-UAV, whose camera points straight down. "
+                                              "Why the IMU's error is one fixed value: the flight logs give the angles but no accuracy for each photo, and the test drone is unknown, "
+                                              "so one value is used for every photo. What changes per photo is u, from that photo's own match. Only the ratio matters: "
+                                              "the blend acts as if the IMU tilt were good to about a quarter of a degree, one over the square root of 17.49.", "before"),
+                                             ("Real IMU error does vary by drone, height and manoeuvre. Even a perfect weight for every single photo would gain at most about "
+                                              "95 points, on d2's photos above 1 kilometre.", "end")],
+    "Does the 6.1 bar on z hold on other flights": ("In a replay of the answer rules, 6.0 and 6.1 give the same answers. 6.5 may score a little more there, "
+                                                    "but it was not checked on fresh flights, so we kept 6.1.", "end"),
+    "Which answer rules earn their place": ("These effects come from replaying full logs, in which every candidate was matched, with one rule changed; "
+                                            "they are not separate end-to-end runs. The veto's effect is measured the same way. The 95 percent ranges resample photos, "
+                                            "not flights, so ranges by flight would be wider.", "end"),
+    "Why ask for 1.5 times more pairs below 1 km": ("In a replay, 1.25 times scored a little higher than 1.5 with the same number of look-alikes. "
+                                                    "We kept 1.5 for the test with the true place removed, where it halves the wrong answers on Thermal-UAV, 8 to 4.", "end"),
+    "Answers rescued from below the bar": ("The z-rescue's bar of 5 is a cautious choice from a sweep of 3.5 to 6.0: 4.0 and 4.5 scored slightly more, within noise. "
+                                           "The near-miss second look matches a crop 1.5 times the predicted footprint; 1.5 was not swept. A sweep needs a new run, "
+                                           "because crops of other sizes were never matched; only near-miss photos reach this step.", "end"),
     "From 0.884 to 0.967": ("The first-run median here, 24.8 seconds, is over these 500 d1 photos; main slide 11's 25.3 seconds is over a different photo set.", "before"),
     "Does the time hold for every photo": ("468 of the 500 photos finished in under 20 seconds, all answered; the 13 that ran past 26 seconds all ended as "
                                            "no match. Our first board run had 24 photos over 30 seconds; none now.", "before"),
@@ -876,11 +891,17 @@ NOTE_ADD = {
 
 
 def _add_note(t):
-    for pre, (txt, where) in NOTE_ADD.items():
+    for pre, items in NOTE_ADD.items():
         if _plain(t).startswith(pre):
             m = re.search(r'data-notes="([^"]*)"', t)
             n = html.unescape(m.group(1))
-            n = n.replace("IF PUSHED", txt + " IF PUSHED", 1) if where == "before" and "IF PUSHED" in n else n.rstrip() + " " + txt
+            for txt, where in (items if isinstance(items, list) else [items]):
+                if where == "before" and "IF PUSHED" in n:
+                    n = n.replace("IF PUSHED", txt + " IF PUSHED", 1)
+                elif "IF PUSHED" in n or where == "before":
+                    n = n.rstrip() + " " + txt
+                else:
+                    n = n.rstrip() + " IF PUSHED (do not volunteer): " + txt
             return t[:m.start(1)] + html.escape(n, quote=True) + t[m.end(1):]
     return t
 
