@@ -16,7 +16,7 @@ def dp1():
     b.append(e_foot("Submitted code, A100, search centre within 5 km of the truth (full benchmark). HyTES scores lowest mostly from 2–3 km flights and rough terrain."))
     return slide("".join(b), "We do not have the test map, but d2 is the same sensor: Cartosat-3 panchromatic at 0.28 metres, and it scores 0.904 with no wrong answer. Across four very different maps, from 0.28 metre pan to 10 metre Sentinel-2, the same code and the same thresholds give 2 wrong answers. Two things adapt by themselves at preprocessing: the brightness limits and the token compression, "
         "both computed from the map's own pixels. And a bigger map does not mean more look-alikes, because we only search 5 kilometres around the given position. "
-        "IF PUSHED (do not volunteer): d1 and d2 were in the sets used when setting thresholds. A pan map instead of a colour one cost 0.02 to 0.05 on real thermal sets on an older pipeline, at the accept step, not in the search; this was not repeated on the submitted code. Pair counts of wrong places vary 3.5 times between sensors, so the 145 bar is the number most at risk.")
+        "IF PUSHED (do not volunteer): A pan map instead of a colour one cost 0.02 to 0.05 on real thermal sets on an older pipeline, at the accept step, not in the search; this was not repeated on the submitted code. Pair counts of wrong places vary 3.5 times between sensors, so the 145 bar is the number most at risk.")
 
 
 def dp2():
@@ -116,7 +116,7 @@ def dp5():
     b.append(e_foot("d1, d2: submitted code, A100. σ: the scoring unit in metres, set by height; within 1σ scores +10."))
     return slide("".join(b), "If the organisers' map were shifted against the true positions, all our answers would lean the same way. They do not, in any way that matters. On d1 the median lean is 3.1 metres, about a third of a sigma, and subtracting it would lose points. On d2 it is 4.4 metres. HyTES was different: its labels were off by a median of 25 metres per flight line, up to 125. The offset is constant along a line, so we measured it with edge matching and corrected each line "
         "before using it. "
-        "IF PUSHED (do not volunteer): on d2 the lean turns with the heading: 9 metres east when flying north-east, 1 metre when flying south-west, below 350 metres. That looks like a small attitude bias of the aircraft, not a map shift. Removing the d2 lean, fitted on the other half of the photos, would gain 93 points, but that needs the truth, so it cannot be done on test day. Another count over individual HyTES segments gives a median of 34 metres.")
+        "IF PUSHED (do not volunteer): on d2 the lean turns with the heading: 9 metres east when flying north-east, 1 metre when flying south-west, below 350 metres. That looks like a small attitude bias of the aircraft, not a map shift. Another count over individual HyTES segments gives a median of 34 metres.")
 
 
 DATA_PREP += [dp1(), dp2(), dp3(), dp4(), dp5()]

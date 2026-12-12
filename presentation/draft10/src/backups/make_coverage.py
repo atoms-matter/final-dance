@@ -18,7 +18,7 @@ for k, (s, a) in enumerate(b):
 o += ["## Answered inside another slide", "", "| Question | Slide |", "|---|---|"]
 for q, t in [("What did PCA cost?", "What else did we try in coarse"), ("Is the search exhaustive?", "So fast over 79"), ("Is threaded RANSAC still the same?", "Do the speed-ups change"),
              ("How much does each rescue add?", "Which answer rules earn"), ("Are the board's no-matches time-outs?", "Does the time hold"), ("Has it run above 1 km on the board?", "Does the time hold"),
-             ("Do training and test ground overlap?", "Were the matchers trained"), ("What if there is no terrain map?", "What if the ground is hilly")]:
+             ("Do training and test ground overlap?", "Are the Thermal-UAV, HyTES and NAIP"), ("What if there is no terrain map?", "What if the ground is hilly")]:
     o.append(f"| {q} | {n(t)} |")
 o.append("")
 (H / "COVERAGE.md").write_text("\n".join(o)); print(len(T), "slides listed")

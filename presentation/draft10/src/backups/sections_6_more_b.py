@@ -370,7 +370,7 @@ def md5():
     b.append(e_txt(110, 432, 400, "brightness limits: 4.5 min", 22, "var(--grey)") + e_txt(1410, 432, 400, "finish: 12 min", 22, "var(--grey)", "text-align:right"))
     b.append(e_table(110, 510, [620, 540, 540], ["what can run side by side", "pieces", "if a job dies"],
         [["Token store", "every strip of every zoom level", "only that piece is redone"], ["BoQ + MegaLoc fingerprints", "each of the 5 window sizes", "only that piece is redone"], ["Edge copies", "each of the 6 scales", "only that piece is redone"]], size=25))
-    b.append(x_boxes([("Size on disk, that build", "99 GB", "", "the fingerprints add about 68 GB"),
+    b.append(x_boxes([("Size on disk, that build", "99 GB", "", "25 copies of one map, earlier code; fingerprints add about 68 GB"),
                       ("Longest single piece", "49 min", "the sharp copy", "this is what limits the total, not the GPUs"),
                       ("If time runs very short", "fingerprints last", "", "without them the pipeline runs and loses 33 points on 1,000 photos")], y=770, h=210))
     return x_foot_notes(b, "Timed 30 November: two A100s, 12 parallel pieces. 11 to 33 h: 100 × 100 km, everything in sequence, scaled from our d2 and d1 builds.",
@@ -454,7 +454,7 @@ def me2():
     b.append(x_cols(110, 330, 900, 290, [(l, v, f"{v:.1f} s", LIME) for l, v in (("1–100", 15.3), ("101–200", 15.4), ("201–300", 14.8), ("301–400", 15.3), ("401–500", 15.0))], 0, 18, size=24, gap=50))
     b.append(x_head(1110, 295, 700, "The board during the run"))
     b.append(e_table(1110, 340, [290, 410], ["", ""],
-        [["Power setting", "15 W, clocks not locked"], ["Power drawn", "10.8 W mean, 13.0 W peak*"], ["GPU temperature", "at most 56 °C*"], ["Energy", "about 150 J a photo"], ["Start-up", "30.7 s, limit 10 min"]], size=25))
+        [["Power setting", "15 W, clocks not locked"], ["Power drawn", "10.8 W mean, 13.0 W peak*"], ["GPU temperature", "at most 56 °C*"], ["Energy", "about 160 J a photo"], ["Start-up", "30.7 s, limit 10 min"]], size=25))
     b.append(x_boxes([("First hundred against last", "15.3 → 15.0 s", "", "no slowing down"), ("Memory", "11.5 of 16 GB", "peak", "nothing is kept from one photo to the next"), ("Slowest photo", "28.6 s", "", "our stop is 28.5 s plus the step already running")], y=750, h=215))
     return x_foot_notes(b, "Jetson Orin NX 16 GB, submitted code, all 500 d1 photos. * from an earlier run of 250 photos.",
         "We ran all 500 photos in one session of more than two hours. The median time per hundred photos stays between 14.8 and 15.4 seconds, so there is no throttling. The board stayed under 13 watts and 56 degrees. "
@@ -527,7 +527,7 @@ def mp3():
                       ("Camera tilt above 15°", "0.69", "on 66 d2 photos", "under 5° of tilt the same set scores 0.97"),
                       ("Below 1 km", "0.94", "309 d2 photos", "all of them answered, against 0.96 on d1")], y=690, h=265))
     return x_foot_notes(b, "Submitted code, A100, search centre moved up to 5 km. 1σ = √(8² + (3 × height ÷ focal length)²) metres.",
-        "Neither set has a wrong answer. On d1 we lose 196 points and 160 of them are 16 photos we did not answer. On d2 we lose 479, and 359 of those are right places where the position is outside one sigma. d2 goes up to two kilometres and has stronger tilt, and a tilt error costs more the higher you fly. Above 15 degrees of tilt d2 scores 0.69. "
+        "Neither set has a wrong answer. On d1, in this A100 run, we lose 196 points and 160 of them are 16 photos (main slide 14 uses the kit run: 182 points, 17 photos) we did not answer. On d2 we lose 479, and 359 of those are right places where the position is outside one sigma. d2 goes up to two kilometres and has stronger tilt, and a tilt error costs more the higher you fly. Above 15 degrees of tilt d2 scores 0.69. "
         "IF PUSHED (do not volunteer): d2's lowest flights, 100 to 150 metres, also score only 0.81, so it is not height alone. Their error changes with heading, which points to a small attitude bias in that drone. d1 has 46 photos above 15 degrees and all of them score 10.")
 
 

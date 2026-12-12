@@ -335,8 +335,8 @@ COARSE.append(("CB8", slide("".join(b),
     "Backup: does coarse work for low and high photos. At 100 to 150 m a photo covers only about 160 by 128 m, yet the right "
     "place is in the list for 97.6 percent of dev1; the 7 misses are at 100 to 126 m and all ended as no match, not wrong. At "
     "2 km and up token search's first place is weak, but the vote still puts the right place in the list for 94 percent "
-    "(88 percent with a fixed 128 m radius). If asked about the finer map level: it only votes, so it can act on at most 36 "
-    "photos; its old evidence predates the z gate. If asked about 3 km: dev2 stops at 2 km; HyTES is on the next backup.")))
+    "(88 percent with a fixed 128 m radius). If asked about the finer map level: it only votes, so it can act only on photos with z under 6.1 (d1 44, d2 113) "
+    "; its old evidence predates the z gate. If asked about 3 km: dev2 stops at 2 km; HyTES is on the next backup.")))
 
 
 # ============================================================ slides from Haiku-written JSON (<section>_text.json)
@@ -862,8 +862,9 @@ NOTE_ADD = {
     "Why a bar of 145 pairs": ("Look-alikes accepted on copies with the true place removed: 19 at a bar of 100, 13 at 145, 7 at 200, 4 at 250.", "end"),
     "Why hand fine matching up to 30": ("In the answer-rule replay, 3,733 photos including copies with the true place removed, where any answer counts −20, "
                                         "keeping places 10 to 30 netted −15 points.", "end"),
-    "How far do you trust the match's tilt": ("Over whole sets the blend gains most on d2, 8.2 percentage points over the metadata tilt alone; "
+    "How far do you trust the match's tilt": ("Over whole sets the blend gains most on d2, from 0.809 to 0.904 (main slide 10); "
                                               "no gain on Thermal-UAV, whose camera points straight down.", "before"),
+    "From 0.884 to 0.967": ("The first-run median here, 24.8 seconds, is over these 500 d1 photos; main slide 11's 25.3 seconds is over a different photo set.", "before"),
     "Does the time hold for every photo": ("468 of the 500 photos finished in under 20 seconds, all answered; the 13 that ran past 26 seconds all ended as "
                                            "no match. Our first board run had 24 photos over 30 seconds; none now.", "before"),
     "Preprocessing a big map takes hours": ("Measured on our own maps: dev1 15.6 GB in 2.97 hours for 890 km², dev2 7.8 GB in 0.48 hours for 430 km², "

@@ -55,7 +55,7 @@ def b_cb8_slide():
              "IF PUSHED (do not volunteer): with a fixed 128 m hit radius instead of the benchmark's half footprint, above 2 km "
              "drops from 94 to 88 percent in the list, and token #1 to 34 percent; the 2 km band has only 32 photos. The 7 d1 "
              "misses are photos at 100 to 126 m, all ended as no match, none wrong. The finer map level only feeds WRRF, so it "
-             "can change the list on at most 36 photos (z under 6.1), and 134 of the 287 lowest d1 photos sit on the finest "
+             "can change the list only on photos with z under 6.1 (d1 44, d2 113), and 134 of the 287 lowest d1 photos sit on the finest "
              "level and never get it.")
     return slide("".join(b), notes)
 

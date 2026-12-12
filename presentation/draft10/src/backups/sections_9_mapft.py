@@ -31,7 +31,7 @@ def ft1():
         "None of the three accepts a single wrong place: zero of 250 near shifts and zero of 250 random crops. Correct pairs stay where they were, 222 of 250 against 225 for the submitted matcher. On the real photos, the final package gives no far answer and no late answer on d1 and d2. "
         "IF PUSHED (do not volunteer): an earlier version of this probe ran LoFTR's fine stage, which serving does not, so the numbers in the first handoff (88 of 89, 136 of 161) are replaced by these. "
         "In the corrected probe the final high matcher keeps 87 of 89 correct pairs at 1 to 1.5 kilometres against 89 of 89, which breaks the pre-set rule for that band; the team chose it anyway. "
-        "The probe skips the candidate ladder and the geometry and ambiguity checks, so it is stricter than the pipeline. On one HyTES set, Aliso Canyon remapped to PAN, the low route gives one new far answer.")
+        "The probe skips the candidate ladder and the geometry and ambiguity checks, so it is stricter than the pipeline. On one HyTES set, Aliso Canyon with its thermal remapped to PAN (a harder test than its real thermal), the low route gives one new far answer.")
 
 
 def ft2():
@@ -61,7 +61,7 @@ def ft3():
     b.append(x_head(110, 280, 900, "Low adapter trained on the given map's views: change in d1 points, 90 % range"))
     b.append(x_whisk(110, 360, 330, 360, [("plain map crops (R0)", -38, -84, 2, "−38", OLD), ("one random tone curve (R1)", -2, -46, 40, "−2", OLD),
                                          ("polarity, tone, texture (R3)", 34, 2, 66, "+34", LIME)], -100, 100, rh=80, size=22, tw=120))
-    b.append(x_head(1010, 280, 800, "Same check on the Satara map, 12 Dec"))
+    b.append(x_head(1010, 280, 800, "Same check on the Satara map: a separate run"))
     b.append(e_table(1010, 330, [330, 200, 200], ["trained on", "d1 change", "d2 change"],
                      [["plain map crops (R0)", "−66", "+15"], ["R3 looks", "<b style='color:var(--lime)'>+34</b>", "+11"]], size=22))
     b.append(_tile("pan_r3.png", 1010, 545, cap="map view"))
@@ -101,7 +101,7 @@ def ft4():
 def ft5():
     b = [x_h("Does the gain hold on real thermal flights, and far from the test photos?")]
     b.append(x_sub("HyTES: real airborne thermal flights in the USA, each over its own satellite map. None of them was used to train."))
-    b.append(x_head(110, 280, 820, "Final package: change in points per real thermal flight"))
+    b.append(x_head(110, 280, 820, "Final package: change in points per real thermal flight, all heights"))
     b.append(x_cols(110, 350, 820, 260, [("Mohave<br>&nbsp;", -7, "−7", OLD), ("Santa<br>Barbara", 4, "+4", LIME), ("Canyon-<br>lands", 8, "+8", LIME), ("Canyonlands<br>2014", -8, "−8", OLD),
                                         ("San<br>Jacinto", -1, "−1", OLD), ("Meteor<br>Crater", 33, "+33", LIME), ("Aliso<br>Canyon", -1, "−1", OLD)], -40, 40, size=19))
     b.append(x_head(1010, 280, 800, "Low adapter: where the training views come from"))
@@ -109,7 +109,7 @@ def ft5():
                                           ("only within 2 km", 28, -10, 64, "+28", OLD)], -20, 100, rh=80, size=22, tw=120, zero="d1, no change"))
     b.append(x_boxes([("Trained on another map", "+32", "on d2", "high matcher trained on the other region's map; +38 on d2's own map"),
                       ("Far from the photos, d2", "+15", "views ≥ 2 km off", "the same as views only near the photos, +15"),
-                      ("New far answers", "0", "on these 7 flights", "Aliso Canyon has one far answer, as the submitted package did")], y=745, h=215))
+                      ("New far answers", "0", "on these 7 flights", "real thermal: Aliso Canyon keeps the one far answer the submitted package had")], y=745, h=215))
     return x_foot_notes(b, "Flights: 12 Dec, final package against the submitted one, all frames, both routes. Right and boxes: map fine-tune study, 7–8 Dec, one seed, 90 % range.",
         "Two checks that the gain is not tied to d1 and d2. First, real thermal flights from HyTES that played no part in training: per flight the change is minus 8 to plus 33, so nothing breaks, and Meteor Crater gains 33. "
         "Second, coverage: if we train only on views at least 5 kilometres from every test photo, d1 still gains 32 points. A high matcher trained on one region's map still gains 32 on the other region. So the fine-tune learns the map's look and the step from map to thermal, not the test spots, which matters on a 100 kilometre map. "
@@ -127,7 +127,7 @@ def ft6():
          ["Ground", "camera rays cast onto 30 m terrain; kept if ≥ 97 % of pixels are valid", "flat ground, so the true placement is exact; kept if ≥ 97 % valid"],
          ["Metadata", "as logged", "logged heading off by up to ±5°, height by ±10 %, as on a real drone"],
          ["Look", "TherA, then the sensor model's vignetting and noise", "random polarity, tone, blurred patches, uneven brightness; then blur, stripes, noise"],
-         ["Pairs", "4,000 views", "made fresh each step: 18,000 pairs per seed, half true, half wrong places up to 5 km away"]], size=21))
+         ["Pairs", "fresh views", "made at every training step, half true, half wrong places up to 5 km away"]], size=21))
     for i, (f, c) in enumerate([("pan_r1.png", "map view"), ("thera_r1.png", "TherA"), ("pan_r3.png", "map view"), ("thera_r3.png", "TherA")]):
         b.append(_tile(f, 110 + i * 175, 820, cap=c))
     for i, (f, c) in enumerate([("pan_r3.png", "map view"), ("r3_0.png", "R3"), ("r3_1.png", "R3"), ("r3_2.png", "R3")]):

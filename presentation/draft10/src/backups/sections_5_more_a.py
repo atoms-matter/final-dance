@@ -169,7 +169,7 @@ def mf5():
     b = [x_h("Which numbers in fine matching are hand-set, and what if they are off?")]
     b.append(e_table(110, 215, [300, 390, 370, 640], ["number", "what it does", "where it comes from", "what changing it does"],
         [["8 px", "limit for an agreeing pair", "one LoFTR cell", "other limits not tried; why one cell: slide @@Why plain RANSAC@@"],
-         ["145 pairs", "bar to answer", "set on our own photos", "140 to 150 tie; 130 or 160 lose 50 of 20,600 points"],
+         ["145 pairs", "bar to answer", "set on our own photos", "140 to 150 tie; 120 loses 57 and 200 loses 96 of 20,600 points"],
          ["× 1.5 below 1 km", "higher bar down low", "wrong places on Thermal-UAV", "off: wrong answers 4 → 8 there, true place removed"],
          ["322 pairs", "stop trying windows", "by hand, 2.2 × the bar", "never stopping: +0.0002 ± 0.0043"],
          ["15° to the compass", "reject turned matches", "by hand", "0 of 4,658 right candidates on d1 + d2 rejected"],
@@ -256,7 +256,7 @@ def mp2():
     b.append(x_whisk(110, 330, 230, 400, [("NAIP render", .071, .037, .104, "<b>+0.071</b> (+0.037 to +0.104)", LIME), ("HyTES, 15 scenes", .007, -.027, .037, "<b>+0.007</b> (−0.027 to +0.037)", OLD), ("Thermal-UAV", 0, 0, 0, "<b>0</b>: no photo changed band", OLD)], -.05, .12, rh=84, size=24, zero="no change", tw=380))
     b.append(x_head(1210, 275, 600, "Trust in the match's tilt = 1 ÷ (1 + 17.49 u²)"))
     b.append(e_table(1210, 320, [400, 200], ["u: how loose the match's tilt is", "trust"], [["0.1°", G_("85 %")], ["0.25°", "48 %"], ["0.5°", "19 %"], ["1°", "5 %"]], size=24))
-    b.append(e_txt(110, 615, 1700, "<b>u</b> comes from each photo's own match: many pairs, well spread, give a small u. The IMU gets the rest of the trust. <b>17.49</b> is one number fitted on 24 HyTES site groups; d1, d2 and the NAIP render were not used.", 25))
+    b.append(e_txt(110, 615, 1700, "<b>u</b> comes from each photo's own match: many pairs, well spread, give a small u. The IMU gets the rest of the trust. <b>17.49</b> is one number fitted on 24 HyTES site groups.", 25))
     b.append(x_boxes([("Points gained on d2", "+475", "386 closer, 96 farther", "median trust in the match's tilt: 80 %"),
                       ("Points gained on d1", "+132", "298 closer, 102 farther", "median trust 20 %: low views say less about tilt"),
                       ("Two HyTES sites that lose", "−0.09, −0.16", "", "of the score at Cederberg and St Helena; 12 of the 15 scenes gain"),

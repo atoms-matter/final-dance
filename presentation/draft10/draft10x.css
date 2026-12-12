@@ -16,8 +16,8 @@
 .ds-task b { display: block; font-size: 22px; } .ds-task span { display: block; font-size: 18px; color: var(--grey); margin-top: 2px; }
 
 /* a soft, blurred photo of the dev2 map behind every flat page, at low strength, so pages are never an empty black */
-.slide.f { background: url("assets/bg_blur.jpg") center / cover no-repeat, var(--bg) !important; }
-html.export .slide.f { background: url("assets/bg_blur.jpg") center / cover no-repeat, var(--bg) !important; }
+.slide.f { background: linear-gradient(rgba(9,12,11,.5), rgba(9,12,11,.5)), url("assets/bg_blur.jpg") center / cover no-repeat, var(--bg) !important; }
+html.export .slide.f { background: linear-gradient(rgba(9,12,11,.5), rgba(9,12,11,.5)), url("assets/bg_blur.jpg") center / cover no-repeat, var(--bg) !important; }
 
 /* one clean transition for every page: a swipe. The new page is revealed by a wipe from the right edge with a thin lime leading line;
    the old page slides a little left and dims underneath. Going back mirrors it. */
@@ -44,4 +44,4 @@ html.export .slide.f { background: url("assets/bg_blur.jpg") center / cover no-r
 .slide[data-shot="stack"] h2 { top: 128px; font-size: 78px; }
 
 /* page 04: the 3D stack darkens as it builds, so the soft map background sits behind the left column and fades out before the stack */
-.slide .bgfill { position: absolute; inset: 0; background: url("assets/bg_blur.jpg") center / cover no-repeat; opacity: 1; filter: brightness(1.15); pointer-events: none; z-index: 0; -webkit-mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); }
+.slide .bgfill { position: absolute; inset: 0; background: url("assets/bg_blur.jpg") center / cover no-repeat; opacity: .55; filter: brightness(1.15); pointer-events: none; z-index: 0; -webkit-mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); }

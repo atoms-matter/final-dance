@@ -25,7 +25,9 @@
 
   // --- 3D world
   let world = null; const need3d = slides.some(s => s.dataset.shot);
-  if (need3d) { try { world = window.World.make(wc); } catch (e) { console.warn("no WebGL, slides fall back to a plain background", e); } }
+  if (need3d && !qs.has("still")) { try { world = window.World.make(wc); } catch (e) { console.warn("no WebGL: the 3D slides use still pictures", e); } }
+  // no WebGL (or ?still): show the pre-rendered picture of each 3D slide instead
+  if (!world && !EXPORT) slides.forEach(s => { if (!s.dataset.shot) return; const im = new Image(); im.className = "wstill"; im.src = `assets/still_${s.dataset.shot}.jpg`; im.style.zIndex = "-1"; s.style.isolation = "isolate"; s.prepend(im); });
   let scale = 1;
   function fit() {
     if (EXPORT) return;

@@ -43,24 +43,24 @@ def ed2():
 
 def ed3():
     b = [x_h("Why not simply use TensorRT?")]
-    b.append(e_txt(110, 208, 1700, "We did try it, on the board. TensorRT compiles a network for one GPU. Our slow steps are mostly not the networks.", 26))
+    b.append(e_txt(110, 208, 1700, "We did try it, on the board. TensorRT compiles a network for one GPU. None of the builds we tried was both correct and faster.", 26))
     b.append(e_table(110, 280, [520, 620, 560], ["tried on the Jetson", "result", "why we did not ship it"],
         [["DINOv2 in TensorRT, first build", "features no longer match PyTorch: similarity down to <b style='color:#E98A86'>0.878</b>", "wrong features mean wrong places"],
-         ["DINOv2 in TensorRT, forced to 32 bit", "same points; <b style='color:#E98A86'>22.2 s</b> a photo against 21.7 s", "slower"],
-         ["LoFTR in TensorRT", "same matches; 13.96 s a photo against 13.88 s", "no gain"],
+         ["DINOv2 in TensorRT, norm layers in 32 bit", "features still wrong: similarity <b style='color:#E98A86'>0.878</b>", "wrong features mean wrong places"],
+         ["LoFTR in TensorRT", "<b style='color:#E98A86'>10 points fewer</b> (296 vs 306); 13.96 s a photo against 13.88 s", "worse and no faster"],
          ["CUDA graphs", "<b style='color:#E98A86'>out of memory</b> next to the shared map transform", "the shared transform saves far more"]], size=25))
-    b.append(e_txt(110, 625, 900, "Where a photo's time goes on the Jetson, median", 26))
+    b.append(e_txt(110, 665, 900, "Where a photo's time goes on the Jetson, median", 26))
     segs = [("token search", 4.1, LIME), ("edge search", 3.9, LIME), ("BoQ + MegaLoc", 1.3, OLD), ("fine matching", 4.4, OLD)]
     x = 110
     for n, v, c in segs:
         w = v / 13.7 * 1700
-        b.append(x_rect(x, 675, w - 4, 62, c) + e_txt(x + 14, 689, w - 20, f"<b style='color:{'#10160b' if c == LIME else '#fff'}'>{v} s</b>", 25))
-        b.append(e_txt(x, 744, w, n, 20, "var(--grey)"))
+        b.append(x_rect(x, 710, w - 4, 56, c) + e_txt(x + 14, 721, w - 20, f"<b style='color:{'#10160b' if c == LIME else '#fff'}'>{v} s</b>", 25))
+        b.append(e_txt(x, 772, w, n, 20, "var(--grey)"))
         x += w
-    b.append(x_boxes([("What the green steps are limited by", "memory reads", "", "they slide the photo over the map; TensorRT speeds up network layers, not this"),
-                      ("What we did instead", "11.0 → 4.1 s", "token search", "read the map's transform once and share it across all 18 versions of the photo")], y=800, h=180))
-    b.append(e_foot("DINOv2 32 bit: the 60 slowest d1 photos. Stage times: earlier commit, first 250 d1 photos; medians of stages, so they do not add up to the photo's median."))
-    return slide("".join(b), "TensorRT is the standard answer, so we tested it on the board. The first DINOv2 build gave different features, similarity to PyTorch down to 0.878, and wrong features mean wrong places. Forced to 32 bit it scores the same but it is slightly slower. LoFTR in TensorRT matches exactly and gains nothing. The reason is where the time goes: token search and edge search slide the photo over the map and are limited by reading memory, and TensorRT speeds up network layers. "
+    b.append(x_boxes([("Where the green steps spend their time", "sliding", "the photo over the map", "our own code, not network layers: the part we rewrote by hand"),
+                      ("What we did instead", "11.0 → 4.1 s", "token search", "read the map's transform once and share it across all 18 versions of the photo")], y=815, h=165))
+    b.append(e_foot("LoFTR in TensorRT: the 60 slowest d1 photos. Stage times: earlier commit, first 250 d1 photos; medians of stages, so they do not add up to the photo's median."))
+    return slide("".join(b), "TensorRT is the standard answer, so we tested it on the board. The first DINOv2 build gave different features, similarity to PyTorch down to 0.878, and wrong features mean wrong places. With its 25 norm layers forced to 32 bit the features were still wrong, at the same 0.878. LoFTR in TensorRT lost 10 points, 296 against 306, and was no faster. And most of the time is not in network layers: token search and edge search slide the photo over the map, and that is our own code. "
         "Our own rewrite reads the map's transform once and cut token search from 11 to 4.1 seconds. "
         "IF PUSHED (do not volunteer): a TensorRT engine is also built for fixed input sizes and fixed weights, while our photo canvas changes size and we have two matchers. TensorRT can refit new weights, so do not lean on the weights argument. The three timings come from different builds, so compare only inside a row.")
 
