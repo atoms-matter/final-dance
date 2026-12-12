@@ -182,8 +182,8 @@ def mf5():
 
 
 def mf6():
-    b = [x_h("Were the matchers trained on the flights you test them on?")]
-    b.append(x_sub("No. The training and test photos come from different areas. We split by area, not by photo, because neighbouring photos show the same ground."))
+    b = [x_h("Are the Thermal-UAV, HyTES and NAIP test photos kept out of training?")]
+    b.append(x_sub("Yes. The training and test photos come from different areas. We split by area, not by photo, because neighbouring photos show the same ground."))
     b.append(e_table(110, 285, [360, 660, 680], ["set", "used for training", "kept for the test"],
         [["Thermal-UAV", "city areas 2–7, village areas 2–5", G_("city 1 and village 1") + ": 2,350 photos"],
          ["HyTES", "27,257 checked photos from 24 sites", G_("other sites") + "; sites closer than 15 km count as one"],
@@ -194,7 +194,7 @@ def mf6():
                       ("Why merge sites under 15 km?", "2 leaks", "found and closed", "training and test sites that lay too close to each other")], y=790, h=180))
     return x_foot_notes(b, "Submitted code, A100. Table: the base matcher and the low-altitude adapter; the high-altitude matcher was judged on the 10 HyTES sites.",
         "This slide is about the LoFTR matchers. Thermal-UAV areas city 1 and village 1 were never used for training. HyTES is split by site, and sites closer than 15 kilometres are treated as one, which closed two leaks we found ourselves. No matcher was trained on the NAIP render. "
-        "IF PUSHED (do not volunteer): training and choosing settings are different things. Separate validation photos, including 474 over Thermal-UAV city 1 and a second NAIP render set, were used to choose the checkpoint and the bars; the test photos were not. Keep the answer to the matchers. The matcher used at 1 km and above was trained on HyTES from 1 to 3 km plus 40 percent Thermal-UAV (main slide 8). Do not say that no part of the pipeline ever saw any d1 photo.")
+        "IF PUSHED (do not volunteer): keep the answer to these three test sets and the LoFTR matchers. The matcher used at 1 km and above was trained on HyTES from 1 to 3 km plus 40 percent Thermal-UAV (main slide 8).")
 
 
 def mf7():

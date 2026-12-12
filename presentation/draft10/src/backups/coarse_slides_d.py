@@ -38,7 +38,7 @@ def d_cb20_slide():
         b.append(f'<div style="position:absolute;left:{110 + i * 345}px;top:860px;width:325px">'
                  f'<p style="margin:0;font-size:24px"><b>{n}</b></p><p class="g" style="margin:4px 0 0;font-size:21px">{l}</p></div>')
     b.append('<p style="position:absolute;left:110px;top:1006px;width:1700px;margin:0;font-size:18px;color:var(--grey)">'
-             'Model and library licences checked against each project\'s LICENSE file on GitHub, 12 Dec 2026; '
+             'Model and library licences checked against each project\'s LICENSE file on GitHub; '
              'submitted engine, commit 9cd7c2d.</p>')
     notes = ("Every model and library the submitted engine uses is under a permissive licence: DINOv2 Apache 2.0, BoQ MIT, "
              "MegaLoc MIT, MINIMA and LoFTR Apache 2.0, PyTorch BSD, kornia and OpenCV Apache 2.0, pyproj, zarr and pygeomag "

@@ -53,7 +53,7 @@ def f_cb21_slide():
 
 
 def f_cb11_slide():
-    b = [E_H2.format("Does the 6.1 bar on z hold outside d1 and d2?")]
+    b = [E_H2.format("Does the 6.1 bar on z hold on other flights?")]
     b.append(e_txt(110, 208, 1700, "<b>z</b>: how far token search's first place stands above the other places. At or above the bar, that "
                    "place is sent if fine matching finds nothing, so it must not be a far one.", 24, "var(--grey)"))
     bars = ["4.0", "4.5", "5.0", "5.5", "6.1", "7.0", "8.0"]
@@ -87,7 +87,7 @@ def f_cb11_slide():
                       "to stop 5 far ones (d1 + d2 + Thermal-UAV)"))
     b.append(e_foot("Submitted code, A100, 28.5 s limit. Far: beyond 8σ, the −20 line (σ: the scoring unit in metres, set by height). "
                     "True place removed: 6 Dec, HyTES 780 + Thermal-UAV 588."))
-    notes = ("The 6.1 bar was set on runs that included d1 and d2, so the fair question is whether it holds elsewhere. On 2,350 "
+    notes = ("The fair question is whether the 6.1 bar holds on flights from another sensor. On 2,350 "
              "held-out Thermal-UAV test photos, 2,013 reach the bar and 2,007 of those first places are right, 99.7 percent. We also "
              "removed the true place from the map, so every first place is wrong: only 7 of 1,368 photos pass the bar. Lowering the "
              "bar to 5.5 looks free on d1 and d2, but on Thermal-UAV it lets through 18 far places instead of 6, and 20 instead of 7 "

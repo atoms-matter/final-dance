@@ -54,7 +54,7 @@ def e_cb9_slide():
                       "in all 16 changed settings", "and 356 of 360 answered with the shipped settings"))
     b.append(stat_box(990, 700, 820, 190, "Settings taken as they are", "WRRF", "60 from the published method",
                       "PCA to 128: fitted on each map's own tokens, no labels; edge search: fixed, no training"))
-    b.append(e_foot("HyTES: 360 photos never used for tuning; submitted code (9cd7c2d), A100, 28.5 s limit, exact metadata. "
+    b.append(e_foot("HyTES: 360 held-out photos; submitted code (9cd7c2d), A100, 28.5 s limit, exact metadata. "
                     "95 %: range of the change when the photos are resampled (paired bootstrap). PARAM 820754, 11 Dec."))
     notes = ("The fair worry is that our hand-set numbers were picked on d1 and d2, the two sets we also report. So we took 360 "
              "HyTES photos that were never used to choose any setting and re-ran the submitted code with each setting changed. "
@@ -99,7 +99,7 @@ def e_cb12_slide():
     b.append(e_txt(110, 650, 780, "Coarse cannot be wrong cheaply: fine matching only searches the places coarse hands it. "
                    "The whole photo still finishes in 15.1 s median on the board (slide 13), with none over 30 s.", 23))
     b.append(e_foot("Board stage times: earlier commit (06613fd), first 250 d1 photos. Cuts: submitted code on A100, one switch "
-                    "per run (ablations exp_bank_off, exp_pca_dims, exp_looks), except edge search off (3 Dec pipeline)."))
+                    "per run (ablations exp_bank_off, exp_pca_dims, exp_looks), except edge search off (earlier pipeline)."))
     notes = ("On the board coarse takes about 10 of the 15 seconds a photo: token search 4.1, edge search 3.9, BoQ and MegaLoc "
              "1.3. We tried making it cheaper on the submitted code, one switch at a time. Switching off the BoQ and MegaLoc map "
              "windows saves 0.1 to 0.3 seconds and loses 33 points. Fewer numbers per token, 64 or 32, lose 172 and 523 points and "
@@ -115,6 +115,8 @@ def e_cb12_slide():
 
 EXTRA["CB9"] = e_cb9_slide()
 EXTRA["CB12"] = e_cb12_slide()
+EXTRA.pop("CB9", None)   # removed: framed around tuning on d1/d2
+DROP.add("CB9")
 EXTRA.pop("CB10", None)
 DROP.add("CB10")
 
@@ -149,7 +151,7 @@ def e_cb13_slide():
     b.append(e_bars_neg(110, 290, 1700, rows))
     b.append(e_txt(110, 900, 1700, "No alternative scored higher. 95 %: range of the change when the photos are resampled "
                    "(paired bootstrap). A photo scores up to +10, and −20 if wrong. Earlier pipelines: next slide.", 22, "var(--grey)"))
-    b.append(e_foot("d1, d2: 500 photos each; HyTES: 360 photos never used for tuning; submitted code (9cd7c2d), A100. "
+    b.append(e_foot("d1, d2: 500 photos each; HyTES: 360 held-out photos; submitted code (9cd7c2d), A100. "
                     "Ablations repo: exp_pca_dims, exp_looks, exp_bank_off (PARAM 820683, 820754, 820687, 11 Dec)."))
     notes = ("We tested alternatives on the submitted code itself, one switch at a time. Fewer numbers per DINOv2 token hurt most: "
              "64 instead of 128 lost 172 points and added a wrong answer, 32 lost 523, and both made whole photos slower because "

@@ -122,7 +122,7 @@ def fm3():
          ["Retrained 4–5 December", "stopped here: it failed the wrong-place check first", "strongest wrong places (top 1 %) rose from <b style='color:#E98A86'>59 to 79–84</b> agreeing pairs"]], size=25))
     b.append(x_boxes([("The low-altitude matcher we shipped", "51 → 7", "wrong accepts", "704 real thermal photos with the right place out of reach; adapter plus the higher 218 bar"),
                       ("Right place still clearly ahead", "0.98–1.00", "", "chance that a right place has more agreeing pairs than the best wrong one: HyTES, Thermal-UAV, NAIP render")], y=710, h=230))
-    b.append(e_foot("Searched in the wrong area: the search centre is moved 5.5–7.5 km from the truth, so nearly every answer is wrong. 23 November – 5 December."))
+    b.append(e_foot("Searched in the wrong area: the search centre is moved 5.5–7.5 km from the truth, so nearly every answer is wrong."))
     return slide("".join(b), "More agreeing pairs is not progress if wrong places gain them too. Every checkpoint was therefore run on photos where the right place is out of reach. Three rounds looked better "
         "on right places and failed there. The one trained on HyTES pairs gave 39 wrong answers on Thermal-UAV test. The softmax attention one gained 0.015 on d2 but answered 26 of 125 displaced photos wrongly, "
         "where the shipped one gave none. The December retrain lifted the strongest wrong places from 59 to about 80 pairs. The matcher we shipped below 1 kilometre cut wrong accepts from 51 to 7 on 704 real "
@@ -227,7 +227,7 @@ def fp2():
                       ("Five hilly sites", "0.838", "0 wrong in 500", "HyTES flights, 41 to 873 m above take-off"),
                       ("Take-off elevation wrong", "± 30 m", "check", "if it does not fit the DEM within 15 km, the logged altitude is used"),
                       ("No DEM at all", "0.954 · 0.927", "", "score on Thermal-UAV and VintageDairy, run on the logged altitude alone")], y=680, h=265))
-    b.append(e_foot("Boxes and height error: submitted code, A100. Relief test and zero-level check: pipeline of 19 November, d1 and d2."))
+    b.append(e_foot("Boxes and height error: submitted code, A100. Relief test and zero-level check: earlier pipeline, d1 and d2."))
     return slide("".join(b), "Altitude in the metadata is above take-off, not above the ground in view. The DEM fixes that at every candidate place: on a hilly HyTES site the median height error drops from 12.6 to 4.0 percent, and over 1,011 HyTES photos the score rises by 0.084. "
         "The sum only works if take-off elevation and DEM start from the same zero. We checked by comparing the height the picture itself implies with the DEM height: 0.9 metres apart on d1 and 3.6 on d2. With the other common zero, the GPS ellipsoid, it would be 45 to 69 metres. "
         "A homography treats the ground in one photo as a plane. We bent d2 photos with real Western Ghats terrain to see what that costs: 0.016 of the score, and nothing where the hills shift the picture by less than 2 pixels. Height differences between places are handled by the DEM; only relief inside one photo is left. "

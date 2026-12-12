@@ -31,7 +31,7 @@ def dp2():
                  'Find the darkest 1 % and brightest 1 % of the whole map once, stretch between them, then build every zoom level from that. The same ground has the same brightness in every crop and at every height.</p>', d=0))
     b.append(box(970, 735, 840, 215, '<h3 style="font-size:27px;margin:0 0 12px">Why a local stretch can mislead</h3><p style="font-size:24px;line-height:1.4;margin:0">'
                  'In a plain crop, a local stretch can turn faint noise into strong edges, so the matcher finds pairs where there is nothing real to match.</p>', d=0))
-    b.append(e_foot("Pipelines of 30 November – 4 December, one change at a time. Fine matching's sharp copy clips the brightest 0.5 % instead of 1 %."))
+    b.append(e_foot("Earlier pipelines, one change at a time. Fine matching's sharp copy clips the brightest 0.5 % instead of 1 %."))
     return slide("".join(b), "It is tempting to stretch each crop for more contrast. We tested it in coarse search, in fine matching and in training. In coarse it moved one d1 photo up and d2 slightly down. In fine matching it gained on one HyTES set of 210 photos, lost on a second, and answered 4 of 32 photos wrongly when the true place was removed, against 1. In training it made no measurable difference. "
         "So the map is stretched once, as a whole. "
         "IF PUSHED (do not volunteer): these tests are on older pipelines and were not repeated on the submitted code. The 4 against 1 is on only 32 photos. The explanation that noise becomes edges is our reading, not a separate measurement. Searching a globally stretched and a locally stretched map together was also tried: it brought the truth into the first 5 for one more photo out of 1,000.")

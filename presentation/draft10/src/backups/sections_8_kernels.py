@@ -98,7 +98,7 @@ def k_cmatch():
     b.append(x_boxes([("Jetson, one 832 × 640 window", "164 → 74 ms", "", "640 × 480: 37 → 27.5 ms"),
                       ("Same matches?", "60 of 60", "tests identical", "and 100 % of matches on the Jetson bench"),
                       ("Score effect", "none", "exact", "it finds the same pairs, only faster")], y=805, h=170))
-    return x_foot_notes(b, "Kernels: cuda_ops/v2_cmatch.cu. Jetson bench J0100 (5 Dec, 15 W). Tests: CPU build against a PyTorch copy of LoFTR's coarse matching, 16 and 32 bit; ties resolved the same way.",
+    return x_foot_notes(b, "Kernels: cuda_ops/v2_cmatch.cu. Jetson bench J0100 (15 W). Tests: CPU build against a PyTorch copy of LoFTR's coarse matching, 16 and 32 bit; ties resolved the same way.",
         "This is LoFTR's last coarse step. Every cell of the photo is scored against every cell of the map, the scores are turned into shares along each row and each column, and a pair is kept when it is the best of its row and of its column. LoFTR's own code builds those shares as full tables, and our first kernels still wrote the scaled table and a transposed copy of it. We use one identity: the product of the two shares is the exponential of two times the score minus a row total and a column total. So the best cell of a row is simply the largest score minus its column total, and we never have to exponentiate or copy the table. Six small kernels read the table in place. "
         "IF PUSHED (do not volunteer): the confidence of the kept pair is still computed exactly, only for the winner; it differs from PyTorch by under one part in a million. The 46 megabytes are for 640 by 480 windows; at 832 by 640 the table is about 138 megabytes, which is why the gain is largest there.")
 

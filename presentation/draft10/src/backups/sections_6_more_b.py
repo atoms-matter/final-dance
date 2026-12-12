@@ -265,7 +265,7 @@ def md1():
     b.append(x_boxes([("Wrong answers", "1", "in 2,350 photos", "day 0 of 1,288, night 1 of 1,062"),
                       ("Why it can work at all", "edges, not heat", "", "a road can be warmer or cooler than the field; its outline stays. Token search also tries the photo inverted"),
                       ("Lowest-scoring flight", "0.797", "17:02, 59 photos", "shortly before sunset; the night flight over that village an hour later scored 0.998")], y=690, h=265))
-    return x_foot_notes(b, "Submitted code, A100. Thermal-UAV test flights, Changsha, 17 and 21 December 2025; day and night as labelled by the data set.",
+    return x_foot_notes(b, "Submitted code, A100. Thermal-UAV test flights, Changsha; day and night as labelled by the data set.",
         "This is the cleanest test we have, because the same two areas were flown by day and by night. In the city the score is 0.918 by day and 0.939 by night, in the village 0.979 and 0.998. The warm and cool parts swap over the day, but edge search ignores the sign of an edge, and token search also tries the inverted photo. "
         "IF PUSHED (do not volunteer): these are different flights at about the same height, not the same photos, so the small gap between day and night may be the flight and not the light. The lowest flight is the one just before sunset. All of this is one city in winter.")
 
@@ -375,7 +375,7 @@ def md5():
                       ("If time runs very short", "fingerprints last", "", "without them the pipeline runs and loses 33 points on 1,000 photos")], y=770, h=210))
     return x_foot_notes(b, "Timed 30 November: two A100s, 12 parallel pieces. 11 to 33 h: 100 × 100 km, everything in sequence, scaled from our d2 and d1 builds.",
         "The 11 to 33 hours are for one GPU doing everything in order. The build is made of independent pieces, so it can be split. We did that for a map of the full test size, 25 copies of d2 side by side: 80 minutes on two A100s, without the whole-view fingerprints. If a piece fails, only that piece is repeated. "
-        "IF PUSHED (do not volunteer): the full-size build with fingerprints has never been timed. The fingerprints are GPU-heavy and are most of the 11 to 33 hours. The timed build is from a code version of 30 November, and 25 copies of one map are easier on the disk cache than a real one.")
+        "IF PUSHED (do not volunteer): the full-size build with fingerprints has never been timed. The fingerprints are GPU-heavy and are most of the 11 to 33 hours. The timed build is from an earlier code version, and 25 copies of one map are easier on the disk cache than a real one.")
 
 
 def md6():

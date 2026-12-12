@@ -690,7 +690,7 @@ def cb1_slide():
     b.append(stat_box(1425, 684, 385, 285, "Edge search off", "−34", "points",
                       "slowest 5 % of photos:<br><b style=\"color:var(--text)\">22.8 s → 26.6 s</b><br>d2, 500 photos"))
     b.append('<p style="position:absolute;left:110px;top:1006px;width:1700px;margin:0;font-size:18px;color:var(--grey)">'
-             'd1, d2: 500 photos each, A100. BoQ + MegaLoc map windows off: submitted code. Edge search off: d2, run of 3 Dec.</p>')
+             'd1, d2: 500 photos each, A100. BoQ + MegaLoc map windows off: submitted code. Edge search off: d2, earlier pipeline.</p>')
     notes = ("Coarse runs three searches because each reads the photo differently: token search (DINOv2) matches the layout "
              "of small patches and is the main search; edge search matches edge direction, not brightness, so a heat flip "
              "between dark and bright does not change it; BoQ and MegaLoc match one summary of the whole view. Coarse cannot "
@@ -859,8 +859,7 @@ NOTE_ADD = {
                                     "Thermal-UAV test photos, and −0.024 on 377 held-out photos at 1 km and above, which is why it stops at 1 km.", "before"),
     "When LoFTR finds nothing": ("The MIND descriptor as a second matcher placed 998 instead of 846 of 1,260 HyTES pairs, but gave 4 wrong answers.", "before"),
     "The median error is 21 m": ("On d1 the errors are smaller: median 4.0 metres below 300 metres and 4.5 metres from 300 metres to 1 kilometre.", "before"),
-    "Why a bar of 145 pairs": ("Look-alikes accepted on copies with the true place removed: 19 at a bar of 100, 13 at 145, 7 at 200, 4 at 250. "
-                               "One bar of about 200 at every height would score 64 to 79 points more on these sets, but picking it here would be tuning on the test.", "end"),
+    "Why a bar of 145 pairs": ("Look-alikes accepted on copies with the true place removed: 19 at a bar of 100, 13 at 145, 7 at 200, 4 at 250.", "end"),
     "Why hand fine matching up to 30": ("In the answer-rule replay, 3,733 photos including copies with the true place removed, where any answer counts −20, "
                                         "keeping places 10 to 30 netted −15 points.", "end"),
     "How far do you trust the match's tilt": ("Over whole sets the blend gains most on d2, 8.2 percentage points over the metadata tilt alone; "
@@ -891,10 +890,12 @@ for _, g in GROUPS:
     g[:] = [_add_note(t) for t in g]
 
 # ---- no dates on any slide (speaker notes keep them)
-_D = r"\d{1,2}(?:\s?[–-]\s?\d{1,2})?\s(?:Nov|Dec|NOV|DEC)(?:ember|EMBER)?\b(?:\s2026)?"
+_D = r"\d{1,2}(?:\s?[–-]\s?\d{1,2})?\s(?:Nov|Dec|NOV|DEC)(?:ember|EMBER)?\b(?:\s20\d\d)?"
 
 
 def _nodate_text(x):
+    x = re.sub(r"\s*(?:[,;·]\s*)?" + _D + r"\s?[–-]\s?" + _D, "", x)
+    x = re.sub(r"\(\s*" + _D + r"\s*,\s*", "(", x)
     x = re.sub(r"\s*\(\s*" + _D + r"\s*\)", "", x)
     x = re.sub(r"\s*(?:[,;·]\s*)?(?:on |from |since )?" + _D, "", x)
     for pat, rep in [(r"\blate November\b", "earlier"), (r"\bin November\b", "earlier"), (r"\bNovember,", "earlier pipeline,"),

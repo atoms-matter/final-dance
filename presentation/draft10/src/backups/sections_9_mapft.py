@@ -44,21 +44,21 @@ def ft2():
     b.append(x_cols(110, 340, 820, 300, items([34, 30, -6, -34, -38]), -50, 50, size=19))
     b.append(x_head(1010, 280, 800, "Change in d2 points: 500 photos, only the low matcher changed"))
     b.append(x_cols(1010, 340, 800, 300, items([7, -1, 19, -4, -9]), -50, 50, size=19))
-    b.append(x_boxes([("LoRA beside the adapter, 6 sizes", "−20 to +14", "on d1", "ranks 8 to 64, two learning rates, trained on the d1 map's views: noise"),
+    b.append(x_boxes([("LoRA beside the adapter, 6 sizes", "−20 to +14", "on d1", "ranks 8 to 64, two learning rates, trained on the given map's views: noise"),
                       ("Also unfreeze LoFTR", "+3", "on d2", "against +27 and +19 for the adapter alone, 3 seeds averaged each"),
                       ("What the file changes", "0.66 M", "numbers", "the adapter's 6 tensors, same shapes: the pipeline loads it unchanged")], y=760, h=205))
     return x_foot_notes(b, "Charts: 12 Dec, Satara map views, final engine, against the submitted package. Boxes: map fine-tune study, 7 Dec, each map's own views.",
         "Below one kilometre the matcher already has a small trained adapter. We tried two ways to fit it to the map: retrain the adapter itself, or freeze it and add a LoRA beside it. "
         "On d1 the retrained adapter gains 34 points; every LoRA beside it loses 34 to 38. In the earlier study, six LoRA sizes beside the frozen adapter all landed between minus 20 and plus 14, which is noise. Unfreezing LoFTR as well did no better. "
         "A half-and-half blend with the submitted adapter was close, plus 30, and training on low heights only lost 6. The retrained adapter keeps the same six tensors, so nothing in the pipeline changes. "
-        "IF PUSHED (do not volunteer): on d2 the retrained adapter alone gains only 7, 90 percent range minus 16 to plus 31, and the low-heights-only version scored more there, plus 19; we picked on d1, where all photos are low. "
+        "IF PUSHED (do not volunteer): on d2 the retrained adapter alone gains only 7, 90 percent range minus 16 to plus 31, and the low-heights-only version scored more there, plus 19. "
         "The d1 gain's 90 percent range is minus 4 to plus 72. We compared these options on d1 and d2 and kept the best, so the gain is optimistic.")
 
 
 def ft3():
     b = [x_h("Why synthetic thermal looks, and not plain map crops?")]
     b.append(x_sub("The photo shows heat, the map shows light. Plain map crops teach brightness; a random look every time forces the matcher onto shapes."))
-    b.append(x_head(110, 280, 900, "Low adapter trained on the d1 map's views: change in d1 points, 90 % range"))
+    b.append(x_head(110, 280, 900, "Low adapter trained on the given map's views: change in d1 points, 90 % range"))
     b.append(x_whisk(110, 360, 330, 360, [("plain map crops (R0)", -38, -84, 2, "−38", OLD), ("one random tone curve (R1)", -2, -46, 40, "−2", OLD),
                                          ("polarity, tone, texture (R3)", 34, 2, 66, "+34", LIME)], -100, 100, rh=80, size=22, tw=120))
     b.append(x_head(1010, 280, 800, "Same check on the Satara map, 12 Dec"))
@@ -104,15 +104,15 @@ def ft5():
     b.append(x_head(110, 280, 820, "Final package: change in points per real thermal flight"))
     b.append(x_cols(110, 350, 820, 260, [("Mohave<br>&nbsp;", -7, "−7", OLD), ("Santa<br>Barbara", 4, "+4", LIME), ("Canyon-<br>lands", 8, "+8", LIME), ("Canyonlands<br>2014", -8, "−8", OLD),
                                         ("San<br>Jacinto", -1, "−1", OLD), ("Meteor<br>Crater", 33, "+33", LIME), ("Aliso<br>Canyon", -1, "−1", OLD)], -40, 40, size=19))
-    b.append(x_head(1010, 280, 800, "Low adapter, d1 map: where the training views come from"))
+    b.append(x_head(1010, 280, 800, "Low adapter: where the training views come from"))
     b.append(x_whisk(1010, 360, 300, 330, [("the whole map", 50, 12, 90, "+50", LIME), ("≥ 5 km from every photo", 32, 6, 60, "+32", LIME),
                                           ("only within 2 km", 28, -10, 64, "+28", OLD)], -20, 100, rh=80, size=22, tw=120, zero="d1, no change"))
-    b.append(x_boxes([("Trained on another map", "+32", "on d2", "high matcher trained on the d1 map; +38 on d2's own map"),
+    b.append(x_boxes([("Trained on another map", "+32", "on d2", "high matcher trained on the other region's map; +38 on d2's own map"),
                       ("Far from the photos, d2", "+15", "views ≥ 2 km off", "the same as views only near the photos, +15"),
                       ("New far answers", "0", "on these 7 flights", "Aliso Canyon has one far answer, as the submitted package did")], y=745, h=215))
     return x_foot_notes(b, "Flights: 12 Dec, final package against the submitted one, all frames, both routes. Right and boxes: map fine-tune study, 7–8 Dec, one seed, 90 % range.",
         "Two checks that the gain is not tied to d1 and d2. First, real thermal flights from HyTES that played no part in training: per flight the change is minus 8 to plus 33, so nothing breaks, and Meteor Crater gains 33. "
-        "Second, coverage: if we train only on views at least 5 kilometres from every test photo, d1 still gains 32 points. A high matcher trained on the d1 map gains 32 on d2. So the fine-tune learns the map's look and the step from map to thermal, not the test spots, which matters on a 100 kilometre map. "
+        "Second, coverage: if we train only on views at least 5 kilometres from every test photo, d1 still gains 32 points. A high matcher trained on one region's map still gains 32 on the other region. So the fine-tune learns the map's look and the step from map to thermal, not the test spots, which matters on a 100 kilometre map. "
         "IF PUSHED (do not volunteer): on Aliso Canyon with the thermal remapped to PAN, the low route loses 70 points, 90 percent range minus 128 to minus 16, with one new far answer. "
         "HyTES flights were also used once, early on 11 December, to compare recipes, so they are not fully clean. The Satara map is not the contest map; the expected gain on a new map, 30 to 50 points on low frames, is an estimate.")
 

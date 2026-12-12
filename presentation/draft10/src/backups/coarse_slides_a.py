@@ -234,7 +234,7 @@ def a_cb5_slide():
         b.append(a_text(f'<b>{v:+d}</b>' if v else '<b>0</b>', bx - 10, zy + 8 + h, 100, 22, extra="text-align:center"))
         b.append(a_text(f'{m} m', bx - 10, zy - 34, 100, 22, "var(--lime)" if m == 160 else "var(--grey)", "text-align:center"))
     b.append(a_text("No other step beats 160 m (exact metadata).", 990, 960, 820, 22, "var(--lime)"))
-    b.append(a_foot("Submitted code, A100, 28.5 s limit. d1, d2: 500 photos each; HyTES: 360 photos never used for tuning. "
+    b.append(a_foot("Submitted code, A100, 28.5 s limit. d1, d2: 500 photos each; HyTES: 360 held-out photos. "
                     "Errors: heading ±10°, height ±10 %. PARAM 820754, 11 Dec."))
     notes = ("Coarse places can be a little off, and fine matching works on a 256 metre tile around each place, so if the true spot "
              "sits near the tile's edge the photo only partly overlaps it. The looks fix that: four copies of the first place moved "
@@ -275,7 +275,7 @@ def a_cb6_slide():
     b.append(f'<div style="position:absolute;left:110px;top:{ly}px;width:{x0 + w - 110}px;height:3px;background:var(--lime)"></div>')
     b.append(a_text("6.1: coarse may answer alone above this line", x0, ly + 8, w, 21, "var(--lime)"))
     b.append(stat_box(1110, 222, 700, 250, "Far first places above the 6.1 bar", "0", "of 90",
-                      "every far first place (d1 22, d2 68) stayed below the bar; slide @@Does the 6.1 bar on z hold outside d1@@ shows where it comes from"))
+                      "every far first place (d1 22, d2 68) stayed below the bar; slide @@Does the 6.1 bar on z hold on other flights@@ shows where it comes from"))
     b.append(stat_box(1110, 500, 700, 250, "Wrong answers sent from them", "0", "",
                       "fine matching found the true location for 64; the rest ended as no match"))
     b.append(stat_box(1110, 778, 700, 200, "Above 6.1", "843 of 843", "right",
@@ -287,7 +287,7 @@ def a_cb6_slide():
              "highest z of a far first place was 5.31, below the 6.1 bar, so none was ever trusted on its own. Those photos went to "
              "fine matching with a longer list; fine found the true location for 64 of them and the rest ended as no match, so no "
              "wrong answer was sent. Above 6.1 the first place was right on all 843 photos. "
-             "IF PUSHED (do not volunteer): this is two flights, d1 and d2; on Thermal-UAV 6 of 2,013 first places above the bar were far (slide @@Does the 6.1 bar on z hold outside d1@@); 9 percent of photos have a far first place, mostly d2 "
+             "IF PUSHED (do not volunteer): this is two flights, d1 and d2; on Thermal-UAV 6 of 2,013 first places above the bar were far (slide @@Does the 6.1 bar on z hold on other flights@@); 9 percent of photos have a far first place, mostly d2 "
              "(68 of 500). The tests that hide the truth on purpose are on the slide about where 6.1 comes from.")
     return slide("".join(b), notes)
 

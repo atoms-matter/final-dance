@@ -158,7 +158,7 @@ def ab7():
     b.append(x_boxes([("How far the level moves", "3.5 ×", "between sensors", "agreeing pairs of the strongest 1 % of wrong places: 89 on one sensor, 308 on another"),
                       ("What does not move", "a ratio", "", "the veto compares two places in the same photo, so it needs no sensor-specific level"),
                       ("Refitted minimum on five datasets", "148", "pairs", "a fresh fit landed next to our fixed 145")], y=745, h=215))
-    b.append(e_foot("Tests of 23 November – 5 December, on the logs and builds of that time."))
+    b.append(e_foot("Tests on the logs and builds of that time."))
     return slide("".join(b), "We did try learning this decision. A small model with four features matched the fixed rules to about 1 percent on held-out data, but it answered wrong places on another sensor that the fixed rules refuse. The reason: it learns how many agreeing pairs a wrong place gets on its training sensor, and that level moves 3.5 times between sensors. A rule refitted on five datasets gained 179 points within noise, "
         "but wrong answers went from 23 to 33. The earlier add-on with extra checks was slower and gained nothing. Interesting side result: the refit's minimum number of pairs landed at 148, right next to our 145. "
         "IF PUSHED (do not volunteer): a bar set relative to the photo's other places looked promising, 7 wrong against 29 on 3,941 photos, but there was no time to test it fully. The same 3.5 times shift is a risk for our fixed 145 too; the veto is the part that does not depend on it.")
