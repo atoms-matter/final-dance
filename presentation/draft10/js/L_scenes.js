@@ -385,8 +385,9 @@
     const e1 = E(t, 4.9, .5), e2 = E(t, 5.2, .5), br = (x1, y, col, lab, f) => { ln(c, [[T[0], y], [mix(T[0], x1, f), y]], 1, col, 3); ln(c, [[T[0], y - 8], [T[0], y + 8]], f, col, 2); ln(c, [[x1, y - 8], [x1, y + 8]], f, col, 2); tx(c, lab, x1 + 14, y, { z: 20, w: 750, col, a: f }); };
     if (e1 > 0) br(M[0], gy + 72, "#313C37", "41 m off", e1); if (e2 > 0) br(Bp[0], gy + 102, C.k, "26 m off", e2); tx(c, "at 2.4–2.9 km", T[0] - 12, gy + 87, { z: 17, w: 700, col: C.g, al: "right", a: e1 });
     const fb = B(t, 3.3); box(c, 110, 836, 600, 76, { f: fb, st: C.k, lw: 3 }); tx(c, "nadir = G − h · tan θ", 410, 875, { z: 36, w: 800, al: "center", a: fb });
-    up(c, "nadir: the ground point straight below the drone · h from the GLO-30 DEM", 110, 938, t, 3.5, { z: 18, col: C.g }); up(c, "distances: median error on HyTES Winelands, flown at 2.4–2.9 km", 110, 964, t, 5.4, { z: 18, col: C.g });
-    up(c, "GLO-30 DEM gain: +0.084 score on HyTES (1,011 frames) · scale error 12.6 % → 4.0 %", 110, 994, t, 5.6, { z: 19, w: 750, col: C.k });
+    up(c, "G: matched ground point · h: height above ground (GLO-30 DEM)", 110, 932, t, 3.5, { z: 17, col: C.g });
+    up(c, "θ: blended camera tilt from nadir · nadir: drone ground position (Winelands 2.4–2.9 km)", 110, 956, t, 4.2, { z: 17, col: C.g });
+    up(c, "GLO-30 DEM gain: +0.084 score on HyTES (1,011 frames) · scale error 12.6 % → 4.0 %", 110, 986, t, 5.6, { z: 18, w: 750, col: C.k });
     // the two tilts and the blend (top right)
     const cx = [780, 1130, 1480], cw = 330, cy = 300, ch = 330;
     const cards = [["Metadata", "Metadata tilt", "Pitch and roll logged with every photo; close, but slightly off.", 3.4], ["From the match", "PnP tilt", "Matched points placed on 3D terrain; solve the camera angle that best fits them.", 4], ["Blend", "Weigh both", "The more precise one counts for more; PnP is ignored if it disagrees too much with the metadata tilt.", 4.8]];
