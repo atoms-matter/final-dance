@@ -87,7 +87,7 @@
     if (a) { a.classList.remove("active"); a.querySelectorAll("video").forEach(v => v.pause()); if (mode !== "cut") { a.classList.add("leaving", mode); if (back) a.classList.add("back"); clearTimeout(a.tm); a.tm = setTimeout(() => a.classList.remove("leaving"), 720); } }
     cur = i; setBuild(back ? parseInt(b.dataset.builds || "0", 10) : 0); void b.offsetWidth; b.classList.add("active"); if (mode !== "cut") b.classList.add(mode); if (back) b.classList.add("back");
     t0 = performance.now() + (mode === "cut" ? 350 : 150);
-    if (world) { wc.classList.add("on"); const A = a?.dataset.shot, Z = b.dataset.shot; clearTimeout(show.tm); if (Z) { const jump = A && ["stack", "straight", "relief", "d3", "d7"].some(k => k === A || k === Z) && !(A === "d2" && Z === "stack"); if (jump) { wc.style.opacity = 0; show.tm = setTimeout(() => { world.shot(Z, true); wc.style.opacity = 1; }, 320); t0 += 320; } else { wc.style.opacity = 1; world.shot(Z, !A); } } }
+    if (world) { wc.classList.add("on"); const A = a?.dataset.shot, Z = b.dataset.shot; wc.style.filter = Z === "stack" ? "brightness(1.7) contrast(1.12) saturate(1.15)" : ""; clearTimeout(show.tm); if (Z) { const jump = A && ["stack", "straight", "relief", "d3", "d7"].some(k => k === A || k === Z) && !(A === "d2" && Z === "stack"); if (jump) { wc.style.opacity = 0; show.tm = setTimeout(() => { world.shot(Z, true); wc.style.opacity = 1; }, 320); t0 += 320; } else { wc.style.opacity = 1; world.shot(Z, !A); } } }
     b.querySelectorAll("[data-count]").forEach(countUp); setNav(i); history.replaceState(null, "", "#" + (i + 1)); present();
   }
   function go(i) {

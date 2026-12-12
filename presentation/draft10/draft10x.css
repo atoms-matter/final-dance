@@ -45,3 +45,6 @@ html.export .slide.f { background: linear-gradient(rgba(9,12,11,.5), rgba(9,12,1
 
 /* page 04: the 3D stack darkens as it builds, so the soft map background sits behind the left column and fades out before the stack */
 .slide .bgfill { position: absolute; inset: 0; background: url("assets/bg_blur.jpg") center / cover no-repeat; opacity: .55; filter: brightness(1.15); pointer-events: none; z-index: 0; -webkit-mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); }
+
+/* page 04: the map stack drawn brighter so it reads on a projector (live canvas: deck.js; still picture: here) */
+.slide[data-shot="stack"] .wstill { filter: brightness(1.7) contrast(1.12) saturate(1.15); }
