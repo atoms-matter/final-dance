@@ -108,3 +108,10 @@ Rectified query everywhere = the true rectification (lens undistorted, tilt remo
 - 07: "Into LoFTR" shows the rectified photo and the 640 × 480 map window large.
 - Background: a text-free still of the deck's own 3D title view (world shot "title"), lightly blurred, 21 % over the page colour.
 - Transition: a swipe (clip-path wipe from the right with a lime leading line; mirrored going back).
+
+## Round 7 (12 Dec)
+- 10 chart (page-11 bar style), with vs without the blend, same photos: dev1 0.934 → 0.961 (final-build logs, +132 points); dev2 0.809 → 0.904 (logs, +475);
+  HyTES Winelands (hif_WinelandsBox2ZA_tc_hi, 60 frames) 0.778 → 0.913; Thermal-UAV 0.945 → 0.944 (PARAM pose_ablation_1206, scratch hysite.py).
+  All 15 HyTES sites: 0.756 → 0.763 (+0.7); 13 sites without Cederberg / St Helena: 0.686 → 0.732 (+4.6). The report's Fig. 20 prints dev2 +8.2 and HyTES (pos.) +5.0; the submitted build's numbers are +9.5 and +4.6 (FINE-ALL doubt A1).
+- 10 diagram: true nadir vs where the answer lands, dev2 medians 12 m (metadata tilt only) vs 7.9 m (blend).
+- Logo 74 px on every page; background strength 27 %; page 04 photo tiles spaced.

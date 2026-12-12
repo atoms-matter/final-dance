@@ -371,13 +371,21 @@
 
   // ----- answer correction: geometry, the two tilts, the blend, and what it buys
   S.corr = (c, t) => {
-    // geometry (left)
-    const gy = 740, D = [300, 350], G = [600, gy], P = [300, gy]; ln(c, [[110, gy], [700, gy]], E(t, .2, .6), C.g, 3); drone(c, ...D, .9, -.2 * E(t, .4, .6), C.t, t);
-    ln(c, [[D[0] + 10, D[1] + 18], G], E(t, .7, .6), C.t, 3); const g = B(t, 1.3); dot(c, ...G, 11 * g, C.t); tx(c, "G", G[0], gy + 38, { z: 34, w: 800, a: g, al: "center" }); 
-    ln(c, [[D[0], D[1] + 24], P], E(t, 1.5, .6), C.g, 3, [10, 10]); tx(c, "h", D[0] - 30, 560, { z: 40, w: 700, a: E(t, 1.8) }); c.save(); c.strokeStyle = C.k; c.lineWidth = 4; c.beginPath(); c.arc(D[0], D[1] + 18, 110, Math.PI / 2, Math.PI / 2 - .79 * E(t, 2, .5), true); c.stroke(); c.restore(); tx(c, "θ", D[0] + 52, D[1] + 150, { z: 38, w: 700, col: C.k, a: E(t, 2.2) });
-    arrow(c, [G[0] - 16, gy], [P[0] + 16, gy], E(t, 2.6, .7), C.k, 7); const p = B(t, 3.35); dot(c, ...P, 14 * p, C.k); tx(c, "nadir", P[0], gy + 38, { z: 30, w: 800, col: C.k, a: p, al: "center" });
-    const fb = B(t, 3.3); box(c, 110, 816, 600, 80, { f: fb, st: C.k, lw: 3 }); tx(c, "nadir = G − h · tan θ", 410, 857, { z: 38, w: 800, al: "center", a: fb });
-    up(c, "nadir: the ground point straight below the drone", 110, 925, t, 3.5, { z: 21, col: C.g }); up(c, "G: where the camera looked · h: height above ground (GLO-30 DEM)", 110, 953, t, 3.6, { z: 21, col: C.g });
+    // geometry (left): step back from G to the nadir; then where the metadata-only answer lands vs the blended one (dev2 medians)
+    const gy = 690, D = [260, 330], G = [690, gy], T = [260, gy], kpm = 17, M = [T[0] + 12 * kpm, gy], Bp = [T[0] + 7.9 * kpm, gy];
+    ln(c, [[110, gy], [730, gy]], E(t, .2, .6), C.g, 3); drone(c, ...D, .9, -.2 * E(t, .4, .6), C.t, t);
+    ln(c, [[D[0] + 10, D[1] + 18], G], E(t, .7, .6), C.t, 3); const g = B(t, 1.3); dot(c, ...G, 11 * g, C.t); tx(c, "G", G[0], gy + 36, { z: 32, w: 800, a: g, al: "center" });
+    ln(c, [[D[0], D[1] + 24], T], E(t, 1.5, .6), C.g, 3, [10, 10]); tx(c, "h", D[0] - 30, 520, { z: 38, w: 700, a: E(t, 1.8) });
+    c.save(); c.strokeStyle = C.k; c.lineWidth = 4; c.beginPath(); c.arc(D[0], D[1] + 18, 100, Math.PI / 2, Math.PI / 2 - .79 * E(t, 2, .5), true); c.stroke(); c.restore(); tx(c, "θ", D[0] + 48, D[1] + 138, { z: 36, w: 700, col: C.k, a: E(t, 2.2) });
+    const tf = B(t, 2.4); ring(c, ...T, 15 * tf, C.t, 3); tx(c, "true nadir", T[0], gy + 36, { z: 20, w: 750, a: tf, al: "center" });
+    // metadata-only step back lands short of the true nadir; the blend lands closer
+    arrow(c, [G[0] - 14, gy - 22], [M[0] + 12, gy - 22], E(t, 2.8, .7), "#9FB0A8", 5); const mf = B(t, 3.5); dot(c, M[0], gy, 10 * mf, "#9FB0A8"); tx(c, "metadata only", M[0] + 4, gy - 46, { z: 18, col: "#9FB0A8", a: mf, al: "center" });
+    arrow(c, [G[0] - 14, gy - 4], [Bp[0] + 12, gy - 4], E(t, 3.9, .7), C.k, 5); const bf = B(t, 4.6); dot(c, Bp[0], gy, 11 * bf, C.k); tx(c, "blend", Bp[0] - 6, gy - 74, { z: 19, w: 750, col: C.k, a: bf, al: "center" }); ln(c, [[Bp[0], gy - 62], [Bp[0], gy - 14]], bf, C.k, 2, [4, 4]);
+    // distance to the true nadir, dev2 medians
+    const e1 = E(t, 4.9, .5), e2 = E(t, 5.2, .5), br = (x1, y, col, lab, f) => { ln(c, [[T[0], y], [mix(T[0], x1, f), y]], 1, col, 3); ln(c, [[T[0], y - 8], [T[0], y + 8]], f, col, 2); ln(c, [[x1, y - 8], [x1, y + 8]], f, col, 2); tx(c, lab, x1 + 14, y, { z: 20, w: 750, col, a: f }); };
+    if (e1 > 0) br(M[0], gy + 72, "#9FB0A8", "12 m off", e1); if (e2 > 0) br(Bp[0], gy + 102, C.k, "7.9 m off", e2);
+    const fb = B(t, 3.3); box(c, 110, 836, 600, 76, { f: fb, st: C.k, lw: 3 }); tx(c, "nadir = G − h · tan θ", 410, 875, { z: 36, w: 800, al: "center", a: fb });
+    up(c, "nadir: the ground point straight below the drone · h from the GLO-30 DEM", 110, 940, t, 3.5, { z: 19, col: C.g }); up(c, "distances: dev2 median error, metadata tilt only vs with the blend", 110, 966, t, 5.4, { z: 19, col: C.g });
     // the two tilts and the blend (top right)
     const cx = [780, 1130, 1480], cw = 330, cy = 300, ch = 330;
     const cards = [["Metadata", "Metadata tilt", "Pitch and roll logged with every photo; off by about a degree.", 3.4], ["From the match", "PnP tilt", "Matched points placed on 3D terrain; solve the camera angle that best fits them.", 4], ["Blend", "Weigh both", "The more precise one counts for more; PnP is ignored if > 3° from the metadata tilt.", 4.8]];
@@ -390,14 +398,17 @@
       const gs = (m, sg, col, fill) => { c.save(); c.beginPath(); for (let x = x0; x <= x1; x += 3) { const v = yb - H / sg * Math.exp(-Math.pow((x - m) / sg, 2) / 2); x === x0 ? c.moveTo(x, v) : c.lineTo(x, v); } c.strokeStyle = col; c.lineWidth = 3; c.stroke(); if (fill) { c.lineTo(x1, yb); c.lineTo(x0, yb); c.fillStyle = fill; c.fill(); } c.restore(); };
       ln(c, [[x0, yb], [x1, yb]], 1, C.l, 2); gs(mi, si, C.g); gs(mp, sp, C.t); gs(mf, sf, C.k, "rgba(140,198,63,.2)"); ln(c, [[mf, yb], [mf, yb - H / sf]], 1, C.k, 2, [5, 5]);
       tx(c, "metadata", mi, yb - H / si - 14, { z: 16, col: C.g, al: "center" }); tx(c, "PnP", mp, yb - H / sp - 14, { z: 16, al: "center" }); tx(c, "blend", mf, yb - H / sf - 14, { z: 17, w: 750, col: C.k, al: "center" }); });
-    // with vs without the blend, same photos: score bars per dataset, median error under each pair
-    tx(c, "With and without the blend", 780, 672, { z: 28, w: 750, a: O(t, 5.6) }); tx(c, "score on the same photos · median error below", 780, 702, { z: 18, col: C.g, a: O(t, 5.6) });
-    [["metadata tilt only", "#9FB0A8"], ["with the blend", C.k]].forEach(([n, col], i) => { const lx = 1430 + i * 200; c.fillStyle = col; c.globalAlpha = O(t, 5.7); c.fillRect(lx, 694, 16, 16); c.globalAlpha = 1; tx(c, n, lx + 24, 702, { z: 17, col: C.g, a: O(t, 5.7) }); });
-    const z0 = 902, kh = 148, setsB = [["dev2", .809, .904, "12 → 7.9 m"], ["P4", .763, .834, "18.1 → 15.8 m"], ["HyTES", .756, .763, "23 → 25 m"], ["Thermal-UAV", .945, .944, "2.9 → 3.0 m"]];
-    ln(c, [[780, z0], [1810, z0]], E(t, 5.7, .4), C.g, 2);
-    setsB.forEach(([n, a0, a1, me], i) => { const gx = 800 + i * 255, f0 = E(t, 6 + i * .3, .6), f1 = E(t, 6.25 + i * .3, .6);
-      [[a0, "#9FB0A8", f0], [a1, C.k, f1]].forEach(([v, col, f], j) => { const x = gx + j * 92, h = v * kh * f; c.fillStyle = col; c.fillRect(x, z0 - h, 80, h); tx(c, v.toFixed(3), x + 40, z0 - h - 16, { z: 19, w: 750, m: 1, al: "center", col: j ? C.k : C.t, a: f }); });
-      tx(c, n, gx + 86, z0 + 26, { z: 21, w: 750, al: "center", a: f0 }); tx(c, me, gx + 86, z0 + 52, { z: 16, col: C.g, al: "center", a: f0 }); });
+    // with vs without the blend, same photos: bars styled like page 11
+    tx(c, "With and without the blend", 780, 672, { z: 28, w: 750, a: O(t, 5.6) }); tx(c, "score on the same photos", 780, 702, { z: 18, col: C.g, a: O(t, 5.6) });
+    [["metadata tilt only", ["#5E6F66", "#33403D"]], ["with the blend", ["#A8DB62", "#5E8A2A"]]].forEach(([n, gc], i) => { const lx = 1430 + i * 200, gr = c.createLinearGradient(0, 694, 0, 710); gr.addColorStop(0, gc[0]); gr.addColorStop(1, gc[1]); c.fillStyle = gr; c.globalAlpha = O(t, 5.7); c.fillRect(lx, 694, 16, 16); c.globalAlpha = 1; tx(c, n, lx + 24, 702, { z: 17, col: C.g, a: O(t, 5.7) }); });
+    const z0 = 912, kh = 150, setsB = [["dev1", .934, .961], ["dev2", .809, .904], ["HyTES*", .778, .913], ["Thermal-UAV", .945, .944]];
+    ln(c, [[780, z0], [1810, z0]], E(t, 5.7, .4), C.l, 2);
+    setsB.forEach(([n, a0, a1], i) => { const gx = 806 + i * 255, f0 = E(t, 6 + i * .3, .7), f1 = E(t, 6.3 + i * .3, .7);
+      [[a0, ["#5E6F66", "#33403D"], "rgba(140,154,152,.15)", f0], [a1, ["#A8DB62", "#5E8A2A"], "rgba(140,198,63,.18)", f1]].forEach(([v, gc, sh, f], j) => { const x = gx + j * 96, h = v * kh * f; if (h <= 0) return;
+        c.fillStyle = sh; c.fillRect(x + 10, z0 - h - 7, 78, h + 7); const gr = c.createLinearGradient(0, z0 - h, 0, z0); gr.addColorStop(0, gc[0]); gr.addColorStop(1, gc[1]); c.fillStyle = gr; c.fillRect(x, z0 - h, 78, h);
+        tx(c, v.toFixed(3), x + 39, z0 - h - 18, { z: j ? 22 : 19, w: 800, al: "center", col: j ? C.k : C.t, a: f }); });
+      tx(c, n, gx + 87, z0 + 26, { z: 21, w: 750, al: "center", a: f0 }); });
+    up(c, "* HyTES Winelands site. Over all 15 HyTES sites the blend adds +0.7 points; two sites lose. Thermal-UAV: camera points straight down.", 780, 966, t, 7.4, { z: 16, col: C.g });
   };;
 
   // ----- preprocessing extras: zoom levels and the 5 km disc (left of the 3D stack)
@@ -533,13 +544,13 @@
     [["≈ 180 GB", "100 × 100 km"], ["≈ 45 GB", "50 × 50 km test map"]].forEach(([size, area], i) => { const xx = x0 + i * 300; tx(c, size, xx, 452, { z: 46, w: 800, col: C.k, a: storage }); tx(c, area, xx, 488, { z: 19, col: C.g, a: storage }); });
     head("Each photo, as it arrives", 566, 2);
     // the four stages are the engine's own lens + tilt mesh for this frame (EX.mesh): raw, undistorted, tilt removed, north-up
-    const stages = [["Raw frame", [0, 0, 0], .9, [-2, 3]], ["Undistorted", [1, 0, 0], .64, [-3, 4]], ["Tilt removed", [1, 1, 0], .58, [-24, -5]], ["Nadir, north-up", [1, 1, 1], .37, [-13, -30]]], TY = 594, TW = 160, TH = 128;
+    const stages = [["Raw frame", [0, 0, 0], .84, [-2, 3]], ["Undistorted", [1, 0, 0], .59, [-3, 4]], ["Tilt removed", [1, 1, 0], .54, [-24, -5]], ["Nadir, north-up", [1, 1, 1], .35, [-13, -30]]], TY = 594, TW = 150, TH = 122;
     stages.forEach(([label, k, sc, o], i) => {
-      const xx = x0 + i * 200, f = E(t, 2.2 + i * .35, .5), cx = xx + TW / 2 - o[0] * sc, cy = TY + TH / 2 - o[1] * sc;
+      const xx = x0 + i * 182, f = E(t, 2.2 + i * .35, .5), cx = xx + TW / 2 - o[0] * sc, cy = TY + TH / 2 - o[1] * sc;
       al(c, f, () => { c.fillStyle = "#0E1314"; c.fillRect(xx, TY, TW, TH); c.strokeStyle = i === 3 ? rgba(C.k, .55) : "#253033"; c.lineWidth = i === 3 ? 2 : 1; c.strokeRect(xx + .5, TY + .5, TW - 1, TH - 1); });
       warpMesh(c, im.str, cx, cy, sc, ...k, f);
       tx(c, label, xx + TW / 2, TY + TH + 24, { z: 20, w: i === 3 ? 750 : 400, a: f, al: "center", col: i === 3 ? C.k : C.t });
-      if (i) arrow(c, [xx - 32, TY + TH / 2], [xx - 8, TY + TH / 2], f, C.k, 3);
+      if (i) arrow(c, [xx - 26, TY + TH / 2], [xx - 7, TY + TH / 2], f, C.k, 3);
     });
     tx(c, "16-bit values stretched 1st–99th percentile, then corrected with the photo’s metadata", x0, TY + TH + 58, { z: 18, col: C.g, a: O(t, 2.8) });
     head("Height above the ground", 840, 3);
