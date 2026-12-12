@@ -732,7 +732,7 @@
         tx(c, ours ? "**" : "*", labelX + labelWidth + 4, y - 9, { z: 18, w: 750, a: f, col: ours ? C.k : C.t });
       }
     });
-    const g = O(t, 3.4); [["4.6 → 8.7", "points per pair, pretrained → ours"], ["29 → 20 ms", "per pair on A100, pretrained → ours"]].forEach(([a, b], i) => { tx(c, a, 760, 385 + i * 84, { z: 34, w: 800, col: C.k, a: g }); tx(c, b, 760, 419 + i * 84, { z: 20, col: C.g, a: g }); });
+    const g = O(t, 3.4); [["4.6 → 8.7", "points per pair, pretrained → ours"], ["29 → 20 ms", "per pair on A100, pretrained → ours"]].forEach(([a, b], i) => { tx(c, a, 700, 350 + i * 84, { z: 34, w: 800, col: C.k, a: g }); tx(c, b, 700, 384 + i * 84, { z: 20, col: C.g, a: g }); });
     up(c, "Held-out thermal–satellite pairs, each matcher tested on its own.", 110, 927, t, 3.6, { z: 20, col: C.g });
     up(c, "* Thermal-SAT base: MINIMA-LoFTR, coarse transformer tuned on Thermal-UAV.", 110, 957, t, 3.6, { z: 20, col: C.g });
     up(c, "** Low-altitude adapter below 1 km, fine-tuned backbone at 1 km and above.", 110, 987, t, 3.6, { z: 20, col: C.g });
