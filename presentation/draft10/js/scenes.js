@@ -563,7 +563,18 @@
   };
 
   // ----- 05 coarse retrieval, three rankers side by side (no heading)
-  const twoBox = (c, x, y, w, h, did, goal, f) => { box(c, x, y, w, h, { f, fill: "rgba(140,198,63,.06)", st: "#3F5226" }); if (f <= .05) return; mono(c, "WHAT WE DID", x + 20, y + 30, f); let yy = y + 66; did.forEach(s => { yy += wrapTx(c, s, x + 20, yy, w - 40, { z: 22, a: f }) * 28 + 6; }); mono(c, "GOAL", x + 20, yy + 14, f); wrapTx(c, goal, x + 20, yy + 50, w - 40, { z: 22, col: C.k, w: 600, a: f }); };
+  const trainingCard = { top: 690, height: 258, inset: 20, heading: 30, body: 66 };
+  const twoBox = (c, x, width, did, goal, f) => {
+    const { top, height, inset, heading, body } = trainingCard;
+    box(c, x, top, width, height, { f, fill: "rgba(140,198,63,.06)", st: "#3F5226" });
+    if (f <= .05) return;
+    const textX = x + inset, textWidth = width - 2 * inset;
+    mono(c, "Fine Tuning", textX, top + heading, f);
+    let yy = top + body;
+    did.forEach(s => { yy += wrapTx(c, s, textX, yy, textWidth, { z: 22, a: f }) * 28 + 6; });
+    mono(c, "GOAL", textX, yy + 14, f);
+    wrapTx(c, goal, textX, yy + 50, textWidth, { z: 22, col: C.k, w: 600, a: f });
+  };
   S.rank3 = (c, t) => {
     const X = [110, 700, 1290], W = 520;
     colHead(c, "01", "Token search", "our own: dense patch search", X[0], 150, t, .1);
@@ -578,7 +589,7 @@
     if (t > 2.2) ring(c, best + 36, my + 46, 46 + (t < 40 ? pulse(t) * 10 : 0), rgba(C.k, t < 40 ? 1 - pulse(t) * .6 : 1), 3);
     mono(c, "STORED MAP TOKENS", X[0], my - 12, E(t, 1.4), C.g);
     up(c, "The photo’s token grid slides over the map’s;", X[0], 616, t, 1.8, { z: 22 }); up(c, "the best overlaps become candidates.", X[0], 642, t, 1.9, { z: 22 }); up(c, "18 versions: 3 headings × 3 scales × 2 polarities", X[0], 666, t, 2, { z: 18, col: C.g });
-    twoBox(c, X[0], 690, W, 258, ["LoRA (rank 4) on DINOv2 blocks 1–9, photo side only; folded into the weights at load.", "HyTES + Thermal-UAV, loss on the z-score."], "The true place stands out more: higher z there, look-alike peaks pushed down.", B(t, 2, .5));
+    twoBox(c, X[0], W, ["LoRA (rank 4) on DINOv2 blocks 1–9, photo side only; folded into the weights at load.", "HyTES + Thermal-UAV, loss on the z-score."], "The true place stands out more: higher z there, look-alike peaks pushed down.", B(t, 2, .5));
     colHead(c, "02", "BoQ + MegaLoc", "pretrained place recognition", X[1], 150, t, .45);
     const vp = [X[1], 330]; cover(c, im.th, vp[0], vp[1], 110, 111, E(t, .7));
     arrow(c, [vp[0] + 118, vp[1] + 55], [vp[0] + 150, vp[1] + 55], E(t, .9, .3), C.k, 3);
@@ -587,13 +598,30 @@
     for (let i = 0; i < 14; i++) { const b = .25 + .75 * Math.abs(Math.sin(i * 2.3 + 1 + (t < 40 ? t * .9 : 0))), f = cl((t - 1.5) * 3 - i * .1); c.fillStyle = C.k; c.fillRect(vp[0] + 420 + i * 7, vp[1] + 100 - 80 * b * f, 5, 80 * b * f); }
     for (let i = 0; i < 8; i++) { const x = X[1] + (i % 4) * 130, y = 460 + (i / 4 | 0) * 66, f = B(t, 1.7 + i * .05, .4), best = i === 5, lit = t > 2.6 && best; if (f <= 0) continue; c.globalAlpha = cl(f) * (t > 2.6 && !best ? .4 : 1); c.drawImage(im.near, 300 + i * 150, 300 + (i % 3) * 200, 300, 160, x, y, 112, 52); if (lit) { c.strokeStyle = C.k; c.lineWidth = 4; c.strokeRect(x - 2, y - 2, 116, 56); } c.globalAlpha = 1; }
     up(c, "The map windows that fit best rank first.", X[1], 600, t, 2.7, { z: 22, col: C.g });
-    twoBox(c, X[1], 690, W, 258, ["Photo-side LoRA (rank 8); the released map-side model is kept, so the map bank needs no rebuild.", "Contrastive (InfoNCE) on thermal–map pairs."], "A thermal photo’s vector lands next to its own map window.", B(t, 2.4, .5));
+    twoBox(c, X[1], W, ["Photo-side LoRA (rank 8); the released map-side model is kept, so the map bank needs no rebuild.", "Contrastive (InfoNCE) on thermal–map pairs."], "A thermal photo’s vector lands next to its own map window.", B(t, 2.4, .5));
     colHead(c, "03", "CFOG edges", "hand-built edge descriptor", X[2], 150, t, .8);
     const ep = [X[2], 330]; pic(c, im.cfp, ep[0], ep[1], 110, 110, E(t, 1));
     c.save(); c.translate(ep[0] + 175, ep[1] + 55); for (let i = 0; i < 9; i++) { const a = -i * Math.PI / 9, on = i === ((t * 5) | 0) % 9; ln(c, [[-44 * Math.cos(a), -44 * Math.sin(a)], [44 * Math.cos(a), 44 * Math.sin(a)]], E(t, 1.1 + i * .03, .3), on ? C.k : "rgba(140,198,63,.4)", on ? 5 : 3); } c.restore();
     tx(c, "9 edge directions,", ep[0] + 250, ep[1] + 38, { z: 24, a: E(t, 1.3) }); tx(c, "dark↔bright treated alike", ep[0] + 250, ep[1] + 70, { z: 22, col: C.g, a: E(t, 1.3) });
-    [["CFOG fine", "closest to the photo’s own scale"], ["CFOG coarse", "twice as coarse"], ["Structural", "also weighs edge strength"]].forEach(([a, b], i) => { const y = 470 + i * 58, f = B(t, 1.5 + i * .2, .4); box(c, X[2], y, W, 50, { f, st: C.l }); al(c, f, () => { c.save(); c.translate(X[2] + 30, y + 25); [0, 1, 2].forEach(k => ln(c, [[-14 + k * 10, 12], [-4 + k * 10, -12]], 1, C.k, 3)); c.restore(); tx(c, a, X[2] + 70, y + 26, { z: 24, w: 700 }); tx(c, b, X[2] + 230, y + 26, { z: 20, col: C.g }); }); });
-    const nf = B(t, 2.8, .5); box(c, X[2], 690, W, 258, { f: nf, st: C.l }); al(c, nf, () => { mono(c, "NO TRAINING", X[2] + 20, 748, 1); tx(c, "Pure maths, scanned over the whole 5 km disc.", X[2] + 20, 810, { z: 22 }); });
+    const descriptionX = X[2] + 246;
+    [["CFOG fine", "closest to the photo’s scale"], ["CFOG coarse", "twice as coarse"], ["Structural", "also weighs edge strength"]].forEach(([title, description], i) => {
+      const y = 470 + i * 58, centerY = y + 25, f = B(t, 1.5 + i * .2, .4);
+      box(c, X[2], y, W, 50, { f, st: C.l });
+      al(c, f, () => {
+        c.save();
+        c.translate(X[2] + 30, centerY);
+        [0, 1, 2].forEach(k => ln(c, [[-14 + k * 10, 12], [-4 + k * 10, -12]], 1, C.k, 3));
+        c.restore();
+        tx(c, title, X[2] + 70, centerY, { z: 24, w: 700 });
+        tx(c, description, descriptionX, centerY, { z: 20, col: C.g });
+      });
+    });
+    const nf = B(t, 2.8, .5);
+    const { top, height, inset, heading, body } = trainingCard;
+    const textX = X[2] + inset;
+    box(c, X[2], top, W, height, { f: nf, st: C.l });
+    mono(c, "NO TRAINING", textX, top + heading, nf);
+    tx(c, "Pure maths, scanned over the whole 5 km disc.", textX, top + body, { z: 22, a: nf });
   };
 
   // ----- 06 candidate selection
@@ -619,10 +647,10 @@
     tx(c, "Diagonal looks", 1060, 316, { z: 36, w: 800, a: O(t, .8) });
     tx(c, "#1 is often the right place, a little off-centre.", 1060, 356, { z: 21, a: O(t, 1) }); tx(c, "Four extra crops, 160 m along the diagonals, re-centre it.", 1060, 384, { z: 21, col: C.g, a: O(t, 1.1) });
     const mx = 1060, my = 410, ms = 380; cover(c, im.near, mx, my, ms, ms, E(t, 1) * .55, 500, 500, 1048, 1048);
-    const cs = 210, dd = 40, cx0 = mx + ms / 2, cy0 = my + ms / 2, tr = [cx0 + 92, cy0 - 84];
+    const cs = 210, dd = 40, cx0 = mx + ms / 2, cy0 = my + ms / 2, tr = [cx0 + 44, cy0 - 36];
     const f1 = E(t, 1.3, .4); c.strokeStyle = C.t; c.lineWidth = 4; c.globalAlpha = f1; c.strokeRect(cx0 - cs / 2, cy0 - cs / 2, cs, cs); c.globalAlpha = 1; tx(c, "#1", cx0 - cs / 2 + 8, cy0 - cs / 2 + 18, { z: 20, w: 700, a: f1 });
-    const tf2 = B(t, 1.6); dot(c, ...tr, 9 * tf2, C.t); ring(c, ...tr, 9 * tf2, C.bg, 2); tx(c, "truth", tr[0] - 14, tr[1] - 18, { z: 20, w: 700, al: "right", a: tf2 });
     [[1, -1], [-1, -1], [1, 1], [-1, 1]].forEach(([sx2, sy2], i) => { const f = B(t, 2 + i * .15, .4), x = cx0 + sx2 * dd, y = cy0 + sy2 * dd, hit = i === 0; if (f <= 0) return; c.save(); c.globalAlpha = cl(f); c.strokeStyle = hit && t > 2.9 ? C.k : "rgba(140,198,63,.6)"; c.lineWidth = hit && t > 2.9 ? 5 : 2; c.setLineDash(hit && t > 2.9 ? [] : [10, 8]); c.strokeRect(x - cs / 2, y - cs / 2, cs, cs); c.restore(); arrow(c, [cx0, cy0], [cx0 + sx2 * (dd - 4), cy0 + sy2 * (dd - 4)], E(t, 1.9 + i * .15, .3), C.k, 2); });
+    const tf2 = B(t, 1.6); dot(c, ...tr, 9 * tf2, C.k); ring(c, ...tr, 9 * tf2, C.bg, 2); tx(c, "truth", tr[0] - 14, tr[1] - 18, { z: 20, w: 700, al: "right", a: tf2 });
     tx(c, "crop ≈ 600 m; shift 160 m (113 m per axis)", mx, my + ms + 28, { z: 18, col: C.g, a: E(t, 2.2) });
     const gx = 1500, g0 = 760, gH = 270, k = gH / 160; tx(c, "Points gained", gx, 432, { z: 24, w: 700, a: E(t, 3.1) }); tx(c, "over no looks, by shift", gx, 460, { z: 19, col: C.g, a: E(t, 3.1) });
     ln(c, [[gx, g0], [gx + 300, g0]], E(t, 3.2, .4), C.g, 2);
@@ -635,13 +663,31 @@
   S.fine1 = (c, t) => {
     // Keep the matcher story looping while the slide is on screen.
     t %= 40;
-    const X0 = 170, Y0 = 860, X1 = 960, lx = v => X0 + (Math.log(v) - Math.log(14)) / (Math.log(66) - Math.log(14)) * (X1 - X0), ly = v => Y0 - (v - 2) / 7.4 * 500;
+    const X0 = 130, Y0 = 860, X1 = 920, lx = v => X0 + (Math.log(v) - Math.log(14)) / (Math.log(66) - Math.log(14)) * (X1 - X0), ly = v => Y0 - (v - 2) / 7.4 * 500;
     ln(c, [[X0, 340], [X0, Y0], [X1, Y0]], E(t, .2, .6), C.g, 3); tx(c, "↑ points per image pair (out of 10)", X0 + 14, 336, { z: 22, col: C.g, a: E(t, .4) }); tx(c, "time per image pair (ms, log) →", X1, Y0 + 32, { z: 22, col: C.g, a: E(t, .4), al: "right" });
     [["XoFTR", 48, 2.67], ["EDM", 17, 3.15], ["ALIKED + LightGlue", 38, 3.45], ["ELoFTR", 58, 3.7]].forEach(([n, a, b], i) => { const f = B(t, .6 + i * .15); dot(c, lx(a), ly(b), 10 * f, "#5E6F66"); tx(c, n, lx(a) + (a > 50 ? -14 : 18), ly(b) + (a > 50 ? -26 : 0), { z: 22, col: C.g, a: f, al: a > 50 ? "right" : "left" }); });
     const P = [["Public MINIMA-LoFTR", 29, 4.64], ["Thermal-SAT base", 28, 6.87], ["Our two matchers", 20, 8.73]].map(([n, a, b]) => [n, lx(a), ly(b)]);
-    P.forEach(([n, x, y], i) => { const d = 1.4 + i * .9, f = B(t, d); if (i) { const p0 = [P[i - 1][1], P[i - 1][2]], q = [mix(p0[0], x, .86), mix(p0[1], y, .86)]; arrow(c, [p0[0], p0[1] - 20], q, E(t, d - .45, .45), C.k, 4); } dot(c, x, y, (i === 2 ? 18 : 13) * f, i === 2 ? C.k : C.t); tx(c, n, x + 30, y, { z: i === 2 ? 34 : 28, w: 750, a: f, col: i === 2 ? C.k : C.t }); });
+    P.forEach(([name, x, y], i) => {
+      const d = 1.4 + i * .9, f = B(t, d), ours = i === 2;
+      if (i) {
+        const [, previousX, previousY] = P[i - 1];
+        const end = [mix(previousX, x, .86), mix(previousY, y, .86)];
+        arrow(c, [previousX, previousY - 20], end, E(t, d - .45, .45), C.k, 4);
+      }
+      dot(c, x, y, (ours ? 18 : 13) * f, ours ? C.k : C.t);
+      const labelX = x + (ours ? 30 : 24), labelSize = ours ? 34 : 28;
+      tx(c, name, labelX, y, { z: labelSize, w: 750, a: f, col: ours ? C.k : C.t });
+      if (ours) {
+        c.save();
+        c.font = `750 ${labelSize}px Archivo`;
+        const labelWidth = c.measureText(name).width;
+        c.restore();
+        tx(c, "*", labelX + labelWidth + 4, y - 9, { z: 18, w: 750, a: f, col: C.k });
+      }
+    });
     const g = O(t, 3.4); [["4.6 → 8.7", "points per pair, public → ours"], ["29 → 20 ms", "per pair, public → ours"]].forEach(([a, b], i) => { tx(c, a, 760, 385 + i * 84, { z: 34, w: 800, col: C.k, a: g }); tx(c, b, 760, 419 + i * 84, { z: 20, col: C.g, a: g }); });
     up(c, "Held-out thermal–satellite pairs, each matcher tested on its own.", 110, 925, t, 3.6, { z: 20, col: C.g });
+    up(c, "* Low-altitude adapter below 1 km, fine-tuned backbone at 1 km and above.", 110, 957, t, 3.6, { z: 20, col: C.g });
     ln(c, [[1050, 310], [1050, 960]], E(t, .3, .8), C.l, 2);
     tx(c, "How LoFTR matches", 1100, 320, { z: 36, w: 800, a: O(t, .6) });
     // phase 1 (slow): rectification of the real frame
