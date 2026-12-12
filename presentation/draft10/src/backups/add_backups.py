@@ -835,8 +835,8 @@ for _f in sorted(_glob.glob(os.path.join(HERE, "sections_*.py"))):
 MARK = 'data-bk="q" '   # marks the slides built here, so a re-run replaces only these
 secs = re.findall(r"<section.*?</section>", SRC, re.S)
 _div = [i for i, s in enumerate(secs) if re.match(r'<section class="[^"]*\bs-div\b', s)]
-assert len(_div) == 1, f"expected one Backup divider, found {len(_div)}"
-new = secs[:_div[0] + 1]   # the main slides and the Backup divider, exactly as they are in index.html
+assert _div, "expected a Backup divider"
+new = [s for s in secs if MARK not in s]   # every slide not built here (main slides, the team's own backups), exactly as in index.html
 kept = len(new)
 GROUPS = [("Coarse retrieval", [t for _, t in COARSE]), ("Fine matching", FINE_MATCH), ("Abstention", ABSTAIN),
           ("Answer correction", FINE_POS), ("Data and preprocessing", DATA_PREP), ("Edge: Jetson Orin NX", EDGE_BK)]
@@ -846,7 +846,7 @@ LINK = 'onclick="event.stopPropagation()" style="color:inherit;text-decoration:n
 
 def _section_label(k):
     """Top left of every slide built here: the section it belongs to; a click goes to that section's list."""
-    return (f'<a href="#{_start[k]}" {LINK}position:absolute;left:110px;top:50px;z-index:3;font-size:22px;letter-spacing:.06em;color:var(--lime)">'
+    return (f'<a href="#{_start[k]}" {LINK}position:absolute;left:270px;top:66px;z-index:3;font-size:22px;letter-spacing:.06em;color:var(--lime)">'
             f'{k + 1} · {GROUPS[k][0]}</a>')
 
 
@@ -896,4 +896,4 @@ new = [re.sub(r"@@(.+?)@@", _ref, t) for t in new]
 head = SRC[:SRC.index(secs[0])]
 tail = SRC[SRC.index(secs[-1]) + len(secs[-1]):]
 open(OUT, "w", encoding="utf-8").write(head + "\n\n".join(new) + tail)
-print(f"{len(new)} slides: {kept} main slides and divider, {len(new) - kept - 1 - len(GROUPS)} question backups, 1 contents slide, {len(GROUPS)} dividers")
+print(f"{len(new)} slides: {kept} kept from index.html (main slides and the team's backups), {len(new) - kept - 1 - len(GROUPS)} question backups, 1 contents slide, {len(GROUPS)} dividers")

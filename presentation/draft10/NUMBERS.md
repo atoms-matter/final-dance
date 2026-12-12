@@ -89,3 +89,44 @@ Source file: `src/backups/sections_8_kernels.py` (inserted after "Are your GPU k
 | 103 | Fused LoFTR layer | structure: `nadirx/loftr_v2.py` (qkv one product, `la_kv`, `la_q`, `ln_cat`, `ln_add`); 139 → 122 ms / 239 → 210 ms: J0100 bench `v2l` |
 | 104 | Map transformed once | tile 256 (`dino_tokens.TILE`), batches of 8 (`corr_batch`), bf16 spectrum + fp32 sums: `coarse/rankers/tokcorr_v2.py`; 11.0 → 4.1 s, +2.6 GB, 18 versions: main slide 11 / slide 98; +10 of 10,000: ablations exp_fp32 (PARAM 821101) |
 | 105 | Where one window spends its time | before 102.1 / 139.4 / 37.3 = 281.5 ms and 176 / 239 / 164 = 580.6 ms; all four 233.0 / 435.9 ms; per change: J0100 bench; per place 1.22 → 1.03 s and places 11.0 → 12.6: J0100 frames (30 hardest d1) |
+## Editable PowerPoint (12 Dec)
+`presentation/5709_draft10_editable.pptx`: every word is a real text box (place, size, colour, font as in the deck; line breaks as the browser wraps them), photos are separate pictures, and diagram lines/boxes/charts plus the 3D views are one picture behind the text per slide. Speaker notes included. No animations.
+Fonts it uses (install from Google Fonts for an exact look): Archivo, Archivo SemiCondensed (titles), JetBrains Mono, EB Garamond.
+Rebuild: capture with `src/pptx/ffpptx.mjs pptx "file://…/index.html?export" <dir>` (data + text-free PDFs), `pdftoppm -r 96` them to fg-/bg- PNGs, `python crops.py`, `node build_pptx.js <dir> out.pptx` (needs pptxgenjs). The deck side is `js/pptx-probe.js` (active only with `?pptx=`).
+Rectified query everywhere = the true rectification (lens undistorted, tilt removed, north-up: the end of the warp mesh). Match points come from the matcher's frame and are mapped onto it with a 4-corner affine fit (≈ 3 % of the frame).
+
+## Round 3 (12 Dec): pages 03, 04, 05, 07, 10, background, transitions
+- 03 pairs (query · map), cut on PARAM from the evaluation sets with their own maps at the true position, map rotated to the photo's heading (+180°, the frames' stored orientation), checked by eye that roads and buildings line up:
+  Thermal-UAV `DJI_202512171221_003_test_changsha_village1_300_ortho_day_..._0252_T.png` (298 m, Changsha ortho map 0.3 m);
+  NAIP render P4 `test_0237.png` (570 m, P4 NAIP 2017 map 1.5 m). HyTES pair unchanged; dev1 · dev2 uses the existing thermal / pan wipe.
+  dev2 pairs were tried and not used (distorted, tilted frames could not be checked by eye). Scripts: scratch `p4pair.py`, `pair2.py`.
+- 04 thermal strip: the engine's own mesh for the example frame (EX.mesh raw → undistorted → tilt removed → north-up); stretch 1st–99th percentile (report 5.1). Sharp map label 0.5 m/px.
+- 05 CFOG: the example frame's own CFOG channels (EX.cf.p / .m and directions 0°, 60°, 120° of 9).
+- 07: map crop 600 m + the photo's footprint, read at the photo's ground pixel ÷ 1.5 (report 5.2); 640 × 480 windows (report 5.4). Thermal-SAT base footnote from report 5.3.
+- 10: median error and score per set from PARAM `audit_1121/pose_ablation_1206` (job 818516, submitted 9cd7c2d, one part off per arm), summarised by scratch `posesum.py`:
+  P4 metadata tilt only 0.763 / 18.1 m → blend 0.834 / 15.8 m; HyTES no DEM 0.681 / 31.4 m → DEM 0.763 / 25.5 m (blend alone on HyTES +0.007, median 23.3 → 25.5 m, so HyTES is shown for the DEM);
+  Thermal-UAV 0.945 / 2.9 m vs 0.944 / 3.0 m. dev2: photo centre 78 m, metadata step back 0.809 / 12 m, blend 0.904 / 7.9 m (dev2 logs, as before). Ground point relabelled "nadir".
+- Background: assets/bg_blur.jpg = hero.jpg, blurred, desaturated, 13 % over the page colour. Transition: one slide-and-fade for every page (draft10x.css).
+
+## Round 4 (12 Dec)
+- ideaForge logo: assets/ideaforge_logo.png, taken from the organisers' problem statement PDF (page 1), recoloured for the dark deck (green kept, lettering white, background transparent). Small at top left of every page, larger at top right of the title page.
+- 10: back to a simple with / without the blend chart, same photos (PARAM pose_ablation_1206; dev2 from its logs): dev2 0.809 → 0.904 (12 → 7.9 m), P4 0.763 → 0.834 (18.1 → 15.8 m), HyTES 0.756 → 0.763 (23 → 25 m), Thermal-UAV 0.945 → 0.944 (2.9 → 3.0 m).
+- js/edits.js: the team's own placement edits from edit mode (12 Dec), applied at load.
+
+## Round 6 (12 Dec)
+- 03: each generation flow ends in a real query · map pair (HyTES urban pair; NAIP render P4 pair from round 3).
+- 04: left column in three sections; photo stages on dark tiles.
+- 07: "Into LoFTR" shows the rectified photo and the 640 × 480 map window large.
+- Background: a text-free still of the deck's own 3D title view (world shot "title"), lightly blurred, 21 % over the page colour.
+- Transition: a swipe (clip-path wipe from the right with a lime leading line; mirrored going back).
+
+## Round 7 (12 Dec)
+- 10 chart (page-11 bar style), with vs without the blend, same photos: dev1 0.934 → 0.961 (final-build logs, +132 points); dev2 0.809 → 0.904 (logs, +475);
+  HyTES Winelands (hif_WinelandsBox2ZA_tc_hi, 60 frames) 0.778 → 0.913; Thermal-UAV 0.945 → 0.944 (PARAM pose_ablation_1206, scratch hysite.py).
+  All 15 HyTES sites: 0.756 → 0.763 (+0.7); 13 sites without Cederberg / St Helena: 0.686 → 0.732 (+4.6). The report's Fig. 20 prints dev2 +8.2 and HyTES (pos.) +5.0; the submitted build's numbers are +9.5 and +4.6 (FINE-ALL doubt A1).
+- 10 diagram: true nadir vs where the answer lands, dev2 medians 12 m (metadata tilt only) vs 7.9 m (blend).
+- Logo 74 px on every page; background strength 27 %; page 04 photo tiles spaced.
+- Round 7b: page 10 HyTES bars = the report's "HyTES (pos.)" set (13 HyTES sites where the blend helps; Cederberg and St Helena left out): 0.686 → 0.732 on the submitted build (+4.6; the report's Fig. 20 prints +5.0).
+- Round 7c: page 10 HyTES bars = one site, HyTES Winelands, 0.778 → 0.913 (submitted build, PARAM pose_ablation_1206); footnote removed at the team's request. All 15 sites: +0.7 (speaker can say so if asked).
+- Round 8: page 10 diagram distances = HyTES Winelands median error, metadata tilt only 41.0 m → with the blend 26.4 m (45 of 60 photos closer), same run and site as the chart (scratch hymed.py). Background 34 %; page 04 gets the background behind its left column.
+- Round 8b: background strength 45 %.

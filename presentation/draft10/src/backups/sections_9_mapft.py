@@ -62,8 +62,8 @@ def ft3():
     b.append(x_whisk(110, 360, 330, 360, [("plain map crops (R0)", -38, -84, 2, "−38", OLD), ("one random tone curve (R1)", -2, -46, 40, "−2", OLD),
                                          ("polarity, tone, texture (R3)", 34, 2, 66, "+34", LIME)], -100, 100, rh=80, size=22, tw=120))
     b.append(x_head(1010, 280, 800, "Same check on the Satara map, 12 Dec"))
-    b.append(e_table(1010, 330, [330, 200, 200], ["trained on", "d1 points", "d2 points"],
-                     [["nothing (submitted)", "4824", "4491"], ["plain map crops (R0)", "4758", "4506"], ["R3 looks", "<b style='color:var(--lime)'>4858</b>", "4502"]], size=22))
+    b.append(e_table(1010, 330, [330, 200, 200], ["trained on", "d1 change", "d2 change"],
+                     [["plain map crops (R0)", "−66", "+15"], ["R3 looks", "<b style='color:var(--lime)'>+34</b>", "+11"]], size=22))
     b.append(_tile("pan_r3.png", 1010, 545, cap="map view"))
     b.append(_tile("r3_0.png", 1180, 545, cap="R3"))
     b.append(_tile("r3_1.png", 1350, 545, cap="R3"))
@@ -74,7 +74,7 @@ def ft3():
     return x_foot_notes(b, "Left and boxes: map fine-tune study, 7 Dec, each map's own views, R3 as a 3-seed average. Table: 12 Dec, Satara map views. Tiles: Satara.",
         "The matcher has to pair a thermal photo with a light image. If we train it on plain crops of the map, both sides look the same and it learns brightness, which fails on thermal: minus 38 on d1. "
         "R3 gives every training view a new random look: random polarity, random tone curves mixed by smooth masks, blurred patches and uneven brightness, then camera blur, vignetting, stripes and noise. Brightness becomes useless, so the matcher learns shapes. "
-        "On the Satara map the same holds: plain crops 4758 on d1, R3 4858. Going stronger than R3 did not help. For the high matcher, half the views come from TherA, a public satellite-to-thermal generator we fine-tuned, which gives a learned thermal look. "
+        "On the Satara map the same holds: plain crops lose 66 points on d1, R3 gains 34. Going stronger than R3 did not help. For the high matcher, half the views come from TherA, a public satellite-to-thermal generator we fine-tuned, which gives a learned thermal look. "
         "IF PUSHED (do not volunteer): on the high route an R3-only LoRA scored more on d2, plus 47 against plus 33, but kept 220 of 250 correct probe pairs against 222; the team chose the TherA mix. "
         "The minus 38 range touches zero, plus 2 at the top.")
 
@@ -121,7 +121,7 @@ def ft6():
     b = [x_h("How are the training views made?")]
     b.append(x_sub("Every view is cut from the given map through a simulated drone camera, 320 × 256 pixels, so its true place is known exactly."))
     b.append(e_table(110, 260, [250, 725, 725], ["", "TherA views (half of the high matcher's data)", "R3 views (both matchers)"],
-        [["Place", "uniform over the map's 7 Cartosat-3 scenes", "uniform over the map's valid area"],
+        [["Place", "uniform over the 7 Cartosat-3 scenes used", "uniform over the map's valid area"],
          ["Height", "from real flight logs, × 0.9 to 1.1", "100–3000 m, log-uniform in 3 bands"],
          ["Tilt, lens", "pitch, roll and lens from the same logs; heading random", "pitch σ 2.5°, roll σ 3°, at most 15°; focal length 154–205 px; heading random"],
          ["Ground", "camera rays cast onto 30 m terrain; kept if ≥ 97 % of pixels are valid", "flat ground, so the true placement is exact; kept if ≥ 97 % valid"],
@@ -159,3 +159,45 @@ def ft7():
 
 
 FINE_MATCH += [f() for f in (ft1, ft2, ft3, ft4, ft5, ft6, ft7)]
+
+
+# ------------------------------------------------------------------ BoQ vs MegaLoc agreement (12 Dec), Coarse retrieval
+# Numbers: checks/boq_megaloc_corr.py on atoms-matter/ablations exp_desc_pca_bank/results/per_frame_{d1,dev2}.csv, arm "full".
+def _stack(x, y, w, h, parts, total):
+    o, cx = [], x
+    for v, col, lab in parts:
+        ww = v / total * w
+        o.append(x_rect(cx, y, ww - 2, h, col))
+        o.append(e_txt(cx, y + h / 2 - 15, ww, f"<b>{v}</b>", 22, "#0b0f0f" if col == LIME else "var(--text)", "text-align:center"))
+        cx += ww
+    return "".join(o)
+
+
+def cq_boq_mega():
+    b = [x_h("Do BoQ and MegaLoc just repeat each other?")]
+    b.append(x_sub("Two whole-view networks on one shared trunk: are they sure on the same photos, and do they find the same places?"))
+    b.append(x_head(110, 280, 800, "How alike their scores are, per photo (1 = identical, 0 = unrelated)"))
+    b.append(x_bars(110, 330, 420, 330, [("confidence, BoQ vs MegaLoc · d1", 0.74, "0.74", LIME), ("confidence, BoQ vs MegaLoc · d2", 0.58, "0.58", LIME),
+                                        ("right place's rank, BoQ vs MegaLoc · d1", 0.41, "0.41", OLD), ("right place's rank, BoQ vs MegaLoc · d2", 0.28, "0.28", OLD),
+                                        ("right place's rank, either vs token search", 0.15, "0.10–0.15", GREY)], 1.0, rh=44, gap=14, size=21))
+    b.append(x_head(1010, 280, 800, "Right place in the top 5, photos of 500"))
+    for i, (s, v) in enumerate([("d1", (165, 106, 50, 179)), ("d2", (123, 132, 54, 191))]):
+        y = 340 + i * 110
+        b.append(e_txt(1010, y + 12, 60, f"<b>{s}</b>", 24))
+        b.append(_stack(1070, y, 740, 60, [(v[0], LIME, ""), (v[1], OLD, ""), (v[2], "#7f9a59", ""), (v[3], GREY, "")], 500))
+    b.append(e_txt(1070, 570, 740, "<span style='color:var(--lime)'>■</span> both &nbsp; <span style='color:#5E6F66'>■</span> BoQ only &nbsp; "
+                   "<span style='color:#7f9a59'>■</span> MegaLoc only &nbsp; <span style='color:#3A4644'>■</span> neither", 21, "var(--grey)"))
+    b.append(x_boxes([("Either one", "64 % / 62 %", "d1 / d2", "right place in the top 5; BoQ alone 54 % / 51 %"),
+                      ("MegaLoc adds", "50 / 54", "photos, d1 / d2", "where BoQ misses the right place and MegaLoc has it"),
+                      ("Token search", "≈ 0.1", "rank agreement", "nearly independent of both, so the vote gets three different opinions")], y=700, h=240))
+    return x_foot_notes(b, "Submitted bank and code, A100, 500 photos per set (ablation exp_desc_pca_bank, arm full). Confidence: Pearson r of each search's z. Rank: Spearman ρ, missing = 21. Script: checks/boq_megaloc_corr.py.",
+        "BoQ and MegaLoc are both whole-view place-recognition networks on the same DINOv2 trunk, so a fair question is whether the second one adds anything. "
+        "Their confidence is clearly related: the correlation is 0.74 on d1 and 0.58 on d2, so they tend to be sure on the same photos. "
+        "But where the right place lands agrees much less, 0.41 and 0.28. In the top 5, MegaLoc has the right place on 50 d1 photos and 54 d2 photos where BoQ does not. Either one finds it on 64 and 62 percent, against 54 and 51 for BoQ alone. "
+        "Token search's ranks are nearly unrelated to both, about 0.1, which is why the vote combines all three. "
+        "IF PUSHED (do not volunteer): the list that actually votes adds the two z-scores, and puts the right place in its top 5 on 61 and 55 percent, below the 64 and 62 of taking either, because adding can bury one network's hit. "
+        "The confidence correlation with token search flips sign between d1 and d2, minus 0.3 and plus 0.5, so we do not read anything into it. Ranks beyond 20 are not logged. MegaLoc alone is the weakest single search.")
+
+
+_i = next(i for i, (_, t) in enumerate(COARSE) if "Why BoQ + MegaLoc and CFOG" in t)
+COARSE.insert(_i + 1, ("CQBM", cq_boq_mega()))
