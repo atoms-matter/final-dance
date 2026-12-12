@@ -77,47 +77,47 @@ EXAMPLE = ("Our example: a thermal photo over Pokhran, 106.5 m up. It may be any
 
 NEW = {}
 
-NEW[5] = lambda old: keep_attrs(old,
-    "Taking our photo as the example. It could be anywhere in a 5 kilometre circle, 79 square kilometres, and coarse search "
-    "has to shrink that to a few places. The photo is first rectified: tilt removed, turned north-up, at the map's scale. "
-    "Then three searches run. One, token search, our own: DINOv2 describes every small patch of the photo and of the map, "
-    "and the photo's patches slide over the whole map; the best overlaps become candidates. For our photo the right place "
-    "came first, with z 11.2: z says how far the best place stands above the rest. Two, BoQ and MegaLoc: pretrained models "
-    "that squeeze a whole view into one vector; we trained only the photo side. Together they put our place first, even "
-    "though BoQ alone missed it and MegaLoc alone had it sixth. Three, CFOG edges: hand-built, compares edge directions and "
-    "ignores whether an edge goes dark to bright, so flipped heat still matches. On our photo it was the most sure of all, "
-    "z 13.4. Why three: each one fails in different conditions, and the right column shows three of those. "
-    "IF PUSHED (do not volunteer): the photo's numbers come from a logged run of the final settings in which every candidate "
-    "place was matched. BoQ and MegaLoc alone are logged for analysis; the pipeline uses them together.") + "".join([
-    '<h2 style="font-size:52px;line-height:1.15">Coarse retrieval: <em>where on 79 km² is our photo?</em></h2>',
-    img("d2_warp.png", 110, 205, 120, 120),
-    t(250, 215, 760, EXAMPLE, 22, "var(--grey)"),
-    t(250, 288, 760, "Rectified first: tilt removed, north-up, at the map's scale.", 20, "var(--grey)"),
-    search_col(110, 360, 270, "01", "Token search", "our own: dense patch search",
-               "DINOv2 describes every patch; the photo's patches slide over the whole map. 18 versions: 3 headings × 3 "
-               "sizes × 2 heat directions.", "#1", "11.2", "adapter trained so the true place stands out"),
-    search_col(420, 360, 270, "02", "BoQ + MegaLoc", "pretrained place recognition",
-               "Each squeezes a whole view into one vector; the closest map windows rank first. Photo side trained, map "
-               "bank never rebuilt.", "#1", "4.4", "BoQ alone: not in top 20<br>MegaLoc alone: #6"),
-    search_col(730, 360, 270, "03", "CFOG edges", "hand-built, no training",
-               "Edge directions in 9 bins, dark-to-bright and bright-to-dark treated alike, at three settings.", "#1", "13.4",
-               "most sure of the three on our photo"),
-    t(110, 935, 890, "z: how far the best place stands above the 200 best, in standard deviations. "
-      "Each search fails in different conditions, so we run all three and vote.", 19, "var(--grey)"),
-    whatifs([
-        ("…taken at night, or with flipped heat?",
-         "CFOG ignores which side of an edge is warm, so the map still matches.", "Heat looks different at night"),
-        ("…logged with a wrong heading or height?",
-         "Token search tries 18 versions of the photo, so the right one is among them.", "What do the 18 photo versions fix"),
-        ("…over ground with look-alikes?",
-         "Token search's adapter pushes look-alike peaks down; the searches must agree.",
-         "Can look-alike ground make token search"),
-        ("…missed by one model?",
-         "BoQ and MegaLoc search together: here BoQ missed it, MegaLoc had it 6th, together 1st.",
-         "Why use BoQ and MegaLoc together"),
-    ], 1060, 205, 750),
-    t(110, 1010, 1700, "Our photo's numbers: logged run of the final settings, every candidate place matched.", 17, "var(--grey)"),
-    "\n</section>"])
+def chip(x, y, w, s):
+    return (f'<p style="position:absolute;left:{x}px;top:{y}px;width:{w}px;margin:0;text-align:right;font-family:var(--mono);'
+            f'font-size:19px;color:var(--lime);z-index:5">{s}</p>')
+
+
+def strip(items, y=992):
+    """items: (what if, our answer, backup title). One thin row of small pills."""
+    cells = "".join(
+        f'<span style="display:inline-block;margin:0 8px 0 0;padding:5px 11px;border:1px solid var(--line);border-radius:6px;'
+        f'background:rgba(9,12,11,.75)"><b style="color:var(--text)">{q}</b> <span style="color:var(--grey)">→ {a}</span> '
+        f'<span style="font-family:var(--mono);color:var(--lime)">b{bk(ref)}</span></span>' for q, a, ref in items)
+    return (f'<div style="position:absolute;left:110px;top:{y}px;width:1720px;font-size:17px;line-height:1.3;z-index:5">'
+            f'<span style="font-family:var(--mono);color:var(--lime);margin-right:10px">WHAT IF…</span>{cells}</div>')
+
+
+def add(old, html_bits, note):
+    n = re.search(r'data-notes="([^"]*)"', old)
+    old = old[:n.start(1)] + html.escape(note + " " + html.unescape(n.group(1)), quote=True) + old[n.end(1):]
+    return old.replace("</section>", html_bits + "\n</section>")
+
+
+EXLINE = ('<p style="position:absolute;left:460px;top:62px;width:1000px;margin:0;text-align:center;font-size:20px;'
+          'color:var(--grey);z-index:5"><span style="font-family:var(--mono);color:var(--lime)">OUR EXAMPLE</span>&nbsp; '
+          '{}</p>')
+
+NEW = {}
+
+NEW[5] = lambda old: add(old, "".join([
+    EXLINE.format("a photo over Pokhran, 106.5 m up, somewhere in a 79 km² circle"),
+    chip(110, 146, 520, "our photo: #1 · z 11.2"),
+    chip(700, 146, 520, "our photo: #1 together"),
+    chip(1290, 146, 520, "our photo: #1 · z 13.4"),
+    strip([("night or flipped heat", "CFOG edges", "Heat looks different at night"),
+           ("wrong heading or height", "18 versions", "What do the 18 photo versions fix"),
+           ("look-alike ground", "trained adapter", "Can look-alike ground make token search"),
+           ("one model misses", "BoQ alone missed ours; together #1", "Why use BoQ and MegaLoc together")])]),
+    "EXAMPLE (say first): Taking our photo as the example: it was taken over Pokhran, 106.5 metres up, and could be anywhere "
+    "in a 79 square kilometre circle. All three searches put its right place first: token search with z 11.2, BoQ and "
+    "MegaLoc together (BoQ alone had missed it, MegaLoc alone had it sixth), and CFOG with z 13.4, the most sure. If the "
+    "photo were taken at night, CFOG still matches; with a wrong heading, the 18 versions cover it. "
+    "Numbers from a logged run of the final settings in which every candidate place was matched. MAIN NOTES:")
 
 for k, i in enumerate(SI, 1):
     if k in NEW:
