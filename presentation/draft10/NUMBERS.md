@@ -83,3 +83,16 @@ Not movable: lines, arrows, chart bars, the drone and the 3D scenes (titles and 
 Fonts it uses (install from Google Fonts for an exact look): Archivo, Archivo SemiCondensed (titles), JetBrains Mono, EB Garamond.
 Rebuild: capture with `src/pptx/ffpptx.mjs pptx "file://…/index.html?export" <dir>` (data + text-free PDFs), `pdftoppm -r 96` them to fg-/bg- PNGs, `python crops.py`, `node build_pptx.js <dir> out.pptx` (needs pptxgenjs). The deck side is `js/pptx-probe.js` (active only with `?pptx=`).
 Rectified query everywhere = the true rectification (lens undistorted, tilt removed, north-up: the end of the warp mesh). Match points come from the matcher's frame and are mapped onto it with a 4-corner affine fit (≈ 3 % of the frame).
+
+## Round 3 (12 Dec): pages 03, 04, 05, 07, 10, background, transitions
+- 03 pairs (query · map), cut on PARAM from the evaluation sets with their own maps at the true position, map rotated to the photo's heading (+180°, the frames' stored orientation), checked by eye that roads and buildings line up:
+  Thermal-UAV `DJI_202512171221_003_test_changsha_village1_300_ortho_day_..._0252_T.png` (298 m, Changsha ortho map 0.3 m);
+  NAIP render P4 `test_0237.png` (570 m, P4 NAIP 2017 map 1.5 m). HyTES pair unchanged; dev1 · dev2 uses the existing thermal / pan wipe.
+  dev2 pairs were tried and not used (distorted, tilted frames could not be checked by eye). Scripts: scratch `p4pair.py`, `pair2.py`.
+- 04 thermal strip: the engine's own mesh for the example frame (EX.mesh raw → undistorted → tilt removed → north-up); stretch 1st–99th percentile (report 5.1). Sharp map label 0.5 m/px.
+- 05 CFOG: the example frame's own CFOG channels (EX.cf.p / .m and directions 0°, 60°, 120° of 9).
+- 07: map crop 600 m + the photo's footprint, read at the photo's ground pixel ÷ 1.5 (report 5.2); 640 × 480 windows (report 5.4). Thermal-SAT base footnote from report 5.3.
+- 10: median error and score per set from PARAM `audit_1121/pose_ablation_1206` (job 818516, submitted 9cd7c2d, one part off per arm), summarised by scratch `posesum.py`:
+  P4 metadata tilt only 0.763 / 18.1 m → blend 0.834 / 15.8 m; HyTES no DEM 0.681 / 31.4 m → DEM 0.763 / 25.5 m (blend alone on HyTES +0.007, median 23.3 → 25.5 m, so HyTES is shown for the DEM);
+  Thermal-UAV 0.945 / 2.9 m vs 0.944 / 3.0 m. dev2: photo centre 78 m, metadata step back 0.809 / 12 m, blend 0.904 / 7.9 m (dev2 logs, as before). Ground point relabelled "nadir".
+- Background: assets/bg_blur.jpg = hero.jpg, blurred, desaturated, 13 % over the page colour. Transition: one slide-and-fade for every page (draft10x.css).
