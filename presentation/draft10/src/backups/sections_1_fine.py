@@ -144,10 +144,13 @@ def fm4():
         b.append(x_rect(380, y + 46, c * 480, 42, LIME) + e_txt(380 + c * 480 + 12, y + 51, 110, f"<b>{c:.3f}</b>", 24))
     b.append(x_rect(380, 612, 22, 22, OLD) + e_txt(412, 606, 190, "thermal base", 22))
     b.append(x_rect(590, 612, 22, 22, LIME) + e_txt(622, 606, 300, "high-altitude matcher", 22))
-    b.append(e_txt(1010, 280, 800, "What the other choices cost", 27))
-    b.append(e_table(1010, 330, [330, 470], ["instead of switching at 1 km", "result at 1 km and above"],
-        [["Low-altitude adapter at every height", "score <b>−0.024</b> (95 %: −0.044 to −0.007), 377 photos, 15 held-out sets"],
-         ["Switch at 2.8 km", "d2 <b>−45</b> points (95 %: −101 to +8)<br>HyTES with the true place removed: <b>10</b> wrong answers, not 8"]], size=24))
+    b.append(e_txt(1010, 280, 800, "What the other choices cost, at 1 km and above", 27))
+    def _cost(y, title, big, unit, sub):
+        return box(1010, y, 800, 170, f'<h3 style="font-size:26px;margin:0 0 8px">{title}</h3>'
+                   f'<p style="margin:0;font-size:26px"><b class="num" style="font-size:64px;color:{RED}">{big}</b>&nbsp; {unit}</p>'
+                   f'<p style="margin:6px 0 0;font-size:21px;color:var(--grey)">{sub}</p>', d=0)
+    b.append(_cost(330, "Never switch: low adapter at every height", "−0.024", "score", "377 photos, 15 held-out sets · 95 %: −0.044 to −0.007"))
+    b.append(_cost(520, "Switch higher, at 2.8 km", "−45", "d2 points · 10 wrong answers, not 8", "wrong answers: HyTES with the true place removed · 95 %: −101 to +8"))
     b.append(box(110, 720, 840, 210, '<h3 style="font-size:26px;margin:0 0 12px">Why the two heights need different training</h3><p style="font-size:24px;line-height:1.4;margin:0">'
                  'Low down, roads and roofs fill the view and a small added block is enough. High up one pixel covers several metres, the ground looks different, and the backbone itself has to be retrained.</p>', d=0))
     b.append(stat_box(970, 720, 840, 210, "Wrong answers added", "0", "on d2 and the 10 HyTES sites", "when the high-altitude matcher took over at 1 km and above"))

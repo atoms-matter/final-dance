@@ -4,7 +4,7 @@ Reads ../../index.html, keeps the main slides and the Backup divider untouched, 
 with the backups built here: a contents slide, then six sections. Safe to run again at any time.
 ../build10.py rewrites index.html with the older backups, so run this script after it.
 """
-import os, re, html
+import os, re, html, json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = open(os.path.join(HERE, "..", "..", "index.html"), encoding="utf-8").read()
@@ -841,7 +841,75 @@ kept = len(new)
 GROUPS = [("Coarse retrieval", [t for _, t in COARSE]), ("Fine matching", FINE_MATCH), ("Abstention", ABSTAIN),
           ("Answer correction", FINE_POS), ("Data and preprocessing", DATA_PREP), ("Edge: Jetson Orin NX", EDGE_BK)]
 _h2 = lambda t: re.search(r"<h2[^>]*>(.*?)</h2>", t, re.S).group(1)
-LINK = 'onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;'   # a click jumps instead of going to the next slide
+_plain = lambda t: re.sub(r"\s+", " ", html.unescape(re.sub("<[^>]+>", "", _h2(t)))).strip()
+
+# ---- the team's own backups (team_backups.json, cut from index.html on 12 Dec), each placed next to our slide on the same question
+TEAM = json.load(open(os.path.join(HERE, "team_backups.json"), encoding="utf-8"))
+_teamset = set()
+for _t in TEAM:
+    _hit = [(k, i) for k, (_, g) in enumerate(GROUPS) for i, t in enumerate(g) if _plain(t).startswith(_t["anchor"])]
+    assert len(_hit) == 1, (_t["anchor"], _hit)
+    _k, _i = _hit[0]
+    GROUPS[_k][1].insert(_i + (_t["where"] == "after"), _t["html"])
+    _teamset.add(_t["html"])
+
+# ---- numbers kept from the team slides that repeated ours: added to our slide's notes ("before" = ahead of IF PUSHED)
+NOTE_ADD = {
+    "Why switch matchers at 1 km": ("The low adapter against the thermal base: +0.013 on our own 1,551 held-out photos below 1 km, +0.005 on 2,257 "
+                                    "Thermal-UAV test photos, and −0.024 on 377 held-out photos at 1 km and above, which is why it stops at 1 km.", "before"),
+    "When LoFTR finds nothing": ("The MIND descriptor as a second matcher placed 998 instead of 846 of 1,260 HyTES pairs, but gave 4 wrong answers.", "before"),
+    "The median error is 21 m": ("On d1 the errors are smaller: median 4.0 metres below 300 metres and 4.5 metres from 300 metres to 1 kilometre.", "before"),
+    "Why a bar of 145 pairs": ("Look-alikes accepted on copies with the true place removed: 19 at a bar of 100, 13 at 145, 7 at 200, 4 at 250. "
+                               "One bar of about 200 at every height would score 64 to 79 points more on these sets, but picking it here would be tuning on the test.", "end"),
+    "Why hand fine matching up to 30": ("In the answer-rule replay, 3,733 photos including copies with the true place removed, where any answer counts −20, "
+                                        "keeping places 10 to 30 netted −15 points.", "end"),
+    "How far do you trust the match's tilt": ("Over whole sets the blend gains most on d2, 8.2 percentage points over the metadata tilt alone; "
+                                              "no gain on Thermal-UAV, whose camera points straight down.", "before"),
+    "Does the time hold for every photo": ("468 of the 500 photos finished in under 20 seconds, all answered; the 13 that ran past 26 seconds all ended as "
+                                           "no match. Our first board run had 24 photos over 30 seconds; none now.", "before"),
+    "Preprocessing a big map takes hours": ("Measured on our own maps: dev1 15.6 GB in 2.97 hours for 890 km², dev2 7.8 GB in 0.48 hours for 430 km², "
+                                            "so 17.5 and 18.0 MB per km², as the size model predicts.", "before"),
+    "What did earlier coarse pipelines try": ("Also dropped earlier: new descriptor heads (own top-5 0.835, d1 −0.010 to −0.026); no inverted-heat versions "
+                                              "(12 versions, 7.35 against 7.50 points per photo); looks at 5 % of the footprint (farther from the truth on 66 "
+                                              "photos against 18).", "before"),
+}
+
+
+def _add_note(t):
+    for pre, (txt, where) in NOTE_ADD.items():
+        if _plain(t).startswith(pre):
+            m = re.search(r'data-notes="([^"]*)"', t)
+            n = html.unescape(m.group(1))
+            n = n.replace("IF PUSHED", txt + " IF PUSHED", 1) if where == "before" and "IF PUSHED" in n else n.rstrip() + " " + txt
+            return t[:m.start(1)] + html.escape(n, quote=True) + t[m.end(1):]
+    return t
+
+
+_hits = {pre for pre in NOTE_ADD for _, g in GROUPS for t in g if _plain(t).startswith(pre)}
+assert _hits == set(NOTE_ADD), set(NOTE_ADD) - _hits
+for _, g in GROUPS:
+    g[:] = [_add_note(t) for t in g]
+
+# ---- no dates on any slide (speaker notes keep them)
+_D = r"\d{1,2}(?:\s?[–-]\s?\d{1,2})?\s(?:Nov|Dec|NOV|DEC)(?:ember|EMBER)?\b(?:\s2026)?"
+
+
+def _nodate_text(x):
+    x = re.sub(r"\s*\(\s*" + _D + r"\s*\)", "", x)
+    x = re.sub(r"\s*(?:[,;·]\s*)?(?:on |from |since )?" + _D, "", x)
+    for pat, rep in [(r"\blate November\b", "earlier"), (r"\bin November\b", "earlier"), (r"\bNovember,", "earlier pipeline,"),
+                     (r"\bNovember\b", "earlier"), (r"\bDecember\b", "later")]:
+        x = re.sub(pat, rep, x)
+    x = re.sub(r",\s*([.)])", r"\1", x).replace("data and date", "data").replace("pipeline and date", "pipeline")
+    return x
+
+
+def nodates(t):
+    parts = re.split(r'(data-notes="[^"]*"|<script.*?</script>|<style.*?</style>)', t, flags=re.S)
+    return "".join(p if i % 2 else re.sub(r">([^<]*)<", lambda m: ">" + _nodate_text(m.group(1)) + "<", p) for i, p in enumerate(parts))
+
+
+LINK ='onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;'   # a click jumps instead of going to the next slide
 
 
 def _section_label(k):
@@ -880,7 +948,7 @@ _mark = lambda t: t.replace("<section ", "<section " + MARK, 1)
 new.append(_mark(_contents()))
 for k, (name, group) in enumerate(GROUPS):
     new.append(_mark(_divider(k)))
-    new += [_mark(STATIC(t)).replace("</section>", _section_label(k) + "</section>") for t in group]
+    new += [_mark(t if t in _teamset else STATIC(t)).replace("</section>", _section_label(k) + "</section>") for t in group]
     print(f"{name:24s} divider {_start[k]}, questions {_start[k] + 1}-{len(new)}")
 _title = [re.sub(r"\s+", " ", html.unescape(re.sub("<[^>]+>", "", m.group(1)))) if (m := re.search(r"<h2[^>]*>(.*?)</h2>", t, re.S)) else "" for t in new]
 
@@ -893,7 +961,8 @@ def _ref(m):
 
 
 new = [re.sub(r"@@(.+?)@@", _ref, t) for t in new]
+new = [nodates(t) for t in new]
 head = SRC[:SRC.index(secs[0])]
 tail = SRC[SRC.index(secs[-1]) + len(secs[-1]):]
 open(OUT, "w", encoding="utf-8").write(head + "\n\n".join(new) + tail)
-print(f"{len(new)} slides: {kept} kept from index.html (main slides and the team's backups), {len(new) - kept - 1 - len(GROUPS)} question backups, 1 contents slide, {len(GROUPS)} dividers")
+print(f"{len(new)} slides: {kept} main slides kept from index.html, {len(TEAM)} team backups placed by question, {len(new) - kept - 1 - len(GROUPS)} question backups, 1 contents slide, {len(GROUPS)} dividers")
