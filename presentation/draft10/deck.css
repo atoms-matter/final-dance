@@ -189,6 +189,8 @@ p { margin: 0; }
 .plate { position: absolute; background: #000; overflow: hidden; border: 1px solid var(--line); }
 .plate img, .plate video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .plate.contain img, .plate.contain video { object-fit: contain; }
+/* The dataset comparison assets are composited at 4:3 but presented in a wide frame. Keep the full pair visible. */
+.d7-gap > img { object-fit: fill; }
 .tag { position: absolute; font-family: var(--sans); font-size: 22px; letter-spacing: .08em; padding: 6px 12px; background: rgba(7, 9, 10, .8); color: var(--text); }
 .card { position: absolute; background: var(--bg-2); border: 1px solid var(--line); padding: 34px 36px; box-sizing: border-box; }
 .card.on { border-color: var(--lime); }
