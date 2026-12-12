@@ -371,21 +371,21 @@
 
   // ----- answer correction: geometry, the two tilts, the blend, and what it buys
   S.corr = (c, t) => {
-    // geometry (left): step back from G to the nadir; then where the metadata-only answer lands vs the blended one (dev2 medians)
-    const gy = 690, D = [260, 330], G = [690, gy], T = [260, gy], kpm = 17, M = [T[0] + 12 * kpm, gy], Bp = [T[0] + 7.9 * kpm, gy];
+    // geometry (left): step back from G to the nadir; then where the metadata-only answer lands vs the blended one (HyTES Winelands medians)
+    const gy = 690, D = [260, 330], G = [690, gy], T = [260, gy], kpm = 8, M = [T[0] + 41 * kpm, gy], Bp = [T[0] + 26.4 * kpm, gy];
     ln(c, [[110, gy], [730, gy]], E(t, .2, .6), C.g, 3); drone(c, ...D, .9, -.2 * E(t, .4, .6), C.t, t);
     ln(c, [[D[0] + 10, D[1] + 18], G], E(t, .7, .6), C.t, 3); const g = B(t, 1.3); dot(c, ...G, 11 * g, C.t); tx(c, "G", G[0], gy + 36, { z: 32, w: 800, a: g, al: "center" });
     ln(c, [[D[0], D[1] + 24], T], E(t, 1.5, .6), C.g, 3, [10, 10]); tx(c, "h", D[0] - 30, 520, { z: 38, w: 700, a: E(t, 1.8) });
     c.save(); c.strokeStyle = C.k; c.lineWidth = 4; c.beginPath(); c.arc(D[0], D[1] + 18, 100, Math.PI / 2, Math.PI / 2 - .79 * E(t, 2, .5), true); c.stroke(); c.restore(); tx(c, "θ", D[0] + 48, D[1] + 138, { z: 36, w: 700, col: C.k, a: E(t, 2.2) });
     const tf = B(t, 2.4); ring(c, ...T, 15 * tf, C.t, 3); tx(c, "true nadir", T[0], gy + 36, { z: 20, w: 750, a: tf, al: "center" });
     // metadata-only step back lands short of the true nadir; the blend lands closer
-    arrow(c, [G[0] - 14, gy - 22], [M[0] + 12, gy - 22], E(t, 2.8, .7), "#9FB0A8", 5); const mf = B(t, 3.5); dot(c, M[0], gy, 10 * mf, "#9FB0A8"); tx(c, "metadata only", M[0] + 4, gy - 46, { z: 18, col: "#9FB0A8", a: mf, al: "center" });
+    arrow(c, [G[0] - 14, gy - 22], [M[0] + 12, gy - 22], E(t, 2.8, .7), "#9FB0A8", 5); const mf = B(t, 3.5); dot(c, M[0], gy, 10 * mf, "#9FB0A8"); tx(c, "metadata only", M[0], gy + 36, { z: 18, col: "#9FB0A8", a: mf, al: "center" });
     arrow(c, [G[0] - 14, gy - 4], [Bp[0] + 12, gy - 4], E(t, 3.9, .7), C.k, 5); const bf = B(t, 4.6); dot(c, Bp[0], gy, 11 * bf, C.k); tx(c, "blend", Bp[0] - 6, gy - 74, { z: 19, w: 750, col: C.k, a: bf, al: "center" }); ln(c, [[Bp[0], gy - 62], [Bp[0], gy - 14]], bf, C.k, 2, [4, 4]);
     // distance to the true nadir, dev2 medians
     const e1 = E(t, 4.9, .5), e2 = E(t, 5.2, .5), br = (x1, y, col, lab, f) => { ln(c, [[T[0], y], [mix(T[0], x1, f), y]], 1, col, 3); ln(c, [[T[0], y - 8], [T[0], y + 8]], f, col, 2); ln(c, [[x1, y - 8], [x1, y + 8]], f, col, 2); tx(c, lab, x1 + 14, y, { z: 20, w: 750, col, a: f }); };
-    if (e1 > 0) br(M[0], gy + 72, "#9FB0A8", "12 m off", e1); if (e2 > 0) br(Bp[0], gy + 102, C.k, "7.9 m off", e2);
+    if (e1 > 0) br(M[0], gy + 72, "#9FB0A8", "41 m off", e1); if (e2 > 0) br(Bp[0], gy + 102, C.k, "26 m off", e2);
     const fb = B(t, 3.3); box(c, 110, 836, 600, 76, { f: fb, st: C.k, lw: 3 }); tx(c, "nadir = G − h · tan θ", 410, 875, { z: 36, w: 800, al: "center", a: fb });
-    up(c, "nadir: the ground point straight below the drone · h from the GLO-30 DEM", 110, 940, t, 3.5, { z: 19, col: C.g }); up(c, "distances: dev2 median error, metadata tilt only vs with the blend", 110, 966, t, 5.4, { z: 19, col: C.g });
+    up(c, "nadir: the ground point straight below the drone · h from the GLO-30 DEM", 110, 940, t, 3.5, { z: 19, col: C.g }); up(c, "distances: median error on HyTES Winelands, metadata tilt only vs with the blend", 110, 966, t, 5.4, { z: 19, col: C.g });
     // the two tilts and the blend (top right)
     const cx = [780, 1130, 1480], cw = 330, cy = 300, ch = 330;
     const cards = [["Metadata", "Metadata tilt", "Pitch and roll logged with every photo; off by about a degree.", 3.4], ["From the match", "PnP tilt", "Matched points placed on 3D terrain; solve the camera angle that best fits them.", 4], ["Blend", "Weigh both", "The more precise one counts for more; PnP is ignored if > 3° from the metadata tilt.", 4.8]];
