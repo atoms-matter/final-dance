@@ -63,7 +63,7 @@ def mc3():
     b.append(x_boxes([("Do extra crops add wrong answers?", "0", "added", "in all five tests"),
                       ("What a better-centred crop does", "24 → 14 m", "median error", "on the photos where a look replaced the first crop"),
                       ("Why 160 m?", "just past half", "the crop", "half of 256 m is 128 m, so a spot at the edge moves inside")]))
-    return x_foot_notes(b, "Earlier pipeline, 4 December, 60 s limit. Other distances and directions on the submitted code: slide @@Were coarse's hand-set settings fitted@@.",
+    return x_foot_notes(b, "Earlier pipeline, 4 December, 60 s limit.",
         "Coarse can be right and still a little off. Then the crop we cut around it shows only part of the photo's ground. So we also read four crops moved 160 metres along the diagonals, and the best one wins. On the earlier pipeline this layout gained points in all five tests, including with heading and size errors added, and it added no wrong answer. "
         "The distance is set by hand, just past half of the 256 metre crop. Looks at five percent of the footprint instead landed farther from the truth: worse on 66 photos, better on 18. "
         "IF PUSHED (do not volunteer): these five tests are from before the final version. With metadata errors, d1 had 4 wrong answers both before and after.")
