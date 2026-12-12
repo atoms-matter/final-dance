@@ -87,64 +87,65 @@ Made by `src/backups/make_coverage.py`.
 | 88 | At which heights do you stay silent? |
 | 89 | “True place removed”: how is that test built, and is it fair? |
 
-## Answer correction (slides 91–97)
+## Answer correction (slides 91–98)
 
 | Slide | Question |
 |---|---|
-| 91 | Which correction parts earn their place? |
-| 92 | PnP gives a camera position too. Why not use it? |
-| 93 | What if the ground is hilly, or heights use another zero level? |
-| 94 | How much rests on the drone's tilt, height and lens readings? |
-| 95 | How far do you trust the match's tilt, and can it make an answer worse? |
-| 96 | Which version of the match's tilt did we keep? |
-| 97 | Why does d2 score lower than d1? |
+| 91 | How do we turn a match into the final latitude and longitude? |
+| 92 | Which correction parts earn their place? |
+| 93 | PnP gives a camera position too. Why not use it? |
+| 94 | What if the ground is hilly, or heights use another zero level? |
+| 95 | How much rests on the drone's tilt, height and lens readings? |
+| 96 | How far do you trust the match's tilt, and can it make an answer worse? |
+| 97 | Which version of the match's tilt did we keep? |
+| 98 | Why does d2 score lower than d1? |
 
-## Data and preprocessing (slides 99–113)
-
-| Slide | Question |
-|---|---|
-| 99 | The test map is Cartosat-3. Why should your results carry over? |
-| 100 | Why one brightness stretch for the whole map? |
-| 101 | A photo between two zoom levels: is it matched at the wrong scale? |
-| 102 | Your board ran an 890 km² map. Will 10,000 km² still fit in memory? |
-| 103 | If the map itself is a few metres off, how do you know? |
-| 104 | Heat looks different at night. Does it work day and night? |
-| 105 | The HyTES photos are rendered. Do they count as evidence? |
-| 106 | What if the map is years older than the flight? |
-| 107 | Why not turn the map into a thermal picture first? |
-| 108 | How do you know your own data is right? |
-| 109 | The compression is fitted on the test map itself. Is that allowed? |
-| 110 | What if the map has blank areas, or spans two UTM zones? |
-| 111 | Preprocessing a big map takes hours. Does it finish in time? |
-| 112 | 68 GB of BoQ + MegaLoc fingerprints: are they worth the space? |
-| 113 | Could the map be compressed further? |
-
-## Edge: Jetson Orin NX (slides 115–136)
+## Data and preprocessing (slides 100–114)
 
 | Slide | Question |
 |---|---|
-| 115 | From 0.884 to 0.967: was that speed, or a different algorithm? |
-| 116 | Which speed-ups did we keep or drop? |
-| 117 | Do the speed-ups change the answers? |
-| 118 | Does the fused transformer change the answers? |
-| 119 | Are your GPU kernels correct, and what if one does not compile? |
-| 120 | How are the GPU kernels built and run? |
-| 121 | Best-cell search: how does the kernel avoid the copy? |
-| 122 | Fused LoFTR layer: which steps are merged? |
-| 123 | Map transformed once: how is it shared? |
-| 124 | Where does one matching window spend its time on the Jetson? |
-| 125 | Can the same photo get a different answer on a second run? |
-| 126 | Why not simply use TensorRT? |
-| 127 | How long does a photo take on the Jetson? |
-| 128 | Does the time hold for every photo, not just the median? |
-| 129 | What if a photo hangs, or the engine crashes mid-test? |
-| 130 | Does the 28.5 s stop throw away right answers? |
-| 131 | The small Jetson scores higher than the A100. How can that be? |
-| 132 | Does the Jetson slow down or overheat over a long run? |
-| 133 | Same code on a different machine: did anything change? |
-| 134 | How do the GPU and CPU share the work? |
-| 135 | Fine matching starts before the vote is done. Is that work wasted? |
-| 136 | Photos come from one flight. Why not use the previous position? |
+| 100 | The test map is Cartosat-3. Why should your results carry over? |
+| 101 | Why one brightness stretch for the whole map? |
+| 102 | A photo between two zoom levels: is it matched at the wrong scale? |
+| 103 | Your board ran an 890 km² map. Will 10,000 km² still fit in memory? |
+| 104 | If the map itself is a few metres off, how do you know? |
+| 105 | Heat looks different at night. Does it work day and night? |
+| 106 | The HyTES photos are rendered. Do they count as evidence? |
+| 107 | What if the map is years older than the flight? |
+| 108 | Why not turn the map into a thermal picture first? |
+| 109 | How do you know your own data is right? |
+| 110 | The compression is fitted on the test map itself. Is that allowed? |
+| 111 | What if the map has blank areas, or spans two UTM zones? |
+| 112 | Preprocessing a big map takes hours. Does it finish in time? |
+| 113 | 68 GB of BoQ + MegaLoc fingerprints: are they worth the space? |
+| 114 | Could the map be compressed further? |
+
+## Edge: Jetson Orin NX (slides 116–137)
+
+| Slide | Question |
+|---|---|
+| 116 | From 0.884 to 0.967: was that speed, or a different algorithm? |
+| 117 | Which speed-ups did we keep or drop? |
+| 118 | Do the speed-ups change the answers? |
+| 119 | Does the fused transformer change the answers? |
+| 120 | Are your GPU kernels correct, and what if one does not compile? |
+| 121 | How are the GPU kernels built and run? |
+| 122 | Best-cell search: how does the kernel avoid the copy? |
+| 123 | Fused LoFTR layer: which steps are merged? |
+| 124 | Map transformed once: how is it shared? |
+| 125 | Where does one matching window spend its time on the Jetson? |
+| 126 | Can the same photo get a different answer on a second run? |
+| 127 | Why not simply use TensorRT? |
+| 128 | How long does a photo take on the Jetson? |
+| 129 | Does the time hold for every photo, not just the median? |
+| 130 | What if a photo hangs, or the engine crashes mid-test? |
+| 131 | Does the 28.5 s stop throw away right answers? |
+| 132 | The small Jetson scores higher than the A100. How can that be? |
+| 133 | Does the Jetson slow down or overheat over a long run? |
+| 134 | Same code on a different machine: did anything change? |
+| 135 | How do the GPU and CPU share the work? |
+| 136 | Fine matching starts before the vote is done. Is that work wasted? |
+| 137 | Photos come from one flight. Why not use the previous position? |
 
 ## Answered inside another slide
 
@@ -152,9 +153,9 @@ Made by `src/backups/make_coverage.py`.
 |---|---|
 | What did PCA cost? | 30 |
 | Is the search exhaustive? | 40 |
-| Is threaded RANSAC still the same? | 117 |
+| Is threaded RANSAC still the same? | 118 |
 | How much does each rescue add? | 72 |
-| Are the board's no-matches time-outs? | 128 |
-| Has it run above 1 km on the board? | 128 |
+| Are the board's no-matches time-outs? | 129 |
+| Has it run above 1 km on the board? | 129 |
 | Do training and test ground overlap? | 58 |
-| What if there is no terrain map? | 93 |
+| What if there is no terrain map? | 94 |
