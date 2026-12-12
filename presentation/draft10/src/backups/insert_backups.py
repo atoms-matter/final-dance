@@ -30,7 +30,7 @@ mp = lambda n: n if n <= k else n + m
 
 def renum(x):
     x = re.sub(r'href="#(\d+)"', lambda g: f'href="#{mp(int(g.group(1)))}"', x)
-    x = re.sub(r'(<b style="color:var\(--lime\);width:52px;flex:none">)(\d+)(</b>)', lambda g: g.group(1) + str(mp(int(g.group(2)))) + g.group(3), x)
+    x = re.sub(r'(<b style="color:var\(--lime\);width:\d+px;flex:none">)(\d+)(</b>)', lambda g: g.group(1) + str(mp(int(g.group(2)))) + g.group(3), x)
     x = re.sub(r'(<span style="color:var\(--lime\)">)(\d+)–(\d+)(</span>)', lambda g: f"{g.group(1)}{mp(int(g.group(2)))}–{mp(int(g.group(3)))}{g.group(4)}", x)
     x = re.sub(r"\b([Ss]lides?|[Bb]ackups?)(\s+)(\d+(?:\s*(?:–|-|to|and|or|,)\s*\d+)*)",
                lambda g: g.group(1) + g.group(2) + re.sub(r"\d+", lambda h: str(mp(int(h.group(0)))), g.group(3)), x)
@@ -42,7 +42,7 @@ out = [renum(x) for x in secs]
 dv = [i for i, x in enumerate(out) if "s-sec" in x and f'href="#{k}"' in x and "Section divider" in x]
 assert len(dv) == 1, dv
 d = out[dv[0]]
-rows = re.findall(r'<a href="#(\d+)"[^>]*><b [^>]*>\d+</b><span>(.*?)</span></a>', d, re.S)
+rows = re.findall(r'<a href="#(\d+)"[^>]*><b [^>]*>\d+</b><span[^>]*>(.*?)</span></a>', d, re.S)   # short label kept; title= tooltip dropped on rebuild
 pos = [i for i, (n, _) in enumerate(rows) if int(n) == k][0]
 rows[pos + 1:pos + 1] = [(str(k + 1 + j), re.search(r"<h2[^>]*>(.*?)</h2>", x, re.S).group(1)) for j, x in enumerate(new)]
 rows = [(n, re.sub(r"<[^>]+>", "", t)) for n, t in rows]
