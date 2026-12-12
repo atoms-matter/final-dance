@@ -58,7 +58,7 @@ def ab2():
 
 def ab3():
     b = [x_h("Why does the veto fire at half, and not some other share?")]
-    b.append(e_txt(110, 208, 1700, "The veto refuses to answer when a second place, more than 8σ away, has at least this share of the best place's agreeing pairs.", 25))
+    b.append(e_txt(110, 208, 1700, "<i style='font-family:Georgia,serif;font-size:1.15em;color:var(--lime)'>no answer if n(q) ≥ ½ n(p) and d(p, q) > 8σ</i> &nbsp;p: best place, q: a second place, n: agreeing pairs.", 25))
     v = [("0.3", -288), ("0.4", 36), ("0.5 (ours)", 0), ("0.6", -207), ("0.7", -397), ("0.8", -637)]
     b.append(e_txt(110, 275, 900, "Points against our setting", 26))
     b.append(x_cols(110, 340, 900, 300, [(k, d, f"{d:+d}".replace("-", "−") if d else "0", LIME if d == 0 else OLD) for k, d in v], -637, 60, size=23))

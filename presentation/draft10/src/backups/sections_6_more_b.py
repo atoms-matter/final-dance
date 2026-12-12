@@ -48,7 +48,7 @@ def ma1():
 
 def ma2():
     b = [x_h("Is staying silent just gaming the score?")]
-    b.append(x_sub("It is what the scoring asks for. A wrong answer costs two right ones, so a guess only pays when we are more than 2/3 sure."))
+    b.append(x_sub("<i style='font-family:Georgia,serif;font-size:1.15em;color:var(--lime)'>10 P − 20 (1 − P) > 0 ⇔ P > 2/3</i> &nbsp;A wrong answer costs two right ones, so a guess pays only above 2/3 sure."))
     b.append(x_head(110, 285, 900, "Average points from answering, by how sure we are"))
     it = [(f"{p} %", p / 100 * 10 - (1 - p / 100) * 20, f"{p / 100 * 10 - (1 - p / 100) * 20:+.0f}".replace("-", "−").replace("+0", "0"), LIME if p > 67 else OLD) for p in (40, 50, 60, 67, 70, 80, 90, 100)]
     b.append(x_cols(110, 335, 880, 300, it, -9, 11, size=22))
