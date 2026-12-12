@@ -1,0 +1,31 @@
+/* light theme for a bright / glared projector: hand overrides on top of the converted colours (src/make_light.py) */
+/* the map behind the slides, as a pale green map (assets/bg_light.jpg, made by src/make_themed.py); no grid */
+.slide.f, html.export .slide.f { background: linear-gradient(rgba(255,255,255,.18), rgba(255,255,255,.18)), url("assets/bg_light.jpg") center / cover no-repeat, #F6FAF1 !important; }
+.slide::before, .slide.f::before { display: none !important; }
+html, body, html.export .slide { background: #FFFFFF; }
+/* page 04: the photo layer on the left half, light green here */
+.slide .bgfill { background-image: url("assets/bg_light.jpg"); opacity: .9; filter: none; }
+/* title subtitle sits on the green terrain: darker green with a soft white halo so it stays readable */
+.s-title .sub { color: #2F5A06 !important; text-shadow: 0 0 10px rgba(255,255,255,.95), 0 0 3px #fff; }
+/* big figures (.num) sit on the green map: white text on a dark box. The box is a gradient band over the digits
+   (not the whole line box, which would run into the caption below); box-shadow only widens it sideways, so the
+   layout does not move. Block figures get their text wrapped in .numbox by the theme script (src/make_themed.py).
+   Not on the title page. */
+b.num, span.num, .numbox { --nb: #1B231E; color: #FFFFFF !important; border-radius: .08em;
+  background: linear-gradient(transparent 5%, var(--nb) 5%, var(--nb) 93%, transparent 93%);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 .14em; margin: 0 -.14em; }
+b.num.lime, span.num.lime, .num.lime .numbox, b.num[style*="var(--lime)"], .num[style*="var(--lime)"] .numbox { --nb: #2F5208; }
+.num .g, .num .numbox .g { color: rgba(255,255,255,.62) !important; }
+.s-title .num, .s-title .numbox { background: none; color: var(--lime) !important; padding: 0; margin: 0; }
+/* every piece of slide text gets a box so it reads on the green map (span.tbg, added by the theme script in
+   src/make_themed.py): pale box behind dark text, dark box behind light text. box-shadow pads it without moving
+   the layout and closes the gaps between lines of a paragraph. */
+.tbg { --tb: rgba(247,250,243,.9); background: var(--tb); box-shadow: 0 0 0 .12em var(--tb); border-radius: .14em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.tbg-d { --tb: rgba(27,35,30,.88); }
+/* labels inside the slides' own SVG drawings: a pale halo behind each glyph run */
+.slide svg text { paint-order: stroke fill; stroke: rgba(247,250,243,.92); stroke-width: .32em; stroke-linejoin: round; }
+/* headings are split into one span per word (.wd, deck.js; it clips its own overflow for the word animation): the box
+   goes on the .wd span itself, widened sideways so the boxes meet across the spaces and the heading reads as one band */
+.wd .tbg { background: none; box-shadow: none; }
+.wd { --tb: rgba(247,250,243,.95); background: var(--tb); box-shadow: .14em 0 0 .06em var(--tb), -.14em 0 0 .06em var(--tb); }

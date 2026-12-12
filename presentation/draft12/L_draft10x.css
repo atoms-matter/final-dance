@@ -1,0 +1,50 @@
+/* draft 10, round 3 (12 Dec): dataset cards, soft background, one clean transition for every page */
+
+/* page 03: one card per dataset */
+.ds { position: absolute; top: 290px; width: 404px; height: 390px; }
+.ds .ds-im { position: absolute; top: 0; width: 196px; height: 157px; overflow: hidden; }
+.ds .ds-im img { width: 100%; height: 100%; object-fit: cover; }
+.ds-cap { position: absolute; top: 166px; left: 0; font: 400 15px var(--mono); color: var(--grey); letter-spacing: .02em; }
+.ds-n { position: absolute; top: 200px; left: 0; font-size: 34px; font-weight: 800; letter-spacing: -.01em; }
+.ds-d { position: absolute; top: 246px; left: 0; width: 404px; font-size: 21px; line-height: 1.3; color: #252B28; }
+.ds-c { position: absolute; top: 318px; left: 0; display: flex; gap: 10px; flex-wrap: wrap; }
+.ds-c span { font: 400 16px var(--mono); color: var(--grey); border: 1px solid #C1CDCF; padding: 5px 10px; }
+.ds-c span b { color: #0B0E0C; font-weight: 700; margin-left: 6px; }
+.ds-c span.on { border-color: var(--lime); } .ds-c span.on b { color: var(--lime); }
+.ds-task { position: absolute; left: 1348px; top: 744px; width: 480px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; }
+.ds-task div { border-left: 3px solid var(--lime); padding: 4px 0 4px 14px; }
+.ds-task b { display: block; font-size: 22px; } .ds-task span { display: block; font-size: 18px; color: var(--grey); margin-top: 2px; }
+
+/* a soft, blurred photo of the dev2 map behind every flat page, at low strength, so pages are never an empty black */
+.slide.f { background: linear-gradient(rgba(250,251,251,.5), rgba(250,251,251,.5)), url("assets/bg_blur.jpg") center / cover no-repeat, var(--bg) !important; }
+html.export .slide.f { background: linear-gradient(rgba(250,251,251,.5), rgba(250,251,251,.5)), url("assets/bg_blur.jpg") center / cover no-repeat, var(--bg) !important; }
+
+/* one clean transition for every page: a swipe. The new page is revealed by a wipe from the right edge with a thin lime leading line;
+   the old page slides a little left and dims underneath. Going back mirrors it. */
+.thru.active { animation: swin .78s cubic-bezier(.7, 0, .18, 1) both; z-index: 3; }
+.thru.leaving { animation: swout .78s cubic-bezier(.7, 0, .18, 1) both; z-index: 1; }
+.back.thru.active { animation-name: swinb; } .back.thru.leaving { animation-name: swoutb; }
+@keyframes swin { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+@keyframes swinb { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes swout { to { transform: translateX(-6%); opacity: .45; } }
+@keyframes swoutb { to { transform: translateX(6%); opacity: .45; } }
+.thru.active::after { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; background: var(--lime); box-shadow: 0 0 18px rgba(72,107,25,.7); z-index: 50; pointer-events: none; animation: swline .78s cubic-bezier(.7, 0, .18, 1) both; }
+.back.thru.active::after { animation-name: swlineb; }
+@keyframes swline { from { left: 100%; opacity: 1; } 92% { opacity: 1; } to { left: 0; opacity: 0; } }
+@keyframes swlineb { from { left: 0; opacity: 1; } 92% { opacity: 1; } to { left: 100%; opacity: 0; } }
+#world { transition: opacity .5s ease; }
+@media (prefers-reduced-motion: reduce) { .thru.active, .thru.leaving, .thru.active::after { animation: none !important; } .thru.active::after { display: none; } }
+
+/* ideaForge logo: small on every page (top left), larger on the title page (top right) */
+.chrome .iflogo { display: inline-flex; align-items: center; }
+.chrome .iflogo img { height: 74px; width: auto; opacity: .95; }
+.s-title img.if-title { position: absolute; right: 110px; top: 60px; height: 200px; width: auto; z-index: 4; }
+
+/* formatting: every page title at the same height */
+.slide[data-shot="stack"] h2 { top: 128px; font-size: 78px; }
+
+/* page 04: the 3D stack darkens as it builds, so the soft map background sits behind the left column and fades out before the stack */
+.slide .bgfill { position: absolute; inset: 0; background: url("assets/bg_blur.jpg") center / cover no-repeat; opacity: .55; filter: brightness(1.15); pointer-events: none; z-index: 0; -webkit-mask-image: linear-gradient(90deg, #FFFFFF 0, #FFFFFF 40%, transparent 58%); mask-image: linear-gradient(90deg, #FFFFFF 0, #FFFFFF 40%, transparent 58%); }
+
+/* page 04: the map stack drawn brighter so it reads on a projector (live canvas: deck.js; still picture: here) */
+.slide[data-shot="stack"] .wstill { filter: brightness(1.7) contrast(1.12) saturate(1.15); }
