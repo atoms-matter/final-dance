@@ -563,7 +563,7 @@
   };
 
   // ----- 05 coarse retrieval, three rankers side by side (no heading)
-  const trainingCard = { top: 690, height: 258, inset: 20, heading: 30, body: 66 };
+  const trainingCard = { top: 690, height: 284, inset: 20, heading: 30, body: 66 };
   const twoBox = (c, x, width, did, goal, f) => {
     const { top, height, inset, heading, body } = trainingCard;
     box(c, x, top, width, height, { f, fill: "rgba(140,198,63,.06)", st: "#3F5226" });
@@ -645,7 +645,7 @@
     [["s: score of the best peak", C.t], ["μ, σ: mean and spread", C.t], ["of the 200 best peaks", C.t], ["z ≥ 6.1: trust #1, send", C.k], ["only #1 and its looks", C.k]].forEach(([s, col], i) => tx(c, s, 700, 834 + i * 28, { z: 19, col, w: col === C.k ? 700 : 400, a: O(t, 4.2 + i * .1) }));
     ln(c, [[1000, 300], [1000, 960]], E(t, .3, .8), C.l, 2);
     tx(c, "Diagonal looks", 1060, 316, { z: 36, w: 800, a: O(t, .8) });
-    tx(c, "#1 is often the right place, a little off-centre.", 1060, 356, { z: 21, a: O(t, 1) }); tx(c, "Four extra crops, 160 m along the diagonals, re-centre it.", 1060, 384, { z: 21, col: C.g, a: O(t, 1.1) });
+    tx(c, "#1 is often the right place, a little off-centre.", 1060, 356, { z: 21, a: O(t, 1) });
     const mx = 1060, my = 410, ms = 380; cover(c, im.near, mx, my, ms, ms, E(t, 1) * .55, 500, 500, 1048, 1048);
     const cs = 210, dd = 40, cx0 = mx + ms / 2, cy0 = my + ms / 2, tr = [cx0 + 44, cy0 - 36];
     const f1 = E(t, 1.3, .4); c.strokeStyle = C.t; c.lineWidth = 4; c.globalAlpha = f1; c.strokeRect(cx0 - cs / 2, cy0 - cs / 2, cs, cs); c.globalAlpha = 1; tx(c, "#1", cx0 - cs / 2 + 8, cy0 - cs / 2 + 18, { z: 20, w: 700, a: f1 });
@@ -706,7 +706,7 @@
 
   // ----- 08 one matcher per height band; window by window, then RANSAC
   S.fine2 = (c, t) => {
-    const rx = 150, ry0 = 905, rm = 625, ry1 = 345, ky = h => h < 1000 ? ry0 - h / 1000 * (ry0 - rm) : rm - (h - 1000) / 2000 * (rm - ry1);
+    const rx = 150, ry0 = 905, rm = 585, ry1 = 345, ky = h => h < 1000 ? ry0 - h / 1000 * (ry0 - rm) : rm - (h - 1000) / 2000 * (rm - ry1);
     ln(c, [[rx, ry0], [rx, ry1]], E(t, .2, .6), C.g, 3); [[0, "0"], [1000, "1 km"], [3000, "3 km"]].forEach(([h, n]) => tx(c, n, rx - 16, ky(h), { z: 20, m: 1, col: h === 1000 ? C.k : C.g, al: "right", a: E(t, .4) }));
     ln(c, [[rx, rm], [960, rm]], E(t, .6, .6), C.k, 2, [10, 9]);
     const alt = t < 40 ? (t > 3 ? 1450 + 1250 * Math.sin((t - 3) * .7 - Math.PI / 2) : 200) : 2400, hi = alt >= 1000; al(c, E(t, 1), () => drone(c, rx, ky(cl(alt, 120, 2900)), .45, 0, C.t, t));
