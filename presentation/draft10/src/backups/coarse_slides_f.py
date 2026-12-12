@@ -54,7 +54,7 @@ def f_cb21_slide():
 
 def f_cb11_slide():
     b = [E_H2.format("Does the 6.1 bar on z hold on other flights?")]
-    b.append(e_txt(110, 208, 1700, "<b>z</b>: how far token search's first place stands above the other places. At or above the bar, that "
+    b.append(e_txt(110, 208, 1700, "<i style='font-family:Georgia,serif;font-size:1.15em;color:var(--lime)'>z = (s − μ) / σ</i>: how far token search's first place stands above the other places. At or above the bar, that "
                    "place is sent if fine matching finds nothing, so it must not be a far one.", 24, "var(--grey)"))
     bars = ["4.0", "4.5", "5.0", "5.5", "6.1", "7.0", "8.0"]
     sets = [("d1 + d2", "1,000 photos", [32, 14, 5, 0, 0, 0, 0]),

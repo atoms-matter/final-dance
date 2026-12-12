@@ -383,12 +383,12 @@
     arrow(c, [G[0] - 14, gy - 4], [Bp[0] + 12, gy - 4], E(t, 3.9, .7), C.k, 5); const bf = B(t, 4.6); dot(c, Bp[0], gy, 11 * bf, C.k); tx(c, "blend", Bp[0] - 6, gy - 74, { z: 19, w: 750, col: C.k, a: bf, al: "center" }); ln(c, [[Bp[0], gy - 62], [Bp[0], gy - 14]], bf, C.k, 2, [4, 4]);
     // distance to the true nadir, dev2 medians
     const e1 = E(t, 4.9, .5), e2 = E(t, 5.2, .5), br = (x1, y, col, lab, f) => { ln(c, [[T[0], y], [mix(T[0], x1, f), y]], 1, col, 3); ln(c, [[T[0], y - 8], [T[0], y + 8]], f, col, 2); ln(c, [[x1, y - 8], [x1, y + 8]], f, col, 2); tx(c, lab, x1 + 14, y, { z: 20, w: 750, col, a: f }); };
-    if (e1 > 0) br(M[0], gy + 72, "#9FB0A8", "41 m off", e1); if (e2 > 0) br(Bp[0], gy + 102, C.k, "26 m off", e2);
+    if (e1 > 0) br(M[0], gy + 72, "#9FB0A8", "41 m off", e1); if (e2 > 0) br(Bp[0], gy + 102, C.k, "26 m off", e2); tx(c, "at 2.4–2.9 km", T[0] - 12, gy + 87, { z: 17, w: 700, col: C.g, al: "right", a: e1 });
     const fb = B(t, 3.3); box(c, 110, 836, 600, 76, { f: fb, st: C.k, lw: 3 }); tx(c, "nadir = G − h · tan θ", 410, 875, { z: 36, w: 800, al: "center", a: fb });
-    up(c, "nadir: the ground point straight below the drone · h from the GLO-30 DEM", 110, 940, t, 3.5, { z: 19, col: C.g }); up(c, "distances: median error on HyTES Winelands, metadata tilt only vs with the blend", 110, 966, t, 5.4, { z: 19, col: C.g });
+    up(c, "nadir: the ground point straight below the drone · h from the GLO-30 DEM", 110, 940, t, 3.5, { z: 19, col: C.g }); up(c, "distances: median error on HyTES Winelands, flown at 2.4–2.9 km", 110, 966, t, 5.4, { z: 19, col: C.g });
     // the two tilts and the blend (top right)
     const cx = [780, 1130, 1480], cw = 330, cy = 300, ch = 330;
-    const cards = [["Metadata", "Metadata tilt", "Pitch and roll logged with every photo; off by about a degree.", 3.4], ["From the match", "PnP tilt", "Matched points placed on 3D terrain; solve the camera angle that best fits them.", 4], ["Blend", "Weigh both", "The more precise one counts for more; PnP is ignored if > 3° from the metadata tilt.", 4.8]];
+    const cards = [["Metadata", "Metadata tilt", "Pitch and roll logged with every photo; close, but slightly off.", 3.4], ["From the match", "PnP tilt", "Matched points placed on 3D terrain; solve the camera angle that best fits them.", 4], ["Blend", "Weigh both", "The more precise one counts for more; PnP is ignored if it disagrees too much with the metadata tilt.", 4.8]];
     cards.forEach(([k, a, b, d], i) => { const f = B(t, d, .5); box(c, cx[i], cy, cw, ch, { f, st: i === 2 ? C.k : C.l, lw: i === 2 ? 3 : 2 }); if (f < .05) return; al(c, f, () => { tx(c, k, cx[i] + 20, cy + 30, { z: 18, m: 1, col: C.k }); tx(c, a, cx[i] + 20, cy + 70, { z: 32, w: 800 }); wrapTx(c, b, cx[i] + 20, cy + 112, cw - 40, { z: 21, col: C.g }); }); });
     // card visuals
     const vy = cy + 250;

@@ -87,7 +87,7 @@ def fm1():
 
 def fm2():
     b = [x_h("Why drop LoFTR's own refinement step?")]
-    b.append(e_txt(110, 208, 1700, "LoFTR normally keeps pairs above 0.2 confidence, then refines each to sub-pixel. We keep every mutual best pair and let RANSAC choose.", 25))
+    b.append(e_txt(110, 208, 1700, "<i style='font-family:Georgia,serif;font-size:1.15em;color:var(--lime)'>keep (i, j) if j = argmax S(i, ·) and i = argmax S(·, j)</i> &nbsp;every mutual best pair; no confidence cut, no refinement.", 25))
     b.append(e_txt(110, 285, 800, "Whole pipeline, score out of 1", 27))
     sets = [("d1", .877, .924), ("HyTES held-out", .606, .683), ("Thermal-UAV test", .917, .950), ("NAIP render", .764, .751)]
     for i, (s, a, c) in enumerate(sets):
@@ -215,7 +215,7 @@ def fp1():
 def fp2():
     # zero level and relief: atoms-docs ALL_PAGES.md section 6 (T4, "Parallax from rugged relief", 19 Nov); DEM on/off: pose_gains.json
     b = [x_h("What if the ground is hilly, or heights use another zero level?")]
-    b.append(e_txt(110, 208, 1700, "height above ground = altitude above take-off + take-off elevation − ground elevation (from the terrain map, DEM). Scale and step back both use it.", 25))
+    b.append(e_txt(110, 208, 1700, "<i style='font-family:Georgia,serif;font-size:1.15em;color:var(--lime)'>h = alt + alt<sub>take-off</sub> − DEM(P)</i> &nbsp;height above ground, from the terrain map; scale and step back both use it.", 25))
     b.append(x_head(110, 275, 800, "Height error on a hilly HyTES site, 100 photos"))
     b.append(x_bars(110, 322, 270, 340, [("altitude alone", 12.6, "12.6 % median", OLD), ("with the DEM", 4.0, "4.0 % median", LIME)], 12.6, rh=52, gap=14, size=24))
     b.append(x_head(1010, 275, 800, "Do the metadata and the DEM count height from the same zero?"))

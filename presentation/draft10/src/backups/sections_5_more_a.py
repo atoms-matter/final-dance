@@ -10,7 +10,7 @@ def mc1():
     b = [x_h("Why merge the searches by rank, and not by their scores?")]
     b.append(x_sub("The searches score on different scales, so adding scores would need fitted weights. A rank means the same thing in every list."))
     b.append(x_head(110, 290, 800, "What each list adds to a place"))
-    b.append('<p style="position:absolute;left:110px;top:335px;width:800px;margin:0;font-family:Georgia,serif;font-size:46px;color:var(--lime)"><i>weight / (60 + rank)</i></p>')
+    b.append('<p style="position:absolute;left:110px;top:335px;width:800px;margin:0;font-family:Georgia,serif;font-size:46px;color:var(--lime)"><i>V(p) = Σ w<sub>i</sub> / (60 + r<sub>i</sub>(p))</i></p>')
     b.append(e_table(110, 425, [500, 290], ["list", "weight"],
         [["Token search, photo as logged", "2"], ["BoQ + MegaLoc, whole view", "2"], ["Edge search: fine, coarse, structure", "1 each"]], size=25))
     b.append(x_head(1010, 290, 800, "What a list gives its first five places, weight 1"))
@@ -27,6 +27,7 @@ def mc1():
 def mc2():
     b = [x_h("So fast over 79 km²: which positions do you skip?")]
     b.append(x_sub("None. Every position on the token grid inside the 5 km circle is scored, for all 18 versions of the photo."))
+    b.append('<p style="position:absolute;left:110px;top:868px;width:1700px;margin:0;font-family:Georgia,serif;font-size:40px;color:var(--lime)"><i>C = F<sup>−1</sup>( F(map) · F(photo)<sup>*</sup> )</i> <span style="font-family:Archivo;font-size:22px;color:var(--grey)">&nbsp; every shift scored in one pass</span></p>')
     st = [("1", "Slide everywhere", "an FFT gives the average patch similarity at every shift in one go, not one shift at a time"),
           ("2", "Keep the 200 best peaks", "at least 128 m apart, so one strong place cannot fill the list"),
           ("3", "Score them again", "on the half of the patches that match best, so a changed field cannot sink the right place")]
@@ -128,7 +129,7 @@ def mf2():
 def mf3():
     # tries and bunched pairs: src/backups/checks/ransac_tries.py, ransac_bunched.py (simulated pairs, same OpenCV call as match_edm.fit)
     b = [x_h("Why plain RANSAC with an 8-pixel limit, and can its fit be trusted?")]
-    b.append(x_sub("LoFTR's pairs sit on an 8-pixel grid, so even a correct pair can be a few pixels off. The limit is one grid cell."))
+    b.append(x_sub("<i style='font-family:Georgia,serif;font-size:1.15em;color:var(--lime)'>inliers = |{ i : ‖H x<sub>i</sub> − x′<sub>i</sub>‖ < 8 px }|</i> &nbsp;LoFTR's pairs sit on an 8-pixel grid, so the limit is one grid cell."))
     b.append(x_head(110, 275, 800, "Held-out photos placed correctly, each given its map piece"))
     b.append(x_bars(110, 322, 400, 330, [("RANSAC, 8 px (ours)", 94.8, "94.8 %", LIME), ("MAGSAC, a newer RANSAC", 91.2, "91.2 %", OLD), ("No pairs: slide the whole image", 87.3, "87.3 %", OLD)], 100, rh=50, gap=16, size=24))
     b.append(x_head(110, 535, 800, "Also tried, no gain"))
@@ -251,7 +252,7 @@ def mp1():
 
 def mp2():
     b = [x_h("How far do you trust the match's tilt, and can it make an answer worse?")]
-    b.append(x_sub("On single photos, yes. Over each whole set it gains or ties. Score with the blend minus without it:"))
+    b.append(x_sub("<i style='font-family:Georgia,serif;font-size:1.15em;color:var(--lime)'>θ = (1 − w) θ<sub>metadata</sub> + w θ<sub>PnP</sub></i> &nbsp;On single photos, yes. Over each whole set it gains or ties:"))
     b.append(x_whisk(110, 330, 230, 400, [("NAIP render", .071, .037, .104, "<b>+0.071</b> (+0.037 to +0.104)", LIME), ("HyTES, 15 scenes", .007, -.027, .037, "<b>+0.007</b> (−0.027 to +0.037)", OLD), ("Thermal-UAV", 0, 0, 0, "<b>0</b>: no photo changed band", OLD)], -.05, .12, rh=84, size=24, zero="no change", tw=380))
     b.append(x_head(1210, 275, 600, "Trust in the match's tilt = 1 ÷ (1 + 17.49 u²)"))
     b.append(e_table(1210, 320, [400, 200], ["u: how loose the match's tilt is", "trust"], [["0.1°", G_("85 %")], ["0.25°", "48 %"], ["0.5°", "19 %"], ["1°", "5 %"]], size=24))
