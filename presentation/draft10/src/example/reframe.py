@@ -62,7 +62,7 @@ SLIDES = {
         [("the ground were featureless", "few pairs agree; a second look on a tighter crop may rescue it, otherwise we stay "
           "silent", "Answers rescued from below the bar")]),
 
-    8: (1, "106.5 m → low-altitude matcher; 417 ≥ 322, it stops early",
+    8: (1, "106.5 m up → the low-altitude matcher runs",
         "OUR EXAMPLE: our photo is below 1 kilometre, so the low-altitude matcher runs. With more than 322 agreeing pairs it "
         "stops early.",
         [("it were taken 2 kilometres up", "the high-altitude matcher would take over", "Why switch matchers at 1 km"),
@@ -127,4 +127,50 @@ old = 'const L = [["Tokens", 2, 1], ["BoQ + MegaLoc", 2, 3], ["CFOG fine", 1, 2]
 assert old in sj
 open(P("js/scenes.js"), "w", encoding="utf-8").write(sj.replace(old, old.replace('2, 3]', '2, 1]').replace('1, 2]', '1, 1]')
                                                                     .replace('1, 5]', '1, 1]')))
+
+# ---------------------------------------------------------------- visible changes: titles and the main visuals (F-054)
+sj = open(P("js/scenes.js"), encoding="utf-8").read()
+SC = [
+    # slide 5: our photo's result under each search's heading
+    ('colHead(c, "01", "Token search", "our own: dense patch search", X[0], 150, t, .1);',
+     'colHead(c, "01", "Token search", "our own: dense patch search", X[0], 150, t, .1); '
+     'tx(c, "Our photo → right place #1 · z 11.2", X[0], 296, { z: 21, w: 700, col: C.k, a: E(t, 2.2) });'),
+    ('colHead(c, "02", "BoQ + MegaLoc", "pretrained place recognition", X[1], 150, t, .45);',
+     'colHead(c, "02", "BoQ + MegaLoc", "pretrained place recognition", X[1], 150, t, .45); '
+     'tx(c, "Our photo → #1 together (BoQ alone missed it)", X[1], 296, { z: 21, w: 700, col: C.k, a: E(t, 2.6) });'),
+    ('colHead(c, "03", "CFOG edges", "hand-built edge descriptor", X[2], 150, t, .8);',
+     'colHead(c, "03", "CFOG edges", "hand-built edge descriptor", X[2], 150, t, .8); '
+     'tx(c, "Our photo → #1 · z 13.4, the most sure", X[2], 296, { z: 21, w: 700, col: C.k, a: E(t, 3) });'),
+    # slide 6: the z picture at our photo's real z (11.2), on a scale that fits the panel
+    ('const hx = 110, hy = 900, sx = v => hx + v * 52, mu = 3.2, sg = 1.1;',
+     'const hx = 110, hy = 900, sx = v => hx + v * 33, mu = 3.2, sg = 1.1;'),
+    ('const sv = 9.8, sp', 'const sv = 3.2 + 11.2 * 1.1, sp'),
+    ('tx(c, "s", sx(sv), hy - 156,', 'tx(c, "our photo’s s", sx(sv), hy - 156,'),
+    ('tx(c, "z · σ", (sx(mu) + sx(sv)) / 2 + 30, 804,', 'tx(c, "z = 11.2", (sx(mu) + sx(sv)) / 2 + 30, 804,'),
+    ('["z ≥ 6.1: trust #1, send", C.k], ["only #1 and its looks", C.k]',
+     '["ours: 11.2 ≥ 6.1, so we trust #1", C.k], ["and send only #1 and its looks", C.k]'),
+    # slide 6: the looks picture shows our photo: true spot 7 m from #1's centre, all five crops found it
+    ('tr = [cx0 + 44, cy0 - 36];', 'tr = [cx0 + 4, cy0 - 3];'),
+    ('hit = i === 0;', 'hit = true;'),
+    ('tx(c, "truth", tr[0] - 14, tr[1] - 18,', 'tx(c, "our true spot", tr[0] - 14, tr[1] - 18,'),
+    ('"160 m: the most points; no setting adds a wrong answer"', '"Our photo: all 5 crops found it. Across all photos, 160 m gains most"'),
+    # slide 7: panel headings
+    ('tx(c, "What LoFTR gets", 1100, 320,', 'tx(c, "What LoFTR gets for our photo", 1100, 320,'),
+    ('tx(c, "How LoFTR matches", 1100, 570,', 'tx(c, "How LoFTR matches our photo", 1100, 570,'),
+    # slide 8: the drone sits at our photo's height, so the low-altitude branch is the one lit
+    ('const alt = t < 40 ? (t > 3 ? 1450 + 1250 * Math.sin((t - 3) * .7 - Math.PI / 2) : 200) : 2400, hi = alt >= 1000',
+     'const alt = 106.5, hi = alt >= 1000'),
+]
+for a, b in SC:
+    assert sj.count(a) == 1, a
+    sj = sj.replace(a, b)
+open(P("js/scenes.js"), "w", encoding="utf-8").write(sj)
+idx = open(P("index.html"), encoding="utf-8").read()
+for a, b in [("<h2>Candidate selection: <em>fuse, then look around</em></h2>", "<h2>Our photo’s candidates: <em>fuse, then look around</em></h2>"),
+             ("<h2>Fine matching with <em>LoFTR</em></h2>", "<h2>Fine matching our photo with <em>LoFTR</em></h2>"),
+             ("<h2>A matcher per height, then <em>window by window</em></h2>", "<h2>Our photo’s matcher, then <em>window by window</em></h2>")]:
+    assert idx.count(a) == 1, a
+    idx = idx.replace(a, b)
+open(P("index.html"), "w", encoding="utf-8").write(idx)
+
 print("tracker on slides", sorted(SLIDES), "| canvas rewrites", len(TXT), "| slide 6 ranks: our photo")
