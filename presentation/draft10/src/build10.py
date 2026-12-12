@@ -62,21 +62,21 @@ OUTS.append(slide(
   "Each test case is one thermal photo, 320 by 256, flown from 100 metres to 3 kilometres, and the map is a grey Cartosat-3 photo; thermal sees heat and the map sees light, so the same road can be bright in one and dark in the other. Real thermal drone photos with maps are scarce: Thermal-UAV is real but covers one city. So most training pairs are generated. From a HyTES strip, NASA's airborne thermal imager, bad strips are dropped, the radiance is moved to drone height, strips are joined on a map grid, and frames are ray cast through the dev camera over real terrain at sampled poses, then a sensor model adds the camera's noise. The map half of the pair is NAIP in the US or Sentinel-2 elsewhere, cut around the known position, so the position is known exactly. The NAIP render set is made the same way from NAIP imagery on 3DEP terrain, with a map four years older. The split: Thermal-UAV and HyTES train both stages and keep held-out parts for testing; the NAIP render and the organisers' dev1 and dev2 are test only.",
   1, scene="synth"))
 
-# ------------------------------------------------------------------ 4 Preprocessing (3D stack, static camera, labels fixed, few words)
-pre = retitle(old("The map becomes five products, once"), "<em>Preprocessing</em>")
-pre = re.sub(r'<div class="side".*?</div>(?=<div class="lab)', '', pre, count=1, flags=re.S)
-for a, b in (("--d:2.6s", "--d:3.4s"), ("--d:3.0s", "--d:3.6s"), ("--d:3.4s\"><b style=\"font-size:40px\">Edges", "--d:3.8s\"><b style=\"font-size:40px\">Edges"), ("--d:3.8s\"><b style=\"font-size:40px\">Features", "--d:4.0s\"><b style=\"font-size:40px\">Features")):
-    pre = pre.replace(a, b, 1)
-pre = pre.replace('font-size:40px', 'font-size:34px').replace('font-size:30px', 'font-size:24px')
-pre = pre.replace('data-shot="stack"', 'data-shot="stack" data-scene="prep"', 1)
-for a, b in (("Sharp map</b><br><span class=\"g\" style=\"font-size:24px\">read by fine matching", "Sharp map</b><br><span class=\"g\" style=\"font-size:24px\">0.5 m, stretched 1st–99.5th %"),
-             ("Terrain</b><br><span class=\"g\" style=\"font-size:24px\">gives true height", "Terrain (DEM)</b><br><span class=\"g\" style=\"font-size:24px\">GLO-30, map + 20 km"),
-             ("Edges</b><br><span class=\"g\" style=\"font-size:24px\">read by edge search", "Edges</b><br><span class=\"g\" style=\"font-size:24px\">CFOG copies, 2–64 m per pixel"),
-             ("Features</b><br><span class=\"g\" style=\"font-size:24px\">read by token search", "Features + window vectors</b><br><span class=\"g\" style=\"font-size:24px\">DINOv2 tokens (int8) · BoQ / MegaLoc bank")):
-    assert a in pre, a; pre = pre.replace(a, b)
-pre = remod(pre, 2)
-OUTS.append(renote(pre,
-  "The map arrives before the test, so everything slow happens once, offline. These are the layers of the dev2 map: the sharp half-metre copy for fine matching, stretched between its 1st and 99.5th percentile; terrain from the Copernicus GLO-30 elevation model, cut to the map plus 20 kilometres; the CFOG edge copies; and the features: DINOv2 tokens compressed to 128 numbers in int8, plus one BoQ and MegaLoc vector per map window. The token store has 18 zoom levels, so a photo from any height meets the map at its own scale. About 180 gigabytes for 100 by 100 kilometres, about 45 for the 50 by 50 kilometre test map. Each photo is prepared once: lens undistorted with its five coefficients, stretched between its 1st and 99th percentile, and warped to a straight-down, north-up view from its metadata. The terrain matters: the metadata height is above take-off, not above the ground below; the DEM corrects it, which cuts the scale error of the map crop from 12.6 to 4 percent, and the same height is used again when we correct the answer."))
+# ------------------------------------------------------------------ 4 Preprocessing
+layers = [
+    (392, 4.0, "Features &amp; vectors", "DINOv2 tokens (int8)<br>BoQ / MegaLoc window bank"),
+    (543, 3.8, "Edges", "CFOG copies, 2–64 m/px"),
+    (690, 3.6, "Terrain (DEM)", "GLO-30, map + 20 km"),
+    (826, 3.4, "Sharp map", "0.5 m, 1st–99.5th percentile"),
+]
+layer_labels = "\n".join(
+    f'<div class="prep-layer-label" style="--layer-y:{y}px"><span data-r="fade" style="--d:{delay:.1f}s">'
+    f'<b>{title}</b><br><span class="g">{details}</span></span></div>'
+    for y, delay, title, details in layers
+)
+OUTS.append(slide('<h2><em>Preprocessing</em></h2>\n' + layer_labels,
+  "The map arrives before the test, so everything slow happens once, offline. These are the layers of the dev2 map: the sharp half-metre copy for fine matching, stretched between its 1st and 99.5th percentile; terrain from the Copernicus GLO-30 elevation model, cut to the map plus 20 kilometres; the CFOG edge copies; and the features: DINOv2 tokens compressed to 128 numbers in int8, plus one BoQ and MegaLoc vector per map window. The token store has 18 zoom levels, so a photo from any height meets the map at its own scale. About 180 gigabytes for 100 by 100 kilometres, about 45 for the 50 by 50 kilometre test map. Each photo is prepared once: lens undistorted with its five coefficients, stretched between its 1st and 99th percentile, and warped to a straight-down, north-up view from its metadata. The terrain matters: the metadata height is above take-off, not above the ground below; the DEM corrects it, which cuts the scale error of the map crop from 12.6 to 4 percent, and the same height is used again when we correct the answer.",
+  2, cls="w", shot="stack", scene="prep", t=8))
 
 # ------------------------------------------------------------------ 5 Coarse retrieval: the three rankers (no heading)
 OUTS.append(slide('',
@@ -182,9 +182,11 @@ OUTS.append(slide('<h2>Never rush: <em>out of time costs 0, not −20</em></h2>'
 
 page = head + "\n\n".join(OUTS) + tail
 page = page.replace("<title>Team 5709, UAV visual geo-localisation</title>", "<title>Team 5709 · end-term · draft 10</title>")
-page = page.replace('<link rel="stylesheet" href="deck.css">', '<link rel="stylesheet" href="deck.css">\n<link rel="stylesheet" href="draft7.css">\n<link rel="stylesheet" href="draft8.css">')
+page = page.replace('<link rel="stylesheet" href="deck.css">', '<link rel="stylesheet" href="deck.css?v=prep-layout">\n<link rel="stylesheet" href="draft7.css">\n<link rel="stylesheet" href="draft8.css">')
+page = page.replace('src="js/world.js"', 'src="js/world.js?v=prep-layout"')
+page = page.replace('src="js/deck.js"', 'src="js/deck.js?v=prep-layout"')
 page = page.replace('<script src="js/scenes.js"></script>', '<script src="js/edits.js"></script>\n<script src="js/edit-pre.js"></script>\n<script src="js/scenes.js"></script>')
-page = page.replace('<script src="js/deck.js"></script>', '<script src="js/deck.js"></script>\n<script src="js/abstain.js"></script>\n<script src="js/edit.js"></script>')
+page = page.replace('<script src="js/deck.js?v=prep-layout"></script>', '<script src="js/deck.js?v=prep-layout"></script>\n<script src="js/abstain.js"></script>\n<script src="js/edit.js"></script>')
 open(OUT, "w", encoding="utf-8").write(page)
 main = sum(1 for s in OUTS if f'data-mod="{BK}"' not in s)
 print(f"{len(OUTS)} slides: {main} main + {len(OUTS) - main} backup")

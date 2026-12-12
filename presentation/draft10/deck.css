@@ -277,8 +277,6 @@ html.export .beacon, html.export .warn, html.export .kb, html.export .wipe-top, 
 #stage { position: absolute; left: 50%; top: 50%; overflow: hidden; background: var(--bg); transform-origin: center; }
 #world { position: absolute; inset: 0; width: 1920px; height: 1080px; z-index: 0; visibility: hidden; }
 #world.on { visibility: visible; }
-html.stack-view #world { transform: translateX(120px); }
-html.stack-view .slide[data-shot="stack"] .lab { transform: translateX(120px); }
 .slide { z-index: 1; transition: none; }
 .slide.w { background: none; }
 .slide.w::before { background: linear-gradient(90deg, rgba(7,9,10,.88) 0%, rgba(7,9,10,.55) 36%, transparent 62%), linear-gradient(0deg, rgba(7,9,10,.75), transparent 22%), linear-gradient(180deg, rgba(7,9,10,.6), transparent 22%); mask-image: none; -webkit-mask-image: none; opacity: 1; background-size: auto; }
@@ -327,6 +325,18 @@ h2 { font-weight: 800; font-size: 78px; line-height: 1.06; font-stretch: 94%; wi
 .s-title h1 { font-size: 132px; width: 1060px; top: 220px; } .s-title .sub { color: #B9C4BF; }
 .lab { position: absolute; z-index: 4; font-size: 34px; white-space: nowrap; transform: translate(-50%, -50%); text-shadow: 0 0 14px #07090A, 0 0 14px #07090A, 0 0 5px #07090A; }
 .lab.r { transform: translate(26px, -50%); } .lab.l { transform: translate(calc(-100% - 26px), -50%); }
+.prep-layer-label {
+  position: absolute;
+  z-index: 4;
+  left: 805px;
+  top: var(--layer-y);
+  width: 275px;
+  transform: translateY(-50%);
+  text-align: right;
+  font-size: 21px;
+  line-height: 1.3;
+}
+.prep-layer-label b { font-size: 30px; }
 .foot { position: absolute; left: 110px; top: 915px; width: 1700px; color: var(--grey); font-size: 36px; }
 .foot b, li b, p b { color: var(--text); font-weight: 650; }
 .side { position: absolute; left: 110px; width: 620px; }

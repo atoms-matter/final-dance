@@ -510,17 +510,56 @@
     const pf = E(t, 4.4, .6); pic(c, im.hut, 1520, 790, 140, 140 * 320 / 560, pf, { st: C.k }); pic(c, im.hum, 1670, 790, 140, 140 * 320 / 560, pf, { st: C.k }); tx(c, "map–query pair", 1665, 892, { z: 20, w: 700, col: C.k, al: "center", a: pf }); tx(c, "query · map, urban 486 m", 1665, 918, { z: 17, col: C.g, al: "center", a: pf });
   };
 
-  // ----- 04 preprocessing extras (left of the 3D stack)
+  // ----- 04 preprocessing (left of the 3D stack)
   S.prep = (c, t) => {
-    tx(c, "Map, built once", 110, 318, { z: 20, col: C.k, a: O(t, .4) });
-    let x = 110; for (let i = 0; i < 18; i++) { const s = 5 + i * 1.4, f = B(t, .6 + i * .04, .35); c.globalAlpha = cl(f); c.strokeStyle = i === 17 || i === 0 ? C.k : "rgba(140,198,63,.55)"; c.lineWidth = 2; c.strokeRect(x, 400 - s, s, s); c.globalAlpha = 1; x += s + 4; }
-    tx(c, "18 zoom levels, 0.5 m × 1.25ᴸ", 110, 432, { z: 26, w: 750, a: O(t, 1.2) }); tx(c, "any height meets the map at its scale", 110, 464, { z: 20, col: C.g, a: O(t, 1.3) });
-    const g = O(t, 1.6); tx(c, "≈ 180 GB", 110, 528, { z: 44, w: 800, col: C.k, a: g }); tx(c, "100 × 100 km", 110, 564, { z: 20, col: C.g, a: g }); tx(c, "≈ 45 GB", 360, 528, { z: 44, w: 800, col: C.k, a: g }); tx(c, "50 × 50 km test map", 360, 564, { z: 20, col: C.g, a: g });
-    tx(c, "Photo, every frame", 110, 626, { z: 20, col: C.k, a: O(t, 2) });
-    const th = [["raw 16-bit", im.raw], ["undistort + stretch", im.str], ["nadir, north-up", im.warp]]; th.forEach(([n, m], i) => { const xx = 110 + i * 160, f = E(t, 2.2 + i * .35, .5); pic(c, m, xx, 650, 116, 100, f); tx(c, n, xx, 772, { z: 17, col: C.g, a: f }); if (i) arrow(c, [xx - 38, 700], [xx - 8, 700], E(t, 2.2 + i * .35, .3), C.k, 3); });
-    tx(c, "Terrain: Copernicus GLO-30 DEM", 110, 836, { z: 20, col: C.k, a: O(t, 3) });
-    const gy = 960, f = E(t, 3.2, .6); al(c, f, () => { c.beginPath(); c.moveTo(110, gy); for (let i = 0; i <= 40; i++) { const xx = 110 + i * 6; c.lineTo(xx, gy - 46 * Math.exp(-Math.pow((i - 26) / 7, 2))); } c.lineTo(350, gy); c.closePath(); c.fillStyle = "#16201C"; c.fill(); ln(c, [[110, gy], [350, gy]], 1, C.l, 2, [6, 5]); dot(c, 120, gy, 6, C.t); drone(c, 266, 868, .32, 0, C.t, t); ln(c, [[266, 878], [266, gy]], 1, C.g, 2, [5, 5]); ln(c, [[256, 878], [256, gy - 46 * Math.exp(-Math.pow((24.3 - 26) / 7, 2))]], 1, C.k, 3); });
-    tx(c, "metadata height is above take-off;", 380, 884, { z: 20, a: O(t, 3.4) }); tx(c, "the DEM gives height above ground", 380, 910, { z: 20, a: O(t, 3.4) }); tx(c, "scale error 12.6 % → 4.0 % (median)", 380, 944, { z: 20, w: 700, col: C.k, a: O(t, 3.6) });
+    const x0 = 110;
+    tx(c, "Map preparation, once per region", x0, 302, { z: 28, w: 700, col: C.k, a: O(t, .4) });
+    let x = x0;
+    for (let i = 0; i < 18; i++) {
+      const size = 8 + i * 2.2, f = B(t, .6 + i * .04, .35);
+      al(c, f, () => {
+        c.strokeStyle = i === 0 || i === 17 ? C.k : rgba(C.k, .55);
+        c.lineWidth = 2;
+        c.strokeRect(x, 371 - size, size, size);
+      });
+      x += size + 6;
+    }
+    tx(c, "18 zoom levels from 0.5 to 22 m/px", x0, 402, { z: 32, w: 750, a: O(t, 1.2) });
+    tx(c, "UTM grid with 1.25× coarser pixels at each level", x0, 438, { z: 24, col: C.g, a: O(t, 1.3) });
+    const storage = O(t, 1.6);
+    [["≈ 180 GB", "100 × 100 km"], ["≈ 45 GB", "50 × 50 km test map"]].forEach(([size, area], i) => {
+      const xx = x0 + i * 320;
+      tx(c, size, xx, 496, { z: 56, w: 800, col: C.k, a: storage });
+      tx(c, area, xx, 536, { z: 23, col: C.g, a: storage });
+    });
+    tx(c, "Thermal preparation, every frame", x0, 597, { z: 28, w: 700, col: C.k, a: O(t, 2) });
+    const frames = [["Raw 16-bit", im.raw], ["Undistort + stretch", im.str], ["Nadir, north-up", im.warp]];
+    frames.forEach(([label, img], i) => {
+      const xx = x0 + i * 228, f = E(t, 2.2 + i * .35, .5);
+      pic(c, img, xx, 624, 168, 132, f);
+      tx(c, label, xx + 84, 779, { z: 22, a: f, al: "center" });
+      if (i) arrow(c, [xx - 49, 690], [xx - 11, 690], f, C.k, 3);
+    });
+    tx(c, "Per-frame stretch from the 1st to 99th percentile", x0, 812, { z: 23, col: C.g, a: O(t, 2.8) });
+    tx(c, "Height correction with Copernicus GLO-30", x0, 872, { z: 28, w: 700, col: C.k, a: O(t, 3) });
+    const gy = 1007, terrain = E(t, 3.2, .6);
+    al(c, terrain, () => {
+      const groundY = x => gy - 48 * Math.exp(-Math.pow((x - 278) / 43, 2));
+      c.beginPath();
+      c.moveTo(x0, gy);
+      for (let x = x0; x <= 365; x += 5) c.lineTo(x, groundY(x));
+      c.lineTo(365, gy);
+      c.closePath();
+      c.fillStyle = "#16201C";
+      c.fill();
+      ln(c, [[x0, gy], [365, gy]], 1, C.l, 2, [6, 5]);
+      dot(c, x0 + 12, gy, 6, C.t);
+      drone(c, 278, 917, .36, 0, C.t, t);
+      ln(c, [[278, 928], [278, gy]], 1, C.g, 2, [5, 5]);
+      ln(c, [[266, 928], [266, groundY(266)]], 1, C.k, 3);
+    });
+    tx(c, "The DEM gives height above local ground", 392, 935, { z: 24, a: O(t, 3.4) });
+    tx(c, "Median scale error: 12.6% to 4.0%", 392, 974, { z: 27, w: 700, col: C.k, a: O(t, 3.6) });
   };
 
   // ----- 05 coarse retrieval, three rankers side by side (no heading)
