@@ -406,17 +406,17 @@ DATA_PREP += [f() for f in (md1, md3, md8, md2, md7, md4, md5, md6)]
 # ---------------------------------------------------------------- edge
 def me1():
     b = [x_h("The small Jetson scores higher than the A100. How can that be?")]
-    b.append(x_sub("It is not better. The gap is as large as between two runs of the same code on the A100, and the Jetson run had an easier start."))
+    b.append(x_sub("It is not better. Two A100 test set-ups differ from each other by as much, and the Jetson run had an easier start."))
     b.append(x_head(110, 295, 800, "d1, points out of 5,000"))
-    b.append(x_bars(110, 350, 260, 400, [("Jetson", 4834, "4,834", LIME), ("A100, run 1", 4818, "4,818", OLD), ("A100, run 2", 4804, "4,804", OLD)], 5000, rh=56, gap=18, size=25))
+    b.append(x_bars(110, 350, 260, 400, [("Jetson", 4834, "4,834", LIME), ("A100, set-up 1", 4818, "4,818", OLD), ("A100, set-up 2", 4804, "4,804", OLD)], 5000, rh=56, gap=18, size=25))
     b.append(x_head(1010, 295, 800, "Same code, photo by photo: how many differ"))
     b.append(e_table(1010, 340, [420, 180, 200], ["compared", "photos of 500", "net points"],
-        [["A100 run 1 against run 2", G_("13"), "14"], ["Jetson against A100 run 1", "7", "16"], ["Jetson against A100 run 2", "14", "30"]], size=25))
+        [["A100 set-up 1 against 2", G_("13"), "14"], ["Jetson against set-up 1", "7", "16"], ["Jetson against set-up 2", "14", "30"]], size=25))
     b.append(x_boxes([("The easier start", "0 km", "from the truth", "d1's own file puts the search centre on the true position; on the A100 we moved it 0.3 to 5 km away"),
                       ("Range of the Jetson score", "0.951 to 0.981", "", "95 %; it contains both A100 scores, 0.961 and 0.964"),
                       ("What to expect on test day", "0.96", "on ground like d1", "the A100 number with the centre moved, not the 0.967")], y=690, h=270))
-    return x_foot_notes(b, "Submitted code: Jetson Orin NX at 15 W, 5 December; A100, 6 December. Run 1: kit harness; run 2: our full benchmark.",
-        "The Jetson is not better. Two A100 runs of the same code differ on 13 photos, and the Jetson differs from them on 7 and 14. Also, on the Jetson we used d1's own metadata, where the search centre is the true position. On the A100 we moved the centre by 0.3 to 5 kilometres, like on test day. So the number to expect is 0.96. "
+    return x_foot_notes(b, "Submitted code: Jetson Orin NX at 15 W, 5 December; A100, 6 December. Set-up 1: the organisers' kit; set-up 2: our own benchmark script.",
+        "The Jetson is not better. The same code in two A100 test set-ups differs on 13 photos, and the Jetson differs from them on 7 and 14. Repeating the same set-up gives exactly the same answers, slide @@Can the same photo get@@. Also, on the Jetson we used d1's own metadata, where the search centre is the true position. On the A100 we moved the centre by 0.3 to 5 kilometres, like on test day. So the number to expect is 0.96. "
         "IF PUSHED (do not volunteer): we did not repeat the board run with the centre moved, so the effect of the easier start is our reading, not a measurement.")
 
 
@@ -464,7 +464,7 @@ def me4():
     b.append(e_txt(1010, 525, 800, "We count the pairs ourselves, on the refined fit, with the same 8-pixel limit. Both machines then agree on every fit we tested.", 25))
     b.append(x_boxes([("Why 7 % matters", "145 → 156", "in effect", "every bar would have been 7 % harder to reach on the board"),
                       ("Cost of the fix", "0.05 ms", "per fit", ""),
-                      ("Left over", "7 of 500", "photos differ", "Jetson against A100; two A100 runs differ on 13")], y=700, h=235))
+                      ("Left over", "7 of 500", "photos differ", "Jetson against the A100, d1")], y=700, h=235))
     return x_foot_notes(b, "OpenCV 4.10 on the Jetson Orin NX, 5.0 on the A100 server. Last box: submitted code, d1.",
         "We compared the two machines photo by photo and found the same fit with about 7 percent fewer agreeing pairs on the Jetson. The older OpenCV counts pairs before the final refinement. Our bars are pair counts, so on the board each bar would have been about 7 percent stricter than the one we tuned. Now we count the pairs ourselves on the final fit, and the two machines agree. "
         "IF PUSHED (do not volunteer): some small differences remain, from 16-bit arithmetic and different GPU kernels: 7 photos of 500.")

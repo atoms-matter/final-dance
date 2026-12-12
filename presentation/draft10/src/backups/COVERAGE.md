@@ -100,20 +100,23 @@ Made by `src/backups/make_coverage.py`.
 | 93 | Preprocessing a big map takes hours. Does it finish in time? |
 | 94 | 68 GB of BoQ + MegaLoc fingerprints: are they worth the space? |
 
-## Edge: Jetson Orin NX (slides 96–105)
+## Edge: Jetson Orin NX (slides 96–108)
 
 | Slide | Question |
 |---|---|
 | 96 | From 0.884 to 0.967: was that speed, or a different algorithm? |
 | 97 | Do the speed-ups change the answers? |
-| 98 | Why not simply use TensorRT? |
-| 99 | Does the time hold for every photo, not just the median? |
-| 100 | What if a photo hangs, or the engine crashes mid-test? |
-| 101 | The small Jetson scores higher than the A100. How can that be? |
-| 102 | Does the Jetson slow down or overheat over a long run? |
-| 103 | Same code on a different machine: did anything change? |
-| 104 | Fine matching starts before the vote is done. Is that work wasted? |
-| 105 | Photos come from one flight. Why not use the previous position? |
+| 98 | Does the fused transformer change the answers? |
+| 99 | Are your GPU kernels correct, and what if one does not compile? |
+| 100 | Can the same photo get a different answer on a second run? |
+| 101 | Why not simply use TensorRT? |
+| 102 | Does the time hold for every photo, not just the median? |
+| 103 | What if a photo hangs, or the engine crashes mid-test? |
+| 104 | The small Jetson scores higher than the A100. How can that be? |
+| 105 | Does the Jetson slow down or overheat over a long run? |
+| 106 | Same code on a different machine: did anything change? |
+| 107 | Fine matching starts before the vote is done. Is that work wasted? |
+| 108 | Photos come from one flight. Why not use the previous position? |
 
 ## Answered inside another slide
 
@@ -123,7 +126,7 @@ Made by `src/backups/make_coverage.py`.
 | Is the search exhaustive? | 37 |
 | Is threaded RANSAC still the same? | 97 |
 | How much does each rescue add? | 59 |
-| Are the board's no-matches time-outs? | 99 |
-| Has it run above 1 km on the board? | 99 |
+| Are the board's no-matches time-outs? | 102 |
+| Has it run above 1 km on the board? | 102 |
 | Do training and test ground overlap? | 52 |
 | What if there is no terrain map? | 77 |

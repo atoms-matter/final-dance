@@ -50,11 +50,11 @@ def mc2():
             b.append(a_arrow(x + 546, 418, 20))
     b.append(x_boxes([("Step between positions", "7 m", "at the finest level", "one token, 14 map pixels; fine matching corrects the rest"),
                       ("Is the FFT an approximation?", "No", "", "it is the same sum in another order, equal up to rounding"),
-                      ("The only rounded step: 16-bit numbers", "99.7 %", "of the top 200", "places are the same as in 32 bit")], y=620, h=230))
+                      ("Does 16-bit arithmetic cost points?", "No", "measurable change", "+10 points of 10,000 against 32 bit (95 %: −56 to +75), d1 + d2")], y=620, h=230))
     return x_foot_notes(b, "Circle of 5 km radius around the given position: 79 km². 18 versions: 3 headings × 3 sizes × 2 heat directions.",
         "The speed comes from the FFT, not from sampling. For every version of the photo we get the average similarity of photo patches and map patches at every shift inside the circle, all at once. We keep the 200 best peaks, at least 128 metres apart, and score those again on the half of their patches that match best. "
         "At the finest level one step is 7 metres on the ground. "
-        "IF PUSHED (do not volunteer): the 99.7 percent was measured on a CPU for half precision; the submitted setting is a sister 16-bit format. The re-scoring only sees the 200 kept peaks, so a true place ranked below 200 in the first pass is lost there.")
+        "IF PUSHED (do not volunteer): the 32-bit comparison switched every network and the correlation to 32 bit at once, on the A100, so it is not for this step alone. The re-scoring only sees the 200 kept peaks, so a true place ranked below 200 in the first pass is lost there.")
 
 
 def mc3():

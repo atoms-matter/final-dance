@@ -25,20 +25,20 @@ def ed1():
 
 def ed2():
     b = [x_h("Do the speed-ups change the answers?")]
-    b.append(e_txt(110, 208, 1700, "Seven are exact: same numbers up to rounding. Two use 16-bit numbers and change a little.", 26))
-    ok, ch = "<b style='color:var(--lime)'>exact</b>", "<b style='color:#E7C873'>changes a little</b>"
+    b.append(e_txt(110, 208, 1700, "Five are exact. Four round differently. Together, the 16-bit steps make no measurable difference to the score.", 26))
+    ok, ch = "<b style='color:var(--lime)'>exact</b>", "<b style='color:#E7C873'>rounds differently</b>"
     b.append(e_table(110, 275, [620, 290, 240], ["what we rewrote", "time before → after", "result"],
-        [["Map transformed once, shared by 18 photo versions", "11.0 → 4.1 s a photo", ok], ["Edge search (CFOG) with fewer passes", "6.6 → 3.9 s a photo", ok],
-         ["RANSAC on a CPU thread", "−1.2 s a photo", ok], ["Edge re-ranking in one kernel", "52 → 12 ms", ok], ["BatchNorm folded into the convolution", "102 → 91 ms", ok],
+        [["Map transformed once, shared by 18 photo versions", "11.0 → 4.1 s a photo", ok], ["Edge search (CFOG) with fewer passes", "6.6 → 3.9 s a photo", ch],
+         ["RANSAC on a CPU thread", "−1.2 s a photo", ok], ["Token search's second scoring in one kernel", "52 → 12 ms", ok], ["BatchNorm folded into the convolution, 16 bit", "102 → 91 ms", ch],
          ["Best-cell search without a copy", "37 → 27.5 ms", ok], ["Photo side of LoFTR computed once", "139 → 130 ms", ok],
          ["Token correlation in 16 bit", "20 % faster", ch], ["LoFTR layers fused, 16 bit", "139 → 122 ms", ch]], size=23))
-    b.append(stat_box(1310, 275, 500, 205, "16-bit token correlation", "99.7 %", "of the top 200 places", "are the same places as in 32 bit"))
-    b.append(stat_box(1310, 500, 500, 205, "Jetson against A100", "7", "of 500 d1 photos differ", "two A100 runs of the same engine differ on 13"))
-    b.append(stat_box(1310, 725, 500, 225, "First against final board run", "0", "photos score lower", "52 score higher, 448 the same; 0 wrong answers in both"))
-    b.append(e_foot("Times on the Jetson Orin NX. Each kernel timed alone against the same baseline, so savings do not add up. ms: per map window or per step."))
-    return slide("".join(b), "Most of the rewrites are the same mathematics in a better order, so the result is identical up to rounding. For example, at run time BatchNorm is a fixed scale and shift, so it can be folded into the convolution before it: one pass instead of two. Two changes use 16-bit numbers: the token correlation, where 99.7 percent of the top 200 places are unchanged, and the fused LoFTR layers, where a few matches differ. "
-        "End to end, the Jetson and the A100 differ on 7 of 500 photos, fewer than two A100 runs differ from each other, 13. "
-        "IF PUSHED (do not volunteer): the first and final board runs also differ in rules, so zero photos lower does not isolate the kernels. There is no board run of the final code with all kernels off. The 99.7 percent is from a check on the CPU. The Jetson run had the search centre at the true position, the A100 run moved it up to 5 kilometres.")
+    b.append(stat_box(1310, 275, 500, 205, "Our 16-bit steps against 32 bit", "+10", "points of 10,000", "95 %: −56 to +75, so no measurable change"))
+    b.append(stat_box(1310, 500, 500, 205, "Wrong answers", "0", "in 16 bit and in 32 bit", "1,000 photos of d1 + d2; 971 answered both times"))
+    b.append(stat_box(1310, 725, 500, 225, "Everything in 32 bit", "2.6 to 3 ×", "slower", "time per photo on the A100"))
+    b.append(e_foot("Times on the Jetson Orin NX. Each kernel timed alone against the same baseline, so savings do not add up. Boxes: submitted code, A100, 12 December."))
+    return slide("".join(b), "Five rewrites give the same result: they reuse work or change the order. Four round differently: the edge search, where the list of places was the same in our tests, and three steps in 16-bit numbers, the folded BatchNorm, the token correlation and the fused LoFTR layers. "
+        "To see whether that matters, we ran all 1,000 photos again with the arithmetic in 32 bit. 16 bit scored 10 points of 10,000 more, inside the noise, with no wrong answers either way, and 32 bit took about three times as long. "
+        "IF PUSHED (do not volunteer): about half of the positions move, by a median of 1 metre on d1 and 1.7 on d2, and 45 photos change points, in both directions. The stored map data stayed in its compressed form in both runs: 16-bit tokens and 8-bit fingerprints. The test ran on the A100. There is no Jetson run of the final code with all kernels off.")
 
 
 def ed3():
