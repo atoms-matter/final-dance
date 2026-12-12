@@ -10,7 +10,7 @@ def mc1():
     b = [x_h("Why merge the searches by rank, and not by their scores?")]
     b.append(x_sub("The searches score on different scales, so adding scores would need fitted weights. A rank means the same thing in every list."))
     b.append(x_head(110, 290, 800, "What each list adds to a place"))
-    b.append('<p style="position:absolute;left:110px;top:335px;width:800px;margin:0;font-family:Georgia,serif;font-size:46px;color:var(--lime)"><i>V(p) = Σ w<sub>i</sub> / (60 + r<sub>i</sub>(p))</i></p>')
+    b.append('<p style="position:absolute;left:110px;top:335px;width:800px;margin:0;font-family:Georgia,serif;font-size:46px;color:var(--lime)"><i>V(c) = Σ w<sub>i</sub> / (60 + r<sub>i</sub>(c))</i></p>')
     b.append(e_table(110, 425, [500, 290], ["list", "weight"],
         [["Token search, photo as logged", "2"], ["BoQ + MegaLoc, whole view", "2"], ["Edge search: fine, coarse, structure", "1 each"]], size=25))
     b.append(x_head(1010, 290, 800, "What a list gives its first five places, weight 1"))

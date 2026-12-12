@@ -2,7 +2,7 @@
 # Sources: atoms-matter/actual_dance_tuner branch map-finetune: map_finetune/README.md (7-8 Dec study, "findings" 2, 3, 6, 9,
 # round 5b, coverage, cross-map), FINAL_FINETUNE_2026-12-12.md (12 Dec scores), handoffs/2026-12-12_HMIX_SELECTED.md
 # (corrected coarse-only probe); final fine-tune report handoff 12 Dec (package check, low-route arms);
-# atoms-matter/pan2lwir README + data/satara_poses.py (TherA views, poses), satara_eval table (R0 / R3 on Satara).
+# atoms-matter/pan2lwir README + data/satara_poses.py (TherA views, poses), satara_eval table (R0 / PAR on Satara).
 
 FT = "assets/ft12/"
 
@@ -18,8 +18,8 @@ def ft1():
     b = [x_h("Does fine-tuning on the map make the matcher accept wrong places?")]
     b.append(x_sub("750 thermal–map pairs from an older map, fixed before training, run at serving settings: which pairs reach the 145-pair bar to answer?"))
     b.append(x_head(110, 290, 820, "Correct pairs that reach the bar, of 250"))
-    b.append(x_bars(110, 340, 380, 300, [("submitted high matcher", 225, "225", OLD), ("final high matcher (half TherA, half R3)", 222, "222", LIME),
-                                        ("R3-only LoRA, not shipped", 220, "220", OLD)], 250, rh=56, gap=18, size=23))
+    b.append(x_bars(110, 340, 380, 300, [("submitted high matcher", 225, "225", OLD), ("final high matcher (half TherA, half PAR)", 222, "222", LIME),
+                                        ("PAR-only LoRA, not shipped", 220, "220", OLD)], 250, rh=56, gap=18, size=23))
     b.append(x_head(1010, 290, 800, "Wrong places that reach the bar"))
     b.append(stat_box(1010, 340, 390, 220, "Near shifts, of 250", "0", "each matcher", "the right area, moved off the true place"))
     b.append(stat_box(1420, 340, 390, 220, "Random places, of 250", "0", "each matcher", "a crop from elsewhere on the map"))
@@ -39,8 +39,8 @@ def ft2():
     b.append(x_sub("Adapter: the small block in front of the low matcher that turns thermal into map-like features. LoRA: a small add-on trained on top of frozen weights."))
     b.append(x_head(110, 280, 820, "Change in d1 points: 500 photos, all below 1 km"))
     items = lambda v: [("adapter retrained (shipped)", v[0], f"{v[0]:+d}", LIME), ("half retrained, half submitted", v[1], f"{v[1]:+d}", OLD),
-                       ("adapter, low heights only", v[2], f"{v[2]:+d}", OLD), ("LoRA beside, R3", v[3], f"{v[3]:+d}", OLD),
-                       ("LoRA beside, R3 + TherA", v[4], f"{v[4]:+d}", OLD)]
+                       ("adapter, low heights only", v[2], f"{v[2]:+d}", OLD), ("LoRA beside, PAR", v[3], f"{v[3]:+d}", OLD),
+                       ("LoRA beside, PAR + TherA", v[4], f"{v[4]:+d}", OLD)]
     b.append(x_cols(110, 340, 820, 300, items([34, 30, -6, -34, -38]), -50, 50, size=19))
     b.append(x_head(1010, 280, 800, "Change in d2 points: 500 photos, only the low matcher changed"))
     b.append(x_cols(1010, 340, 800, 300, items([7, -1, 19, -4, -9]), -50, 50, size=19))
@@ -60,22 +60,22 @@ def ft3():
     b.append(x_sub("The photo shows heat, the map shows light. Plain map crops teach brightness; a random look every time forces the matcher onto shapes."))
     b.append(x_head(110, 280, 900, "Low adapter trained on the given map's views: change in d1 points, 90 % range"))
     b.append(x_whisk(110, 360, 330, 360, [("plain map crops (R0)", -38, -84, 2, "−38", OLD), ("one random tone curve (R1)", -2, -46, 40, "−2", OLD),
-                                         ("polarity, tone, texture (R3)", 34, 2, 66, "+34", LIME)], -100, 100, rh=80, size=22, tw=120))
+                                         ("PAR (R3)", 34, 2, 66, "+34", LIME)], -100, 100, rh=80, size=22, tw=120))
     b.append(x_head(1010, 280, 800, "Same check on the Satara map: a separate run"))
     b.append(e_table(1010, 330, [330, 200, 200], ["trained on", "d1 change", "d2 change"],
-                     [["plain map crops (R0)", "−66", "+15"], ["R3 looks", "<b style='color:var(--lime)'>+34</b>", "+11"]], size=22))
+                     [["plain map crops (R0)", "−66", "+15"], ["PAR looks", "<b style='color:var(--lime)'>+34</b>", "+11"]], size=22))
     b.append(_tile("pan_r3.png", 1010, 545, cap="map view"))
-    b.append(_tile("r3_0.png", 1180, 545, cap="R3"))
-    b.append(_tile("r3_1.png", 1350, 545, cap="R3"))
+    b.append(_tile("r3_0.png", 1180, 545, cap="PAR"))
+    b.append(_tile("r3_1.png", 1350, 545, cap="PAR"))
     b.append(_tile("thera_r3.png", 1520, 545, cap="TherA"))
-    b.append(x_boxes([("Stronger than R3 (R4)", "+38 / +15", "d1 / d2", "inside R3's spread over seeds: no better, so R3 stays"),
-                      ("Plain crops on d2", "+27", "against +31 for R3", "skipping R3 costs more on some maps than others; it is never better"),
+    b.append(x_boxes([("Stronger tha PAR (R4)", "+38 / +15", "d1 / d2", "inside PAR's spread over seeds: no better, so PAR stays"),
+                      ("Plain crops on d2", "+27", "against +31 for PAR", "skipping PAR costs more on some maps than others; it is never better"),
                       ("TherA, for the high matcher", "half", "of its views", "a learned satellite-to-thermal look: trees cool, fields and roofs warm")], y=745, h=215))
-    return x_foot_notes(b, "Left and boxes: map fine-tune study, 7 Dec, each map's own views, R3 as a 3-seed average. Table: 12 Dec, Satara map views. Tiles: Satara.",
+    return x_foot_notes(b, "Left and boxes: map fine-tune study, 7 Dec, each map's own views, PAR as a 3-seed average. Table: 12 Dec, Satara map views. Tiles: Satara.",
         "The matcher has to pair a thermal photo with a light image. If we train it on plain crops of the map, both sides look the same and it learns brightness, which fails on thermal: minus 38 on d1. "
-        "R3 gives every training view a new random look: random polarity, random tone curves mixed by smooth masks, blurred patches and uneven brightness, then camera blur, vignetting, stripes and noise. Brightness becomes useless, so the matcher learns shapes. "
-        "On the Satara map the same holds: plain crops lose 66 points on d1, R3 gains 34. Going stronger than R3 did not help. For the high matcher, half the views come from TherA, a public satellite-to-thermal generator we fine-tuned, which gives a learned thermal look. "
-        "IF PUSHED (do not volunteer): on the high route an R3-only LoRA scored more on d2, plus 47 against plus 33, but kept 220 of 250 correct probe pairs against 222; the team chose the TherA mix. "
+        "The PAN Appearance Randomiser (PAR, earlier called R3) gives every training view a new random look: random polarity, random tone curves mixed by smooth masks, blurred patches and uneven brightness, then camera blur, vignetting, stripes and noise. Brightness becomes useless, so the matcher learns shapes. "
+        "On the Satara map the same holds: plain crops lose 66 points on d1, PAR gains 34. Going stronger tha PAR did not help. For the high matcher, half the views come from TherA, a public satellite-to-thermal generator we fine-tuned, which gives a learned thermal look. "
+        "IF PUSHED (do not volunteer): on the high route a PAR-only LoRA scored more on d2, plus 47 against plus 33, but kept 220 of 250 correct probe pairs against 222; the team chose the TherA mix. "
         "The minus 38 range touches zero, plus 2 at the top.")
 
 
@@ -120,7 +120,7 @@ def ft5():
 def ft6():
     b = [x_h("How are the training views made?")]
     b.append(x_sub("Every view is cut from the given map through a simulated drone camera, 320 × 256 pixels, so its true place is known exactly."))
-    b.append(e_table(110, 260, [250, 725, 725], ["", "TherA views (half of the high matcher's data)", "R3 views (both matchers)"],
+    b.append(e_table(110, 260, [250, 725, 725], ["", "TherA views (half of the high matcher's data)", "PAR views (both matchers)"],
         [["Place", "uniform over the 7 Cartosat-3 scenes used", "uniform over the map's valid area"],
          ["Height", "from real flight logs, × 0.9 to 1.1", "100–3000 m, log-uniform in 3 bands"],
          ["Tilt, lens", "pitch, roll and lens from the same logs; heading random", "pitch σ 2.5°, roll σ 3°, at most 15°; focal length 154–205 px; heading random"],
@@ -130,13 +130,13 @@ def ft6():
          ["Pairs", "fresh views", "made at every training step, half true, half wrong places up to 5 km away"]], size=21))
     for i, (f, c) in enumerate([("pan_r1.png", "map view"), ("thera_r1.png", "TherA"), ("pan_r3.png", "map view"), ("thera_r3.png", "TherA")]):
         b.append(_tile(f, 110 + i * 175, 820, cap=c))
-    for i, (f, c) in enumerate([("pan_r3.png", "map view"), ("r3_0.png", "R3"), ("r3_1.png", "R3"), ("r3_2.png", "R3")]):
+    for i, (f, c) in enumerate([("pan_r3.png", "map view"), ("r3_0.png", "PAR"), ("r3_1.png", "PAR"), ("r3_2.png", "PAR")]):
         b.append(_tile(f, 1110 + i * 175, 820, cap=c))
-    return x_foot_notes(b, "Code: pan2lwir data/satara_poses.py (TherA views), synpan_mixed.py (R3 views). Tiles: Satara map, 12 Dec.",
+    return x_foot_notes(b, "Code: pan2lwir data/satara_poses.py (TherA views), synpan_mixed.py (PAR views). Tiles: Satara map, 12 Dec.",
         "Both kinds of view start the same way: draw a drone pose over the given map, cut what its camera would see, and keep the exact true place as the label. "
         "TherA views take height, tilt and lens from real flight logs, so they match how drones actually fly; the camera is ray-cast onto the 30 metre terrain. TherA then turns the map view into a thermal-looking frame and the sensor model adds the camera's vignetting and noise. "
-        "R3 views draw every number from ranges instead, over flat ground, so the true placement is exact. We also give the metadata the errors a real drone logs, so the matcher sees crops that are slightly off, as in the pipeline. Half the pairs are wrong places, near shifts and up to 5 kilometres away. "
-        "IF PUSHED (do not volunteer): R3 views ignore terrain relief and building lean.")
+        "PAR views draw every number from ranges instead, over flat ground, so the true placement is exact. We also give the metadata the errors a real drone logs, so the matcher sees crops that are slightly off, as in the pipeline. Half the pairs are wrong places, near shifts and up to 5 kilometres away. "
+        "IF PUSHED (do not volunteer): PAR views ignore terrain relief and building lean.")
 
 
 def ft7():

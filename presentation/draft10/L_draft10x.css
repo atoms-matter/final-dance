@@ -11,7 +11,7 @@
 .ds-c span { font: 400 16px var(--mono); color: var(--grey); border: 1px solid #C1CDCF; padding: 5px 10px; }
 .ds-c span b { color: #0B0E0C; font-weight: 700; margin-left: 6px; }
 .ds-c span.on { border-color: var(--lime); } .ds-c span.on b { color: var(--lime); }
-.ds-task { position: absolute; left: 1300px; top: 744px; width: 510px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 26px; }
+.ds-task { position: absolute; left: 1348px; top: 744px; width: 480px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; }
 .ds-task div { border-left: 3px solid var(--lime); padding: 4px 0 4px 14px; }
 .ds-task b { display: block; font-size: 22px; } .ds-task span { display: block; font-size: 18px; color: var(--grey); margin-top: 2px; }
 
