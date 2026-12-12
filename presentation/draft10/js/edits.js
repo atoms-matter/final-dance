@@ -29,6 +29,39 @@ window.EDITS = {
   },
   "6|box@1580,345,226,150": {
    "k": 1
+  },
+  "3|Each photo, as it arrives": {
+   "t": "Our photo, as it arrives"
+  },
+  "4|query, rectified": {
+   "t": "our photo, rectified"
+  },
+  "4|The photo’s token grid slides over the map’s;": {
+   "t": "Our photo’s token grid slides over the map’s;"
+  },
+  "4|the best overlaps become candidates.": {
+   "t": "its right place comes out #1, z 11.2."
+  },
+  "4|The map windows that fit best rank first.": {
+   "t": "Our photo: right window #1 (BoQ alone missed it)."
+  },
+  "4|Same edge directions in photo and map, matched by FFT.": {
+   "t": "Our photo and its map: right place #1, z 13.4."
+  },
+  "5|EXAMPLE: ONE CANDIDATE PLACE p": {
+   "t": "OUR PHOTO’S RIGHT PLACE p"
+  },
+  "5|#1 is often the right place, a little off-centre.": {
+   "t": "Our photo: #1 sits 7 m from the true spot."
+  },
+  "6|a candidate place": {
+   "t": "our photo’s #1"
+  },
+  "6|Match: inliers (lime) kept, outliers (red) dropped": {
+   "t": "Our photo: 417 inliers (lime) kept, outliers (red) dropped"
+  },
+  "7|Both start from the Thermal-SAT base; the photo’s height picks one.": {
+   "t": "Both start from the Thermal-SAT base; our photo, 106.5 m up, gets the low one."
   }
  },
  "html": {

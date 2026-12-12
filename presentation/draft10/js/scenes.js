@@ -637,7 +637,7 @@
     const fb = B(t, .4, .5); box(c, 110, 344, 470, 72, { f: fb, st: C.k, fill: "rgba(140,198,63,.08)" }); tx(c, "V(p) = Σᵢ wᵢ / (60 + rᵢ(p))", 345, 381, { z: 32, w: 700, al: "center", a: fb });
     tx(c, "p: a candidate place   i: one of the five lists", 610, 362, { z: 20, a: O(t, .7) }); tx(c, "wᵢ: weight of list i   rᵢ(p): p’s rank in list i", 610, 394, { z: 20, a: O(t, .8) });
     const hf = O(t, .9); mono(c, "EXAMPLE: ONE CANDIDATE PLACE p", 110, 432, hf); mono(c, "LIST i", 110, 462, hf, C.g); mono(c, "wᵢ", 322, 462, hf, C.g); mono(c, "rᵢ(p)", 380, 462, hf, C.g); mono(c, "wᵢ/(60+rᵢ)", 468, 462, hf, C.g);
-    const L = [["Tokens", 2, 1], ["BoQ + MegaLoc", 2, 3], ["CFOG fine", 1, 2], ["CFOG coarse", 1, 1], ["Structural", 1, 5]]; let V = 0;
+    const L = [["Tokens", 2, 1], ["BoQ + MegaLoc", 2, 1], ["CFOG fine", 1, 1], ["CFOG coarse", 1, 1], ["Structural", 1, 1]]; let V = 0;
     L.forEach(([n, w, r], i) => { const y = 494 + i * 30, f = O(t, 1 + i * .12, .4), v = w / (60 + r); V += v; tx(c, n, 110, y, { z: 21, a: f }); tx(c, String(w), 328, y, { z: 21, w: 700, m: 1, a: f }); tx(c, String(r), 392, y, { z: 21, w: 700, m: 1, a: f }); tx(c, v.toFixed(3), 468, y, { z: 21, m: 1, col: C.k, a: f }); });
     const sf = O(t, 1.8); ln(c, [[110, 640], [560, 640]], sf, C.l, 1); tx(c, "V(p)", 110, 662, { z: 22, w: 800, a: sf }); tx(c, V.toFixed(3), 468, 662, { z: 22, w: 800, m: 1, col: C.k, a: sf });
     // why a sum: agreement beats one strong list

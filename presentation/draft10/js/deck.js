@@ -11,7 +11,7 @@
   // --- chrome, page numbers, word masks: generated, so slides can move freely
   slides.forEach((s, i) => {
     const m = s.dataset.mod | 0; s.mod = m;
-    if (!s.classList.contains("s-title")) s.insertAdjacentHTML("afterbegin", `<div class="chrome"><span class="iflogo"><img src="assets/ideaforge_logo.png" alt="ideaForge"></span><span>${s.dataset.hud ? `<span class="hud"><img src="assets/d2_raw.png" alt=""><b>${s.dataset.hud}</b></span>` : ""}<span class="pg">${String(i + 1).padStart(2, "0")}</span></span></div>`);
+    if (!s.classList.contains("s-title")) s.insertAdjacentHTML("afterbegin", `<div class="chrome"><span class="iflogo"><img src="assets/ideaforge_logo.png" alt="ideaForge"></span><span>${s.dataset.hud ? `<span class="hud"><img src="assets/d2_warp.png" alt=""><span class="hs">${["Prepare", "Coarse", "Fine", "Checks", "Position"].map((n, j) => `<i class="${j < (+s.dataset.step) ? "done" : j == s.dataset.step ? "on" : ""}">${n}</i>`).join("")}</span><b>${s.dataset.hud}</b></span>` : ""}<span class="pg">${String(i + 1).padStart(2, "0")}</span></span></div>`);
     s.querySelectorAll("h2, .s-title h1").forEach(h => {
       h.removeAttribute("data-r"); let k = 0;
       const wrap = (n, em) => [...n.childNodes].map(c => c.nodeType === 3 ? c.textContent.split(/([ \n]+)/).map(w => w.trim() ? `<span class="wd" style="--i:${k++}"><i${em ? ' style="color:var(--lime)"' : ""}>${w}</i></span>` : w).join("") : c.tagName === "BR" ? "<br>" : wrap(c, true)).join("");

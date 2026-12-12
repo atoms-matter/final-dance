@@ -391,3 +391,9 @@ table.res th{font-size:22px;font-weight:600;color:var(--grey);text-transform:upp
 table.res td{padding:13px 14px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 table.res tr.on td{background:rgba(140,198,63,.08)}
 table.res tr.on td:first-child{box-shadow:inset 4px 0 0 var(--lime)}
+
+/* example tracker (example draft) */
+.hud { gap: 14px; margin-right: 40px; } .hud img { width: 52px; height: 52px; border-radius: 4px; }
+.hud .hs { display: inline-flex; gap: 4px; } .hud .hs i { font: 600 14px Archivo; font-style: normal; letter-spacing: .02em; padding: 4px 8px; border: 1px solid var(--line); border-radius: 12px; color: var(--grey); }
+.hud .hs i.done { color: var(--lime); border-color: rgba(140,198,63,.35); } .hud .hs i.on { color: #07090A; background: var(--lime); border-color: var(--lime); }
+.hud b { font: 600 20px Archivo; color: var(--text); max-width: 620px; }
