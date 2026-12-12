@@ -44,4 +44,4 @@ html.export .slide.f { background: url("assets/bg_blur.jpg") center / cover no-r
 .slide[data-shot="stack"] h2 { top: 128px; font-size: 78px; }
 
 /* page 04: the 3D stack darkens as it builds, so the soft map background sits behind the left column and fades out before the stack */
-.slide .bgfill { position: absolute; inset: 0; background: url("assets/bg_blur.jpg") center / cover no-repeat; opacity: 1; filter: brightness(1.5); pointer-events: none; z-index: 0; -webkit-mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); }
+.slide .bgfill { position: absolute; inset: 0; background: url("assets/bg_blur.jpg") center / cover no-repeat; opacity: 1; filter: brightness(1.3); pointer-events: none; z-index: 0; -webkit-mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); mask-image: linear-gradient(90deg, #000 0, #000 40%, transparent 58%); }

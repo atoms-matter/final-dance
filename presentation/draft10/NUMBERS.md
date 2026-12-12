@@ -118,3 +118,4 @@ Rectified query everywhere = the true rectification (lens undistorted, tilt remo
 - Round 7b: page 10 HyTES bars = the report's "HyTES (pos.)" set (13 HyTES sites where the blend helps; Cederberg and St Helena left out): 0.686 → 0.732 on the submitted build (+4.6; the report's Fig. 20 prints +5.0).
 - Round 7c: page 10 HyTES bars = one site, HyTES Winelands, 0.778 → 0.913 (submitted build, PARAM pose_ablation_1206); footnote removed at the team's request. All 15 sites: +0.7 (speaker can say so if asked).
 - Round 8: page 10 diagram distances = HyTES Winelands median error, metadata tilt only 41.0 m → with the blend 26.4 m (45 of 60 photos closer), same run and site as the chart (scratch hymed.py). Background 34 %; page 04 gets the background behind its left column.
+- Round 8b: background strength 45 %.
