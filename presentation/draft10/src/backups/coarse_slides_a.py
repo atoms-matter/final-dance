@@ -307,22 +307,32 @@ def a_cb7_slide():
         b.append(f'<div style="position:absolute;left:{bx0:.0f}px;top:925px;width:{bx1 - bx0:.0f}px;height:14px;'
                  f'border:3px solid {col};border-top:none"></div>')
         b.append(a_text(lab, bx0, 945, bx1 - bx0 + 160, 21, col))
-    b.append(stat_box(1130, 222, 680, 240, "Places 10–30 found", "6", "photos",
-                      "d2: 3 answered at 1.7–2 km, worth 26 points"))
-    b.append(stat_box(1130, 490, 680, 240, "A list past 9 places exists only when unsure", "157", "photos",
+    # replay of a shorter list: checks/list_length_replay.py (per-frame q1_rank and points, ablation exp_desc_pca_bank arm full)
+    b.append(a_text("Points lost if fine matching stopped at place K", 1130, 222, 680, 28))
+    b.append(a_text("d2 · d1 loses 0 at every K", 1130, 262, 680, 21, "var(--grey)"))
+    for i, (k, v, ours) in enumerate([(5, 26, False), (9, 26, False), (10, 16, False), (15, 0, False), (20, 0, False), (30, 0, True)]):
+        y = 310 + i * 50
+        b.append(a_text(f"K = {k}" + (" (ours)" if ours else ""), 1130, y + 6, 170, 22, "var(--lime)" if ours else "var(--text)"))
+        w = max(v / 30 * 420, 4)
+        b.append(f'<div style="position:absolute;left:1310px;top:{y}px;width:{w:.0f}px;height:34px;background:{LIME if ours else OLD}"></div>')
+        b.append(a_text(f"<b>−{v}</b>" if v else "<b>0</b>", 1310 + w + 12, y + 4, 120, 22))
+    b.append(stat_box(1130, 610, 680, 165, "A list past 9 places exists only when unsure", "157", "photos",
                       "z below 6.1: d1 44, d2 113. Confident photos get 5 places."))
-    b.append(stat_box(1130, 758, 680, 220, "When places 10–30 run", "only", "as a fallback",
-                      "after places 1–9 give no answer, so they cost time only on photos that would otherwise be no match"))
+    b.append(stat_box(1130, 790, 680, 185, "What the longer list costs", "time", "on no-match photos only",
+                      "places 10–30 run after 1–9 fail and stop at the 28.5 s clock; none gave a wrong answer"))
     b.append(a_foot("d1, d2: 500 photos each. Submitted code, A100, 28.5 s limit, search centre within 5 km of the truth. "
-                    "Hit: within half the photo's shorter ground side."))
+                    "Hit: within half the photo's shorter ground side. K chart: replay of the logged ranks, not a re-run (checks/list_length_replay.py)."))
     notes = ("Fine matching takes the first 9 places in its main pass. Places 10 to 30 are a fallback: they run only if places 1 to "
              "9 give no answer, so the tail costs time only on photos that would otherwise end as no match. A list longer than 9 "
              "exists only when token search is unsure, z below 6.1: 44 d1 photos and 113 d2 photos; confident photos get the first "
              "place and its four looks. The true location was first at place 1 for 483 d1 and 457 d2 photos. The tail found it for "
              "6 photos, and on d2 three high flights at 1.7 to 2 kilometres were answered from it, worth 26 points. "
-             "IF PUSHED (do not volunteer): on d1 the tail found 2 photos but earned 0 points. Why not more than 30: on an older "
-             "pipeline (376 photos) places 21 to 30 added no new photo, and each place costs fine-matching seconds. Places 6 to 9 "
-             "never held the first hit on d1 or d2 here.")
+             "Cutting the list shorter: stopping at place 9 or 10 would lose those d2 answers, 26 and 16 points; at 15 or 20 nothing is lost on these two sets, "
+             "and on d1 nothing is lost at any length. We keep 30 because the extra places cost time only on photos that would otherwise be no match, "
+             "they stop at the 28.5 second clock, and they never gave a wrong answer; the photos they rescue are the high flights, where the true place sits lower in the list. "
+             "IF PUSHED (do not volunteer): on d1 and d2 a list of 15 would have scored the same; we have no set where places 16 to 30 earned points. "
+             "On d1 the tail found 2 photos but earned 0 points. On an older pipeline (376 photos) places 21 to 30 added no new photo. "
+             "The cut-off numbers are a replay of the logged ranks, assuming no other place would have answered, not a re-run. Places 6 to 9 never held the first hit on d1 or d2 here.")
     return slide("".join(b), notes)
 
 
