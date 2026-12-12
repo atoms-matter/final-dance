@@ -650,37 +650,42 @@
   // ----- 06 candidate selection
   S.cand = (c, t) => {
     tx(c, "Weighted rank fusion", 110, 316, { z: 36, w: 800, a: O(t, .2) });
-    const fb = B(t, .4, .5); box(c, 110, 344, 470, 72, { f: fb, st: C.k, fill: "rgba(140,198,63,.08)" }); tx(c, "V(p) = Σᵢ wᵢ / (60 + rᵢ(p))", 345, 381, { z: 32, w: 700, al: "center", a: fb });
-    tx(c, "p: a candidate place   i: one of the five lists", 610, 362, { z: 20, a: O(t, .7) }); tx(c, "wᵢ: weight of list i   rᵢ(p): p’s rank in list i", 610, 394, { z: 20, a: O(t, .8) });
-    const hf = O(t, .9); mono(c, "EXAMPLE: ONE CANDIDATE PLACE p", 110, 432, hf); mono(c, "LIST i", 110, 462, hf, C.g); mono(c, "wᵢ", 322, 462, hf, C.g); mono(c, "rᵢ(p)", 380, 462, hf, C.g); mono(c, "wᵢ/(60+rᵢ)", 468, 462, hf, C.g);
+    const fb = B(t, .4, .5); box(c, 110, 344, 470, 72, { f: fb, st: C.k, fill: "rgba(140,198,63,.08)" }); tx(c, "V(c) = Σᵢ wᵢ / (60 + rᵢ(c))", 345, 381, { z: 32, w: 700, al: "center", a: fb });
+    tx(c, "c: a candidate place   i: one of the five lists", 610, 362, { z: 20, a: O(t, .7) }); tx(c, "wᵢ: weight of list i   rᵢ(c): c’s rank in list i", 610, 394, { z: 20, a: O(t, .8) });
+    const hf = O(t, .9); mono(c, "EXAMPLE: CANDIDATE α", 110, 432, hf); mono(c, "LIST i", 110, 462, hf, C.g); mono(c, "wᵢ", 322, 462, hf, C.g); mono(c, "rᵢ(c)", 380, 462, hf, C.g); mono(c, "wᵢ/(60+rᵢ)", 468, 462, hf, C.g);
     const L = [["Tokens", 2, 1], ["BoQ + MegaLoc", 2, 3], ["CFOG fine", 1, 2], ["CFOG coarse", 1, 1], ["Structural", 1, 5]]; let V = 0;
     L.forEach(([n, w, r], i) => { const y = 494 + i * 30, f = O(t, 1 + i * .12, .4), v = w / (60 + r); V += v; tx(c, n, 110, y, { z: 21, a: f }); tx(c, String(w), 328, y, { z: 21, w: 700, m: 1, a: f }); tx(c, String(r), 392, y, { z: 21, w: 700, m: 1, a: f }); tx(c, v.toFixed(3), 468, y, { z: 21, m: 1, col: C.k, a: f }); });
-    const sf = O(t, 1.8); ln(c, [[110, 640], [560, 640]], sf, C.l, 1); tx(c, "V(p)", 110, 662, { z: 22, w: 800, a: sf }); tx(c, V.toFixed(3), 468, 662, { z: 22, w: 800, m: 1, col: C.k, a: sf });
-    // why a sum: agreement beats one strong list
-    const bx = 610, bw = 340, vmax = .12, g = E(t, 2.1, .6); mono(c, "WHY A SUM", bx, 462, O(t, 2), C.g);
-    tx(c, "p: in all five lists", bx, 496, { z: 20, a: O(t, 2.1) }); c.fillStyle = C.k; c.fillRect(bx, 512, bw * V / vmax * g, 20); tx(c, V.toFixed(3), bx + bw * V / vmax * g + 8, 522, { z: 18, m: 1, col: C.k, a: g });
-    const q = 2 / 61; tx(c, "q: #1, but only in Tokens", bx, 566, { z: 20, a: O(t, 2.4) }); c.fillStyle = "#5E6F66"; c.fillRect(bx, 582, bw * q / vmax * E(t, 2.4, .6), 20); tx(c, q.toFixed(3), bx + bw * q / vmax * E(t, 2.4, .6) + 8, 592, { z: 18, m: 1, col: C.g, a: E(t, 2.4, .6) });
-    tx(c, "Lists that agree put p first.", bx, 640, { z: 20, w: 700, col: C.k, a: O(t, 2.8) });
-    tx(c, "Confidence: the z-score", 110, 712, { z: 36, w: 800, a: O(t, 2.4) });
-    const hx = 110, hy = 876, sx = v => hx + v * 52, mu = 3.2, sg = 1.1;
-    for (let i = 0; i < 30; i++) { const v = i * .25 + .2, h = 108 * Math.exp(-Math.pow((v - mu) / sg, 2) / 2) * E(t, 2.5 + i * .015, .4); c.fillStyle = "#5E6F66"; c.fillRect(sx(v) - 5, hy - h, 10, h); }
-    ln(c, [[hx, hy], [hx + 560, hy]], E(t, 2.5, .4), C.g, 2);
-    const bf = E(t, 3, .5); c.fillStyle = rgba(C.k, .1 * bf); c.fillRect(sx(mu - sg), 756, sx(mu + sg) - sx(mu - sg), hy - 756); ln(c, [[sx(mu), 748], [sx(mu), hy]], bf, C.t, 2, [6, 5]); tx(c, "μ", sx(mu), 736, { z: 22, w: 700, al: "center", a: bf }); tx(c, "± σ", sx(mu + sg) + 6, 772, { z: 18, col: C.g, a: bf });
-    const sv = 9.8, sp = E(t, 3.4, .5); c.fillStyle = C.k; c.fillRect(sx(sv) - 6, hy - 128 * sp, 12, 128 * sp); tx(c, "s", sx(sv), hy - 144, { z: 24, w: 800, col: C.k, al: "center", a: sp });
-    arrow(c, [sx(mu) + 4, 804], [sx(sv) - 12, 804], E(t, 3.8, .6), C.k, 3); tx(c, "z · σ", (sx(mu) + sx(sv)) / 2 + 30, 788, { z: 20, w: 700, col: C.k, al: "center", a: O(t, 4.1) });
-    tx(c, "score of each of the 200 best peaks", hx, hy + 22, { z: 18, col: C.g, a: E(t, 2.6) });
+    const sf = O(t, 1.8); ln(c, [[110, 640], [560, 640]], sf, C.g, 1); tx(c, "V(α)", 110, 662, { z: 22, w: 800, a: sf }); tx(c, V.toFixed(3), 468, 662, { z: 22, w: 800, m: 1, col: C.k, a: sf });
+    // fused ranking: every candidate gets a V, sorted; top 5 shown (d–g use illustrative ranks, a missing list adds 0)
+    const V5 = [V, ...[[2, 1, 4, 0, 3], [3, 5, 0, 2, 0], [6, 0, 3, 4, 2], [0, 2, 1, 0, 0]].map(R => R.reduce((s, r, i) => s + (r ? L[i][1] / (60 + r) : 0), 0))].sort((x, y) => y - x).map((v, i) => ["αβγδε"[i], v]);  // Greek names follow rank order
+    mono(c, "FUSED RANKING · TOP 5 BY V(c)", 610, 462, O(t, 2), C.g);
+    V5.forEach(([n, v], i) => { const y = 498 + i * 34, g = E(t, 2.1 + i * .12, .5), top = !i; tx(c, "#" + (i + 1), 610, y, { z: 18, m: 1, col: C.g, a: g }); tx(c, n, 660, y, { z: 22, w: 800, col: top ? C.k : C.t, a: g });
+      c.fillStyle = top ? C.k : "#5E6F66"; c.fillRect(690, y - 10, 200 * v / .12 * g, 20); tx(c, v.toFixed(3), 698 + 200 * v / .12 * g, y, { z: 18, m: 1, col: top ? C.k : C.g, a: g }); });
+    tx(c, "illustrative ranks", 610, 670, { z: 15, col: C.g, a: O(t, 2.8) });
+    ln(c, [[110, 690], [970, 690]], E(t, 2.3, .6), C.g, 2);
+    c.save(); c.font = "800 36px Archivo"; const zw = c.measureText("Confidence: the ").width; c.restore();
+    tx(c, "Confidence: the ", 110, 722, { z: 36, w: 800, a: O(t, 2.4) }); tx(c, "z-score", 110 + zw, 722, { z: 36, w: 800, col: C.k, a: O(t, 2.4) });
+    // what goes to matching, by z band: T token search #1, W next in the fused list (duplicates skipped), L look around slot 1
+    const SL = [["z ≥ 6.1", "TLLLL", "5 crops"], ["4 ≤ z < 6.1", "TWWWWLLLL", "9, then 10–30"], ["z < 4", "WTWWWLLLL", "9, then 10–30"]];
+    SL.forEach(([lab, k, cap], r) => { const y = 752 + r * 46, f = O(t, 2.6 + r * .25); tx(c, lab, 110, y + 15, { z: 17, m: 1, col: C.g, a: f });
+      [...k].forEach((ch, i) => { const x = 222 + i * 38, g = B(t, 2.7 + r * .25 + i * .04, .4); if (g <= 0) return; c.save(); c.globalAlpha = cl(g);
+        if (ch === "T") { c.fillStyle = C.k; c.fillRect(x, y, 32, 30); } else if (ch === "W") { c.fillStyle = "rgba(140,198,63,.22)"; c.fillRect(x, y, 32, 30); c.strokeStyle = C.k; c.lineWidth = 1; c.strokeRect(x, y, 32, 30); } else { c.strokeStyle = C.k; c.lineWidth = 2; c.setLineDash([5, 4]); c.strokeRect(x + 1, y + 1, 30, 28); }
+        c.restore(); tx(c, ch, x + 16, y + 15, { z: 16, w: 800, col: ch === "T" ? C.bg : C.t, al: "center", a: g }); });
+      tx(c, cap, 222 + k.length * 38 + 8, y + 15, { z: 16, col: r ? C.g : C.k, w: r ? 400 : 700, a: f }); });
+    tx(c, "T token search #1 · W fused list · L look around slot 1", 110, 902, { z: 15, col: C.g, a: O(t, 3.4) });
     const gz = B(t, 4, .5); box(c, 700, 738, 260, 54, { f: gz, st: C.k }); tx(c, "z = (s − μ) / σ", 830, 766, { z: 26, w: 700, al: "center", a: gz });
     [["s: best peak · μ, σ: top 200", C.t], ["z ≥ 6.1: early provisional answer", C.k], ["84 % of flights · 843/843 right", C.k]].forEach(([s, col], i) => tx(c, s, 700, 818 + i * 28, { z: 18, col, w: col === C.k ? 700 : 400, a: O(t, 4.2 + i * .1) }));
     // Coarse Recall@30 proof strip (big, scannable scores)
     const rf = O(t, 4.5); box(c, 110, 926, 860, 76, { f: rf, fill: "rgba(140,198,63,.09)", st: C.k, lw: 2 });
     tx(c, "RECALL@30", 132, 954, { z: 18, m: 1, w: 800, col: C.k, a: rf });
-    tx(c, "reaches fine", 132, 980, { z: 16, col: C.g, a: rf });
+    tx(c, "to fine", 132, 980, { z: 16, col: C.g, a: rf });
+    tx(c, "right place among the ≤ 30 crops sent to fine matching (looks included; 5 when z ≥ 6.1)", 110, 1022, { z: 16, col: C.g, a: rf });
     [["98.6 %", "dev1"], ["98.2 %", "dev2"], ["98.9 %", "HyTES"], ["99.1 %", "Thermal-UAV"]].forEach(([v, n], i) => {
       const rx = 335 + i * 175;
       tx(c, v, rx, 954, { z: 30, w: 800, col: C.k, al: "center", a: rf });
       tx(c, n, rx, 984, { z: 18, w: 600, col: C.t, al: "center", a: rf });
     });
-    ln(c, [[1000, 300], [1000, 960]], E(t, .3, .8), C.l, 2);
+    ln(c, [[1015, 300], [1015, 1030]], E(t, .3, .8), C.t, 2);
     tx(c, "Diagonal looks", 1060, 316, { z: 36, w: 800, a: O(t, .8) });
     tx(c, "#1 is often the right place, a little off-centre.", 1060, 356, { z: 21, a: O(t, 1) });
     const mx = 1060, my = 410, ms = 380; cover(c, im.near, mx, my, ms, ms, E(t, 1) * .55, 500, 500, 1048, 1048);
@@ -689,6 +694,7 @@
     [[1, -1], [-1, -1], [1, 1], [-1, 1]].forEach(([sx2, sy2], i) => { const f = B(t, 2 + i * .15, .4), x = cx0 + sx2 * dd, y = cy0 + sy2 * dd, hit = i === 0; if (f <= 0) return; c.save(); c.globalAlpha = cl(f); c.strokeStyle = hit && t > 2.9 ? C.k : "rgba(140,198,63,.6)"; c.lineWidth = hit && t > 2.9 ? 5 : 2; c.setLineDash(hit && t > 2.9 ? [] : [10, 8]); c.strokeRect(x - cs / 2, y - cs / 2, cs, cs); c.restore(); arrow(c, [cx0, cy0], [cx0 + sx2 * (dd - 4), cy0 + sy2 * (dd - 4)], E(t, 1.9 + i * .15, .3), C.k, 2); });
     const tf2 = B(t, 1.6); dot(c, ...tr, 9 * tf2, C.k); ring(c, ...tr, 9 * tf2, C.bg, 2); tx(c, "truth", tr[0] - 14, tr[1] - 18, { z: 20, w: 700, al: "right", a: tf2 });
     tx(c, "crop ≈ 600 m; shift 160 m (113 m per axis)", mx, my + ms + 28, { z: 18, col: C.g, a: E(t, 2.2) });
+    tx(c, "the 4 looks fill slots 6–9; at z ≥ 6.1 they are the only other crops", mx, my + ms + 56, { z: 18, col: C.g, a: E(t, 2.4) });
     const gx = 1500, g0 = 760, gH = 270, k = gH / 160; tx(c, "Points gained", gx, 432, { z: 24, w: 700, a: E(t, 3.1) }); tx(c, "over no looks, by shift", gx, 460, { z: 19, col: C.g, a: E(t, 3.1) });
     ln(c, [[gx, g0], [gx + 300, g0]], E(t, 3.2, .4), C.g, 2);
     [["80", 77], ["120", 134], ["160", 156], ["200", 119], ["240", 37], ["320", 50]].forEach(([n, v], i) => { const x = gx + 10 + i * 48, h = v * k * E(t, 3.3 + i * .08, .45), ours = n === "160"; c.fillStyle = ours ? C.k : "#5E6F66"; c.fillRect(x, g0 - h, 34, h); tx(c, n, x + 17, g0 + 18, { z: 16, m: 1, col: ours ? C.k : C.g, al: "center", a: E(t, 3.3) }); if (ours) tx(c, "+156", x + 17, g0 - h - 16, { z: 18, w: 800, col: C.k, al: "center", a: E(t, 3.8) }); });
