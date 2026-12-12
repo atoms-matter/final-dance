@@ -61,7 +61,7 @@ def hbars(rows, x, y, w, lo, hi, lw=430, rh=62, fmt=None, axis=None, d0=.4, vw=2
     return f'<div class="bk" style="left:{x}px;top:{y}px;width:{w}px;height:{top}px">{zl}{"".join(out)}{ax}</div>'
 
 
-def table(cols, rows, x, y, widths, fs=23, d0=.5, on=()):
+def table(cols, rows, x, y, widths, fs=26, d0=.5, on=()):
     g = " ".join(f"{w}px" if isinstance(w, int) else w for w in widths)
     hd = f'<div class="hd" style="grid-template-columns:{g}">' + "".join(f"<span>{c}</span>" for c in cols) + "</div>"
     body = ""
@@ -307,7 +307,7 @@ def build(slide, BK):
               110, 320, 1180, -130, 140, lw=380, axis=("−130 points", "+140"), vw=150)
         + tile(1380, 330, 430, "+1,717", "points from the ambiguity veto: look-alikes 13 with it, 98 without", .9)
         + tile(1380, 580, 430, "3,733", "photos replayed: dev1, dev2, HyTES, Thermal-UAV, with truth-hidden copies", 1.1)
-        + cap("Points the rule adds (on − off); a look-alike accepted on a truth-hidden copy counts −20. Only the veto and the z rescue clearly earn their place; the rest are small either way.", 790)
+        + cap("Points the rule adds (on − off); a look-alike accepted on a truth-hidden copy counts −20. Only the veto and the z rescue clearly earn their place; the rest are small either way.", 840)
         + src("PACKS ABSTENTION B3b: replay of the submitted build's A100 logs, one rule changed, 3,733 of 3,736 decisions reproduced"),
         "Every answer rule switched off one at a time, by replaying the logs of the submitted build. The ambiguity veto is by far the most important: without it the truth-hidden copies would accept 98 look-alikes instead of 13. The z rescue is the only other rule whose range is clearly above zero. The others trade a few right answers for a few look-alikes; we keep them because each guards a case we saw.")
 
@@ -315,7 +315,7 @@ def build(slide, BK):
         lines([("net points", LIME, [-124, -57, 4, 0, 2, -96, -205])], ["100", "120", "140", "145", "150", "200", "250"], 230, 360, 1000, 380, -220, 40,
               [-200, -150, -100, -50, 0], xl=["19 look-alikes", "", "", "13 · shipped", "", "7", "4"], fmt="{:+.0f}")
         + tile(1380, 350, 430, "140–150", "a flat top: ±5 changes almost nothing, ±20 costs about 50 points", .9)
-        + tile(1380, 590, 430, "200 at every height", "would score +64 to +79 here; picking it on these sets would be tuning on the test", 1.1)
+        + tile(1380, 590, 430, "≈ 200", "one bar at every height would score +64 to +79 here; picking it on these sets would be tuning on the test", 1.1)
         + cap("Net points against the shipped rules, with the 1.5× bar below 1 km kept. Lower bars let in look-alikes; higher bars lose right answers.", 880)
         + src("PACKS ABSTENTION B18: replay of the submitted build's A100 logs, bar changed only"),
         "How sensitive the result is to the 145 inlier bar. Between 140 and 150 nothing changes. Twenty below or above costs about 50 points: lower bars let look-alikes in, 19 at a bar of 100, and higher bars lose right answers. One bar of about 200 at every height scores better on these photos, but choosing it here would be fitting on the evaluation sets, so we did not.")
@@ -337,7 +337,7 @@ def build(slide, BK):
         hbars([{"l": "DEM height above ground", "s": "HyTES, 15 sites, 1,011", "v": .084, "ci": (.055, .118), "t": "+0.084"},
                {"l": "Tilt blend", "s": "P4, 300", "v": .071, "ci": (.037, .104), "t": "+0.071"},
                {"l": "Tilt blend", "s": "HyTES, 15 sites, 1,018", "v": .007, "ci": (-.027, .037), "c": GREY, "t": "+0.007"},
-               {"l": "Tilt blend", "s": "Thermal-UAV, 560", "v": 0, "c": GREY, "t": "0 · straight down"},
+               {"l": "Tilt blend", "s": "Thermal-UAV, 560", "v": 0, "c": GREY, "t": "0"},
                {"l": "Step back vs PnP position", "s": "2–3 km", "v": .194, "ci": (.151, .310), "t": "+0.194"}],
               110, 330, 1180, -.05, .33, lw=390, rh=74, axis=("−0.05 score", "+0.33"), vw=200)
         + tile(1380, 340, 430, "−2,520 → 4,046", "dev2 points: photo centre vs stepping back to the drone", .9)

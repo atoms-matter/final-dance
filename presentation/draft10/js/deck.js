@@ -11,7 +11,7 @@
   // --- chrome, page numbers, word masks: generated, so slides can move freely
   slides.forEach((s, i) => {
     const m = s.dataset.mod | 0; s.mod = m;
-    if (!s.classList.contains("s-title")) s.insertAdjacentHTML("afterbegin", `<div class="chrome"><span><i class="mark"></i>${m === BK ? "Backup" + (s.dataset.kick ? " · " + s.dataset.kick : "") : m ? `${String(m).padStart(2, "0")} · ${LONG[m - 1]}` : "Introduction"}</span><span>${s.dataset.hud ? `<span class="hud"><img src="assets/d2_raw.png" alt=""><b>${s.dataset.hud}</b></span>` : ""}<span class="pg">${String(i + 1).padStart(2, "0")}</span></span></div>`);
+    if (!s.classList.contains("s-title")) s.insertAdjacentHTML("afterbegin", `<div class="chrome"><span aria-hidden="true"></span><span>${s.dataset.hud ? `<span class="hud"><img src="assets/d2_raw.png" alt=""><b>${s.dataset.hud}</b></span>` : ""}<span class="pg">${String(i + 1).padStart(2, "0")}</span></span></div>`);
     s.querySelectorAll("h2, .s-title h1").forEach(h => {
       h.removeAttribute("data-r"); let k = 0;
       const wrap = (n, em) => [...n.childNodes].map(c => c.nodeType === 3 ? c.textContent.split(/([ \n]+)/).map(w => w.trim() ? `<span class="wd" style="--i:${k++}"><i${em ? ' style="color:var(--lime)"' : ""}>${w}</i></span>` : w).join("") : c.tagName === "BR" ? "<br>" : wrap(c, true)).join("");
@@ -116,7 +116,7 @@
     else if (e.key === "f") doc.documentElement.requestFullscreen?.();
     else if (e.key === "p") {
       pw = open("", "notes", "width=900,height=640"); if (!pw) return; start = Date.now();
-      pw.document.body.innerHTML = `<style>body{background:#07090A;color:#EEF2EE;font:28px/1.45 Archivo,sans-serif;padding:30px 40px}#h{font-size:40px;font-weight:800;margin:14px 0 22px}.g{color:#8C9A98;font-size:22px}b{float:right;color:#8CC63F}</style><div class="g"><span id="n"></span><b id="c">0:00</b></div><div id="h"></div><div id="t"></div><p class="g">Next: <span id="x"></span></p>`;
+      pw.document.body.innerHTML = `<style>body{background:#07090A;color:#EEF2EE;font:28px/1.45 Archivo;padding:30px 40px}#h{font-size:40px;font-weight:800;margin:14px 0 22px}.g{color:#8C9A98;font-size:22px}b{float:right;color:#8CC63F}</style><div class="g"><span id="n"></span><b id="c">0:00</b></div><div id="h"></div><div id="t"></div><p class="g">Next: <span id="x"></span></p>`;
       pw.onkeydown = key; setInterval(() => { if (pw && !pw.closed) { const s = (Date.now() - start) / 1000 | 0; pw.document.getElementById("c").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500); present();
     }
   }
@@ -132,7 +132,8 @@
   addEventListener("hashchange", () => go((parseInt(location.hash.slice(1), 10) || 1) - 1));
 
   (async () => {
-    await doc.fonts.ready; await Promise.all(["800 40px Archivo", "400 40px Archivo", "400 24px 'JetBrains Mono'"].map(f => doc.fonts.load(f).catch(() => 0)));
+    await doc.fonts.ready;
+    await Promise.all(["800 40px Archivo", "400 40px Archivo"].map(f => doc.fonts.load(f).catch(() => 0)));
     await Promise.all([world?.ready, window.SCENES_READY]);
     if (EXPORT) {
       world?.size(1920, 1080); if (world) { world.still("title", 9); world.still("title", 9); }

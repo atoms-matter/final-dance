@@ -37,7 +37,7 @@ const SHOTS = {
   photo: t => ({ ...orbit(t, 9, 3, .4, .02), ty: .9, drone: 0, beam: 0, foot: 0, lum: .16, fog: 24 }),
   find: t => ({ cx: -8, cy: 150, cz: 36, tx: -8, ty: 0, tz: -16, sh: .12, drone: 0, beam: 0, foot: 0, lum: 1.5, fog: 400 }),
   reveal: t => { const f = ss(t, .3, 4); return { cx: mix(-8, 1.1, f), cy: lg(150, 3.1, f), cz: mix(36, 2.6, f), tx: mix(-8, 0, f), tz: mix(-16, 0, f), ty: 0, sh: .17, drone: 0, beam: 0, foot: 0, lum: 1.2, fog: lg(400, 16, f) }; },
-  stack: t => { const f = ss(t, .8, 3); return { ...orbit(0, mix(60, 124, f), mix(48, 66, f), .62, 0), ty: 19 * f, sh: .2, layers: f, drone: 0, beam: 0, foot: 0, lum: mix(1, .22, f), fog: mix(150, 190, f) }; },
+  stack: t => { const f = ss(t, .8, 3); return { ...orbit(0, mix(60, 124, f), mix(48, 66, f), .62, 0), ty: 23 * f, sh: .29, layers: f, drone: 0, beam: 0, foot: 0, lum: mix(1, .22, f), fog: mix(150, 190, f) }; },
   meet: t => ({ ...orbit(t, 4.6, 2.6, .5, .03), ty: .5, sh: .2, decal: ss(t, 1.2, 1.8), fog: 20 }),
   straight: t => ({ ...orbit(0, 9, 3, .4, 0), drone: 0, beam: 0, foot: 0, lum: 0, fog: .02, wt: t, wo: 1 }),
   relief: t => { const f = ss(t, 1.4, 3), g = ss(t, 5.5, 3); return { ...orbit(t, lg(36, 13, g), lg(22, 4.6, g), .5, .02), ty: mix(.5, 2.5, g), sh: .17, relief: f, drone: 0, beam: 0, foot: 0, lum: mix(1.2, .5, f), fog: mix(120, 60, g) }; },
@@ -49,7 +49,7 @@ const SHOTS = {
     if (t < 15) { const f = ss(t, 9.5, 2), k = ss(t, 13, 1.2); return { ...orbit(t, lg(15, 4.6, f), lg(6, 2.4, f), .5, .02), ty: mix(2.2, .5, f), sh: .22, relief: 1 - f, decal: f, hov: 1 - k, threads: ss(t, 11, 1.6) * (1 - k), drone: 0, beam: 0, foot: 0, lum: mix(.6, 1.15, f), fog: lg(110, 18, f) }; }
     const f = ss(t, 15, 1.8), a = ss(t, 16, 1) * .3; return { cx: mix(2, .25, f), cy: mix(2.4, 1, f), cz: mix(3.7, 4.2, f), tx: .1, ty: .5, tz: 0, sh: mix(.22, .17, f), decal: 1 - f, hov: 0, tilt: a, ray: ss(t, 16, .8), gm: ss(t, 16.6, .4), nadir: ss(t, 17.4, .8), off: ss(t, 18, .8), drone: f, beam: f * .7, foot: 0, fog: 20 }; },
   a0: AMB(.3, 30, 20, -10), a1: AMB(1.1, 24, 16, -6), a2: AMB(4.4, 10, 5), a3: AMB(2.2, 46, 34, -16), a4: AMB(.4, 4.5, 3.2), a5: AMB(1.2, 7, 3), a6: AMB(3.4, 14, 9, -3), a7: AMB(5.2, 50, 30, -20),
-  title: t => ({ ...orbit(t, 5, 2.1, .25, .045), ty: .5, sh: .22, decal: ss(t, 1.2, 1.8), fog: 24, snap: 1, foot: 0 }),  // draft 10: frustum ends on the real frame corners (patched in js/world.js too)
+  title: t => ({ ...orbit(t, 5, 2.1, .25, .045), ty: .5, sh: .22, decal: ss(t, 1.2, 1.8), fog: 24, foot: 0 }),
   task: t => { const f = ss(t, 1.6, 3.2); return { cx: mix(3, -12, f), cy: lg(2.2, 146, f), cz: mix(4.4, 88, f), tx: mix(0, -12, f), ty: mix(.4, 0, f), tz: mix(0, -20, f), lum: 1.4,
     sh: .22, decal: 1 - f, beam: 1 - f, ds: lg(.5, 5, f), alt: mix(1.07, 5, f), disc: ss(t, 3.6, 1.6), fog: mix(24, 260, f), foot: 1 - f }; },
   climb: t => { const f = ss(t, 1.2, 4.2), a = lg(1, 30, f); return { alt: a, cx: mix(2.6, -10, f), cy: lg(3, 100, f), cz: mix(4.6, 88, f), tx: mix(0, -14, f), tz: mix(0, -24, f), dx: mix(0, -14, f), dz: mix(0, -28, f), lum: 1.4, ty: a * .55, sh: .2, ds: lg(.5, 9, f), fog: lg(24, 260, f), decal: 0 }; },
@@ -115,8 +115,9 @@ function make(canvas) {
   dr.traverse(o => { if (o.isMesh) { o.renderOrder = 3; o.material.transparent = true; } });
   scene.add(dr);
 
-  // beam (4 faces) and reusable tubes
-  const bg = new T.BufferGeometry(); bg.setAttribute("position", new T.BufferAttribute(new Float32Array(36), 3));
+  // The fitted frame has transparent padding. Use the hull of its valid pixels.
+  const { hull, qw, qh } = W.match;
+  const bg = new T.BufferGeometry(); bg.setAttribute("position", new T.BufferAttribute(new Float32Array(hull.length * 9), 3));
   const bm = new T.MeshBasicMaterial({ color: LIME, transparent: true, opacity: .1, side: 2, depthWrite: false, blending: T.AdditiveBlending }), beam = new T.Mesh(bg, bm); beam.frustumCulled = false; scene.add(beam);
   const tubeG = new T.CylinderGeometry(1, 1, 1, 8, 1, true); tubeG.translate(0, .5, 0); tubeG.rotateX(Math.PI / 2);
   const tube = (col, op = 1) => { const o = new T.Mesh(tubeG, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false })); o.renderOrder = 5; scene.add(o);
@@ -128,6 +129,25 @@ function make(canvas) {
   // thermal frame, laid by its fitted homography
   const K = W.thermal.k, tg = new T.PlaneGeometry(1, 1, K, K), tm = new T.MeshBasicMaterial({ transparent: true, depthTest: false, side: 2 }), dec = new T.Mesh(tg, tm); dec.renderOrder = 1; dec.frustumCulled = false; scene.add(dec);
   load.push(tex(W.thermal.uri).then(t => { t.colorSpace = T.SRGBColorSpace; tm.map = t; tm.needsUpdate = true; }));
+  // Sample the same triangles and UVs used by the thermal mesh.
+  const hullSamples = hull.map(([u, v]) => {
+    const x = (u + .5) / qw * K, y = (v + .5) / qh * K;
+    const col = Math.floor(x), row = Math.floor(y);
+    const dx = x - col, dy = y - row, topLeft = row * (K + 1) + col;
+    const bottomLeft = topLeft + K + 1;
+    return dx + dy <= 1
+      ? [[topLeft, 1 - dx - dy], [topLeft + 1, dx], [bottomLeft, dy]]
+      : [[topLeft + 1, 1 - dy], [bottomLeft, 1 - dx], [bottomLeft + 1, dx + dy - 1]];
+  });
+  // The rectified photo is rotated in texture space. Its four tips are the
+  // left, top, right and bottom extrema of the visible footprint.
+  const rayTips = [[0, -1], [1, -1], [0, 1], [1, 1]].map(([axis, sign]) =>
+    hull.reduce((best, point, i) => sign * (point[axis] - hull[best][axis]) > 0 ? i : best, 0));
+  const edgeGeo = new T.BufferGeometry();
+  edgeGeo.setAttribute("position", new T.BufferAttribute(new Float32Array(hull.length * 3), 3));
+  const edgeMat = new T.LineBasicMaterial({ color: LIME, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
+  const frameEdge = new T.LineLoop(edgeGeo, edgeMat);
+  frameEdge.renderOrder = 5; frameEdge.frustumCulled = false; scene.add(frameEdge);
 
   // the 20 logged token-search peaks; height shows rank
   const pk = W.peaks.map(([e, n], i) => { const one = i === 0, o = new T.Mesh(new T.CylinderGeometry(.42, .42, 1, 24).translate(0, .5, 0), new T.MeshBasicMaterial({ color: one ? LIME : 0x93a19c, transparent: true, opacity: one ? .95 : .55 }));
@@ -177,8 +197,27 @@ function make(canvas) {
   const rm = new T.Mesh(rg, new T.ShaderMaterial({ uniforms: RU, transparent: true, vertexShader: "uniform sampler2D uS; uniform float uR; varying float vS; varying vec2 vU,vP; void main(){ vU=uv; float s=texture2D(uS,uv).r; float o=1./522.; s=max(s,max(max(texture2D(uS,uv+vec2(o,0.)).r,texture2D(uS,uv-vec2(o,0.)).r),max(texture2D(uS,uv+vec2(0.,o)).r,texture2D(uS,uv-vec2(0.,o)).r))*.8); vS=s; vP=position.xz; vec3 p=position; p.y=.02+uR*5.5*pow(s,1.45); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }",
     fragmentShader: "uniform sampler2D uMap; uniform float uR,uO; varying float vS; varying vec2 vU,vP; void main(){ vec2 m=vec2((vP.x+20.)/40.,1.-(vP.y+20.)/40.); float g=texture2D(uMap,m).r; vec3 b=vec3(.60,.67,.63)*pow(g,1.5)*.6; vec3 c=mix(b,vec3(.549,.776,.247),smoothstep(.22,.6,vS)); c+=vec3(.35,.4,.2)*smoothstep(.75,1.,vS); if(g<.07) c=vec3(.0275,.0353,.0392); gl_FragColor=vec4(pow(c,vec3(2.2)),uO*smoothstep(0.,.04,min(min(vU.x,1.-vU.x),min(vU.y,1.-vU.y)))); }" }));
   rm.renderOrder = 1; rm.frustumCulled = false; scene.add(rm); load.push(tex(SM.uri).then(t => { t.minFilter = t.magFilter = T.LinearFilter; t.generateMipmaps = false; RU.uS.value = t; })); load.push(tex(W.mid.uri).then(t => { RU.uMap.value = t; }));
-  // ---------------------------------------------------------------- the four map products, lifted apart
-  const LY = [W.mid.uri, W.elev, W.edge, W.tok].map((u, i) => { const m = new T.MeshBasicMaterial({ transparent: true, side: 2, depthWrite: false, color: [0x9aa8a2, 0xb8c4be, 0xffffff, 0xcfd6d2][i] }), o = new T.Mesh(new T.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), m); o.renderOrder = 2 + i * .1; scene.add(o); load.push(tex(u).then(t => { t.colorSpace = T.SRGBColorSpace; m.map = t; m.needsUpdate = true; })); return o; });
+  // Show the same square on each sheet, above the no-data strip in the source rasters.
+  const layerGeometry = new T.PlaneGeometry(40, 40).rotateX(-Math.PI / 2);
+  const layerUV = layerGeometry.attributes.uv;
+  for (let i = 0; i < layerUV.count; i++) {
+    layerUV.setXY(i, .12 + .76 * layerUV.getX(i), .23 + .76 * layerUV.getY(i));
+  }
+  const LY = [W.mid.uri, W.elev, W.edge, W.tok].map((uri, i) => {
+    const material = new T.MeshBasicMaterial({
+      transparent: true, side: T.DoubleSide, depthWrite: false,
+      color: [0x9aa8a2, 0xb8c4be, 0xffffff, 0xcfd6d2][i],
+    });
+    const sheet = new T.Mesh(layerGeometry, material);
+    sheet.renderOrder = 2 + i * .1;
+    scene.add(sheet);
+    load.push(tex(uri).then(texture => {
+      texture.colorSpace = T.SRGBColorSpace;
+      material.map = texture;
+      material.needsUpdate = true;
+    }));
+    return sheet;
+  });
   // ---------------------------------------------------------------- matched points: photo above, map below
   const HV = [-.75, .95, .3], IN = W.inl, thg = new T.BufferGeometry(); thg.setAttribute("position", new T.BufferAttribute(new Float32Array(IN.length * 6), 3)); const thr = new T.LineSegments(thg, new T.LineBasicMaterial({ color: LIME, transparent: true, depthTest: false, blending: T.AdditiveBlending })); thr.frustumCulled = false; thr.renderOrder = 4; scene.add(thr);
   // ---------------------------------------------------------------- photo preparation: the real frame through every step
@@ -206,17 +245,57 @@ function make(canvas) {
     const D = V(s.dx, s.alt + (s.ds < 1 ? Math.sin(t * 1.3) * .012 : 0), s.dz); dr.position.copy(D); dr.quaternion.copy(Q).multiply(yw); dr.scale.setScalar(s.ds * s.drone + 1e-5); dr.visible = s.drone > .01; rot.forEach((r, i) => r.rotation.y = t * 26 * (i % 2 ? 1 : -1));
     const eye = V(0, -.14 * s.ds, 0).applyQuaternion(Q).add(D);
     const hit = (u, v) => { const d = V(u, -1, v).applyQuaternion(yw).applyQuaternion(Q); return eye.clone().addScaledVector(d, -eye.y / Math.min(d.y, -.15)); };
-    const c4 = [hit(-TX, -TY), hit(TX, -TY), hit(TX, TY), hit(-TX, TY)], pa = bg.attributes.position; c4.forEach((c, i) => { const n = c4[(i + 1) % 4]; [eye, c, n].forEach((p, j) => pa.setXYZ(i * 3 + j, p.x, p.y, p.z)); }); pa.needsUpdate = true;
-    const bo = s.beam * s.drone; beam.visible = bo > .01; bm.opacity = .075 * bo; bE.forEach((e, i) => e.set(eye, c4[i], 1.4, 1, .65 * bo));
-    U.uFoot.value.set(s.dx, s.dz, s.alt * TX, s.alt * TY); U.uFootX.value.set(Math.cos(YAW), -Math.sin(YAW), s.foot, 0);
+    dec.visible = s.decal > .01;
+    const photo = tg.attributes.position;
+    if (dec.visible) {
+      const f = s.decal;
+      const y = mix(eye.y - .12, .004, f) + HV[1] * s.hov;
+      const scale = mix(.08, 1, f) / 100;
+      W.thermal.grid.forEach(([e, n], i) => {
+        photo.setXYZ(i, e * scale + HV[0] * s.hov, y, -n * scale + HV[2] * s.hov);
+      });
+      photo.needsUpdate = true;
+      tm.opacity = cl(f * 3);
+    }
+
+    const nominal = [hit(-TX, -TY), hit(TX, -TY), hit(TX, TY), hit(-TX, TY)];
+    const outline = dec.visible ? hullSamples.map(sample => {
+      const point = V(0, 0, 0);
+      for (const [index, weight] of sample) {
+        point.x += photo.getX(index) * weight;
+        point.y += photo.getY(index) * weight;
+        point.z += photo.getZ(index) * weight;
+      }
+      return point;
+    }) : nominal;
+    const bo = s.beam * s.drone * (dec.visible ? tm.opacity : 1);
+    const pa = bg.attributes.position;
+    outline.forEach((corner, i) => {
+      const next = outline[(i + 1) % outline.length];
+      [eye, corner, next].forEach((point, j) => pa.setXYZ(i * 3 + j, point.x, point.y, point.z));
+    });
+    bg.setDrawRange(0, outline.length * 3);
+    pa.needsUpdate = true;
+    beam.visible = bo > .01; bm.opacity = .075 * bo;
+    const tips = dec.visible ? rayTips.map(i => outline[i]) : nominal;
+    bE.forEach((edge, i) => edge.set(eye, tips[i], 1.4, 1, .65 * bo));
+
+    U.uFoot.value.set(s.dx, s.dz, s.alt * TX, s.alt * TY);
+    U.uFootX.value.set(Math.cos(YAW), -Math.sin(YAW), dec.visible ? 0 : s.foot, 0);
+    frameEdge.visible = dec.visible && Math.max(bo, s.foot * tm.opacity) > .01;
+    if (frameEdge.visible) {
+      const ep = edgeGeo.attributes.position;
+      outline.forEach((point, i) => ep.setXYZ(i, point.x, point.y, point.z));
+      ep.needsUpdate = true;
+      edgeMat.opacity = cl(Math.max(bo, s.foot * tm.opacity));
+    }
     const G = hit(0, 0), Pn = V(s.dx, 0, s.dz); ray.set(eye, G, 2, s.ray); nad.set(eye, Pn, 2.6, s.nadir); off.set(G, Pn, 3.4, s.off); bG.set(G, 9, s.gm); bP.set(Pn, 11, s.nadir > .95 ? 1 : 0);
-    dec.visible = s.decal > .01; if (dec.visible) { const p = tg.attributes.position, f = s.decal; W.thermal.grid.forEach(([e, n], i) => { const x = e / 100, z = -n / 100; p.setXYZ(i, mix(x * .08, x, f) + HV[0] * s.hov, mix(eye.y - .12, .004, f) + HV[1] * s.hov, mix(z * .08, z, f) + HV[2] * s.hov); }); p.needsUpdate = true; tm.opacity = cl(f * 3); }
     pk.forEach((o, i) => { const f = cl(s.peaks * 1.9 - (19 - i) / 19 * .9); const e = f * f * (3 - 2 * f); o.visible = e > .01 && !(i && s.looks > .99); o.scale.set(mix(1, .18, s.looks), Math.max(o.hh * e * mix(1, .12, s.looks), .001), mix(1, .18, s.looks)); });
     lk.forEach((o, i) => { const f = cl(s.looks * 4 - i * .7); o.visible = f > .01; o.scale.setScalar(f); });
     PU.uM.value = Math.max(PU.uM.value, Math.min(1, (performance.now() - fT) / 1000 / fD)); PU.uT.value = t; PU.uH.value = h; PU.uO.value = s.pa;
     prep(s.wt, s.wo);
     rm.visible = s.relief > .01; RU.uR.value = s.relief; RU.uO.value = cl(s.relief * 3);
-    LY.forEach((o, i) => { o.visible = s.layers > .01; o.position.y = .1 + i * 9 * s.layers; o.material.opacity = cl(s.layers * 3) * .93; });
+    LY.forEach((o, i) => { o.visible = s.layers > .01; o.position.y = .1 + i * 12 * s.layers; o.material.opacity = cl(s.layers * 3); });
     thr.visible = s.threads > .01; if (thr.visible) { const q = thg.attributes.position; IN.forEach(([e, n], i) => { const x = e / 100, z = -n / 100, f = cl(s.threads * 2.2 - i / IN.length * 1.2); const a = [x + HV[0] * s.hov, HV[1] * s.hov + .004, z + HV[2] * s.hov]; q.setXYZ(i * 2, ...a); q.setXYZ(i * 2 + 1, mix(a[0], x, f), mix(a[1], .004, f), mix(a[2], z, f)); }); q.needsUpdate = true; thr.material.opacity = .5; }
     comp.render();
     const pr = (k, p) => { const v = p.clone().project(cam); out[k] = [(v.x + 1) * 960, (1 - v.y) * 540]; };

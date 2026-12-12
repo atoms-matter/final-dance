@@ -22,7 +22,7 @@
   const selOn = k => window.EDITING && window.EDIT_SEL && window.EDIT_SEL.has(k);
   const mark = (c, k, x, y, w, h, kind, meta) => { if (!HIT) return; HIT.push({ k, kind, x, y, w, h, ...meta }); if (!window.EDITING) return; c.save(); c.globalAlpha = 1; const on = selOn(k); c.setLineDash(on ? [] : [4, 3]); c.strokeStyle = on ? "#E3B341" : kind === "text" ? "rgba(227,179,65,.7)" : "rgba(120,180,230,.45)"; c.lineWidth = on ? 2.5 : 1; c.strokeRect(x - 3, y - 3, w + 6, h + 6); c.restore(); };
   const ek = s => (window.EDIT_SLIDE ?? "") + "|" + s;
-  function tx(c, s, x, y, o = {}) { let { z = 36, w = 400, col = C.t, a = 1, al: ta = "left", m, dy = 0, st = "normal" } = o; const k = ek(s), v = WRAP ? null : ovr(k); if (v) { if (v.hide && !window.EDITING) return; if (v.t != null) s = v.t; z *= v.k || 1; x += v.dx || 0; y += v.dy || 0; if (v.col) col = v.col; if (v.hide) a *= .25; } al(c, a, () => { c.font = `${w} ${z}px ${m ? '"JetBrains Mono"' : "Archivo"}`; c.fontStretch = st; c.textAlign = ta; c.textBaseline = "middle"; c.fillStyle = col; if (!window.PPTX_NOTEXT) c.fillText(s, x, y + dy); if (!WRAP && a > .3) { const tw = c.measureText(s).width, x0 = ta === "center" ? x - tw / 2 : ta === "right" ? x - tw : x; mark(c, k, x0, y + dy - z * .62, tw, z * 1.24, "text", { s, z, fw: w, mono: !!m, col, ta, ax: x, ay: y + dy, alpha: c.globalAlpha }); } }); }
+  function tx(c, s, x, y, o = {}) { let { z = 36, w = 400, col = C.t, a = 1, al: ta = "left", dy = 0, st = "normal" } = o; const k = ek(s), v = WRAP ? null : ovr(k); if (v) { if (v.hide && !window.EDITING) return; if (v.t != null) s = v.t; z *= v.k || 1; x += v.dx || 0; y += v.dy || 0; if (v.col) col = v.col; if (v.hide) a *= .25; } al(c, a, () => { c.font = `${w} ${z}px Archivo`; c.fontStretch = st; c.textAlign = ta; c.textBaseline = "middle"; c.fillStyle = col; if (!window.PPTX_NOTEXT) c.fillText(s, x, y + dy); if (!WRAP && a > .3) { const tw = c.measureText(s).width, x0 = ta === "center" ? x - tw / 2 : ta === "right" ? x - tw : x; mark(c, k, x0, y + dy - z * .62, tw, z * 1.24, "text", { s, z, fw: w, mono: false, col, ta, ax: x, ay: y + dy, alpha: c.globalAlpha }); } }); }
   const up = (c, s, x, y, t, a, o = {}) => { const f = O(t, a); tx(c, s, x, y, { ...o, a: f * (o.a ?? 1), dy: (1 - f) * 30 }); };
   function ln(c, pts, f, col = C.g, w = 3, dash) {
     if (f <= 0) return; let L = 0; const seg = pts.slice(1).map((p, i) => { const d = Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]); L += d; return d; }); let r = L * f;
@@ -242,7 +242,7 @@
   // ================================================================ draft 5
   const pic = (c, i, x, y, w, h, f = 1, o = {}) => { if (f <= 0) return; const k = ek("img@" + (i.src || "").slice(-24) + "@" + Math.round(x) + "," + Math.round(y)), v = ovr(k); if (v) { if (v.hide && !window.EDITING) return; const s2 = v.k || 1; x += (v.dx || 0) - w * (s2 - 1) / 2; y += (v.dy || 0) - h * (s2 - 1) / 2; w *= s2; h *= s2; } c.save(); c.globalAlpha *= cl(f) * (v?.hide ? .3 : 1); c.translate(x + w / 2, y + h / 2); const kk = mix(.92, 1, f); c.scale(kk, kk); if (!window.PPTX_NOIMG) { o.s ? c.drawImage(i, ...o.s, -w / 2, -h / 2, w, h) : c.drawImage(i, -w / 2, -h / 2, w, h); } c.strokeStyle = o.st || C.l; c.lineWidth = 2; if (!o.nb) c.strokeRect(-w / 2, -h / 2, w, h); c.restore(); if (f > .5) mark(c, k, x, y, w, h, "img"); };
   const lab = (c, a, b, x, y, f, o = {}) => { tx(c, a, x, y, { z: o.z || 34, w: 700, a: f, al: o.al, col: o.col }); if (b) tx(c, b, x, y + (o.z || 34) * 1.12, { z: 28, col: C.g, a: f, al: o.al }); };
-  const card5 = (c, x, y, w, h, a, b, f, on) => { box(c, x, y, w, h, { f, st: on ? C.k : C.l, lw: on ? 3 : 2 }); tx(c, a, x + w / 2, y + h / 2 - (b ? 18 : 0), { al: "center", z: 34, w: 700, a: f }); if (b) tx(c, b, x + w / 2, y + h / 2 + 24, { al: "center", z: 27, col: C.g, a: f }); };
+  const card5 = (c, x, y, w, h, a, b, f, on, subSize = 27) => { box(c, x, y, w, h, { f, st: on ? C.k : C.l, lw: on ? 3 : 2 }); tx(c, a, x + w / 2, y + h / 2 - (b ? 18 : 0), { al: "center", z: 34, w: 700, a: f }); if (b) tx(c, b, x + w / 2, y + h / 2 + 24, { al: "center", z: subSize, col: C.g, a: f }); };
   // little pictures that say what each ranker compares
   const icTok = (c, x, y, t) => { for (let i = 0; i < 16; i++) { c.fillStyle = (i === (t * 5 | 0) % 16) ? C.k : "rgba(140,198,63," + (.15 + .35 * Math.abs(Math.sin(i * 7.3))) + ")"; c.fillRect(x + (i % 4) * 20, y + (i / 4 | 0) * 20, 17, 17); } };
   const icEdge = (c, x, y, t) => { for (let i = 0; i < 9; i++) { const a = -i * Math.PI / 9, on = i === (t * 4 | 0) % 9; ln(c, [[x + 40 - 38 * Math.cos(a), y + 42 - 38 * Math.sin(a)], [x + 40 + 38 * Math.cos(a), y + 42 + 38 * Math.sin(a)]], 1, on ? C.k : "rgba(140,198,63,.4)", on ? 5 : 3); } };
@@ -380,7 +380,7 @@
     up(c, "G: where the camera looked · h: height above ground, from the GLO-30 DEM", 110, 925, t, 3.5, { z: 22, col: C.g });
     // the two tilts and the blend (top right)
     const cx = [780, 1130, 1480], cw = 330, cy = 300, ch = 330;
-    const cards = [["01 · METADATA", "Metadata tilt", "Pitch and roll logged with every photo; off by about a degree.", 3.4], ["02 · FROM THE MATCH", "PnP tilt", "Matched points placed on 3D terrain; solve the camera angle that best fits them.", 4], ["03 · BLEND", "Weigh both", "The more precise one counts for more; PnP is ignored if > 3° from the metadata tilt.", 4.8]];
+    const cards = [["Metadata", "Metadata tilt", "Pitch and roll logged with every photo; off by about a degree.", 3.4], ["From the match", "PnP tilt", "Matched points placed on 3D terrain; solve the camera angle that best fits them.", 4], ["Blend", "Weigh both", "The more precise one counts for more; PnP is ignored if > 3° from the metadata tilt.", 4.8]];
     cards.forEach(([k, a, b, d], i) => { const f = B(t, d, .5); box(c, cx[i], cy, cw, ch, { f, st: i === 2 ? C.k : C.l, lw: i === 2 ? 3 : 2 }); if (f < .05) return; al(c, f, () => { tx(c, k, cx[i] + 20, cy + 30, { z: 18, m: 1, col: C.k }); tx(c, a, cx[i] + 20, cy + 70, { z: 32, w: 800 }); wrapTx(c, b, cx[i] + 20, cy + 112, cw - 40, { z: 21, col: C.g }); }); });
     // card visuals
     const vy = cy + 250;
@@ -389,9 +389,9 @@
     al(c, E(t, 5.1), () => { const sx = cx[2] + 30, sw = 270, wv = .5 + .35 * Math.sin(Math.max(0, t - 5.4) * 1.2); ln(c, [[sx, vy + 20], [sx + sw, vy + 20]], 1, C.l, 6); dot(c, sx + sw * wv, vy + 20, 13, C.k); tx(c, "metadata", sx, vy - 10, { z: 20, col: C.g }); tx(c, "PnP", sx + sw, vy - 10, { z: 20, col: C.g, al: "right" }); });
     // result chart (bottom right)
     tx(c, "dev2 score at each step", 780, 672, { z: 28, w: 750, a: O(t, 5.6) }); tx(c, "points over 500 photos; median error below", 780, 702, { z: 18, col: C.g, a: O(t, 5.6) });
-    const z0 = 828, kp = 118 / 4521, steps = [["photo centre", -2520, "78 m", "#5E6F66"], ["+ step back", 4046, "12 m", "#9FB0A8"], ["+ blend", 4521, "7.9 m", C.k]];
+    const z0 = 828, kp = 118 / 4521, steps = [["+ step back", 4046, "12 m", "#9FB0A8"], ["+ blend", 4521, "7.9 m", C.k]];
     ln(c, [[780, z0], [1810, z0]], E(t, 5.7, .4), C.g, 2); tx(c, "0", 772, z0, { z: 16, m: 1, col: C.g, al: "right", a: E(t, 5.7) });
-    steps.forEach(([n, v, e, col], i) => { const x = 850 + i * 330, f = E(t, 6 + i * .5, .6), h = v * kp * f; c.fillStyle = col; v > 0 ? c.fillRect(x, z0 - h, 200, h) : c.fillRect(x, z0, 200, -h); tx(c, (v > 0 ? "" : "−") + Math.abs(v).toLocaleString("en"), x + 100, v > 0 ? z0 - h - 22 : z0 - h + 24, { z: 30, w: 800, al: "center", col: i === 2 ? C.k : C.t, a: f }); tx(c, n, x + 100, 952, { z: 22, w: 700, al: "center", a: O(t, 6 + i * .5) }); tx(c, "median " + e, x + 100, 978, { z: 18, col: C.g, al: "center", a: O(t, 6 + i * .5) }); if (i) arrow(c, [x - 118, z0 - 40], [x - 18, z0 - 40], E(t, 6.3 + i * .5, .4), C.k, 3); });
+    steps.forEach(([n, v, e, col], i) => { const x = 1100 + i * 360, f = E(t, 6 + i * .5, .6), h = v * kp * f; c.fillStyle = col; v > 0 ? c.fillRect(x, z0 - h, 200, h) : c.fillRect(x, z0, 200, -h); tx(c, (v > 0 ? "" : "−") + Math.abs(v).toLocaleString("en"), x + 100, v > 0 ? z0 - h - 22 : z0 - h + 24, { z: 30, w: 800, al: "center", col: i === 1 ? C.k : C.t, a: f }); tx(c, n, x + 100, 952, { z: 22, w: 700, al: "center", a: O(t, 6 + i * .5) }); tx(c, "median " + e, x + 100, 978, { z: 18, col: C.g, al: "center", a: O(t, 6 + i * .5) }); if (i) arrow(c, [x - 118, z0 - 40], [x - 18, z0 - 40], E(t, 6.3 + i * .5, .4), C.k, 3); });
   };
 
   // ----- preprocessing extras: zoom levels and the 5 km disc (left of the 3D stack)
@@ -424,7 +424,9 @@
 
   // ----- edge backup: never rush an answer, and did it cost a correct answer?
   S.rush = (c, t) => {
-    const fb = B(t, .3, .5); box(c, 110, 300, 860, 96, { f: fb, st: C.k, lw: 3, fill: "rgba(140,198,63,.08)" }); al(c, fb, () => { c.font = "italic 40px 'EB Garamond', serif"; c.fillStyle = C.t; c.textBaseline = "middle"; c.fillText("start a candidate only if  time left > 1.5 t̂ + 0.5 s", 140, 349); });
+    const fb = B(t, .3, .5);
+    box(c, 110, 300, 860, 96, { f: fb, st: C.k, lw: 3, fill: "rgba(140,198,63,.08)" });
+    tx(c, "start a candidate only if  time left > 1.5 t̂ + 0.5 s", 140, 349, { z: 24, m: 1, a: fb });
     [["estimate", "one candidate’s cost: starts at 1 s on every photo,"], ["", "then follows the last candidate (≤ 8 s, never below half)."], ["1.5, 0.5 s", "hand-set margins, not tuned"]].forEach(([a, b], i) => { const f = O(t, .8 + i * .2); tx(c, a, 110, 440 + i * 38, { z: 24, w: 700, col: C.k, a: f }); tx(c, b, 250, 440 + i * 38, { z: 24, col: i === 2 ? C.g : C.t, a: f }); });
     tx(c, "Out of time = no match = 0 points; a wrong answer = −20.", 110, 580, { z: 26, w: 700, a: O(t, 1.4) });
     const g = B(t, 1.8); box(c, 110, 630, 860, 210, { f: g, st: C.l }); al(c, g, () => { tx(c, "13", 150, 730, { z: 110, w: 800, col: C.k }); tx(c, "photos ran past 26 s on the board", 330, 690, { z: 30, w: 700 }); tx(c, "13 no match · 0 wrong", 330, 736, { z: 30, w: 800, col: C.k }); tx(c, "11 of them stopped before 28.5 s: the rule held back", 330, 782, { z: 22, col: C.g }); tx(c, "a candidate that could not finish", 330, 810, { z: 22, col: C.g }); });
@@ -439,7 +441,6 @@
   };
 
   // ===================================================================== draft 10 helpers
-  const AMBR = "#E3B341";
   // the example photo's real rectification mesh (lens -> tilt -> north-up), drawn as textured triangles
   const MS = X.mesh, MNX = 41, MNY = 33;
   function tri(c, img, p0, p1, p2, t0, t1, t2) {
@@ -478,47 +479,108 @@
     zone(470, 280, 800, 330, "Coarse retrieval", 1.6);
     [["Token search", "DINOv2 + adapter W", icTok], ["CFOG edges", "fine, coarse, structural", icEdge], ["BoQ + MegaLoc", "whole-view vectors", icVec]].forEach(([n, sb, ic], i) => { const y = 344 + i * 87, f = B(t, 2 + i * .35, .5); al(c, f, () => { c.save(); c.translate(500, y); c.scale(.82, .82); ic(c, 0, 0, t); c.restore(); tx(c, n, 595, y + 24, { z: 30, w: 600 }); tx(c, sb, 595, y + 54, { z: 20, col: C.g }); bars3(c, 900, y + 10, i === 1 ? 3 : 1, 1); }); const ex = i === 1 ? 1090 : 965; ln(c, [[ex, y + 36], [1100, y + 36]], E(t, 3.4, .4), C.l, 3); });
     ln(c, [[1100, 380], [1100, 554]], E(t, 3.5, .4), C.l, 3); ln(c, [[1100, 460], [1133, 460]], E(t, 3.6, .3), C.l, 3);
-    const sf = B(t, 3.6); dot(c, 1185, 460, 52 * sf, C.p); ring(c, 1185, 460, 52 * sf, C.k, 3); tx(c, "fuse", 1185, 462, { al: "center", z: 30, w: 700, a: sf });
+    const sf = B(t, 3.6); dot(c, 1185, 460, 52 * sf, C.p); ring(c, 1185, 460, 52 * sf, C.k, 3); tx(c, "WRRF", 1185, 462, { al: "center", z: 30, w: 700, a: sf });
     zone(1330, 280, 480, 330, "Shortlist", 4.2); cover(c, im.mid, 1360, 330, 420, 190, E(t, 4.4) * .6, 300, 500, 1400, 640); al(c, E(t, 4.6), () => { W.peaks.slice(0, 14).filter(([e, n]) => Math.abs(e * .052) < 200 && Math.abs(n * .052) < 88).forEach(([e, n], i) => dot(c, 1570 + e * .052, 425 - n * .052, i ? 6 : 11, i ? "#C9D2CE" : C.k)); }); lab(c, "30 places, in order", "", 1570, 565, E(t, 4.6), { al: "center" });
     arrow(c, [412, 445], [464, 445], E(t, 1.4, .4)); arrow(c, [1240, 460], [1324, 460], E(t, 4, .4));
     ln(c, [[1570, 612], [1570, 650], [290, 650], [290, 680]], E(t, 5.2, .9), C.k, 4); arrow(c, [290, 650], [290, 692], E(t, 5.9, .2));
     zone(110, 696, 1160, 230, "Fine matching", 5.8, "top 9 first, then places 10–30");
-    [["Match", "LoFTR · <1 km | ≥1 km"], ["Consensus", "RANSAC per window"], ["Plausible?", "shape checks · veto"]].forEach(([a, b], i) => { card5(c, 150 + i * 375, 770, 310, 100, a, b, B(t, 6.2 + i * .4), !i); if (i) arrow(c, [150 + i * 375 - 62, 820], [150 + i * 375 - 10, 820], E(t, 6.3 + i * .4, .3)); });
+    const stages = [
+      ["Matching", "LoFTR (<1 km, ≥1 km)"],
+      ["Checking", "finding H and geometry checks"],
+      ["Abstention Ladder", "rescue + veto"],
+    ];
+    stages.forEach(([title, sub], i) => {
+      const x = 150 + i * 375;
+      card5(c, x, 770, 310, 100, title, sub, B(t, 6.2 + i * .4), true, 22);
+      if (i) arrow(c, [x - 65, 820], [x - 8, 820], E(t, 6.3 + i * .4, .3));
+    });
     zone(1330, 696, 480, 230, "Answer", 7.4);
-    arrow(c, [1274, 790], [1356, 790], E(t, 7.5, .3)); tx(c, "verified", 1315, 770, { z: 18, w: 700, col: C.k, al: "center", a: O(t, 7.6) });
+    ln(c, [[1210, 820], [1285, 820], [1285, 790]], E(t, 7.3, .3), C.k, 4);
+    arrow(c, [1285, 790], [1356, 790], E(t, 7.6, .3)); tx(c, "verified", 1315, 770, { z: 18, w: 700, col: C.k, al: "center", a: O(t, 7.6) });
     const cf = B(t, 7.8); box(c, 1356, 752, 214, 76, { f: cf, st: C.l }); tx(c, "Correct", 1463, 778, { al: "center", z: 30, w: 700, a: cf }); tx(c, "metadata + PnP tilt", 1463, 808, { al: "center", z: 19, col: C.g, a: cf }); arrow(c, [1574, 790], [1600, 790], E(t, 8.1, .2));
     const f1 = B(t, 8.2); box(c, 1604, 752, 186, 76, { f: f1, fill: C.k, st: null }); tx(c, "Lat, Lon", 1697, 791, { al: "center", z: 30, w: 800, col: C.bg, a: f1 });
-    ln(c, [[1274, 880], [1596, 880]], E(t, 8.4, .4), C.g, 3, [8, 7]); tx(c, "none verified", 1350, 862, { z: 18, col: C.g, al: "center", a: O(t, 8.5) });
+    ln(c, [[1055, 870], [1055, 896], [1560, 896], [1560, 880]], E(t, 8.4, .4), C.g, 3, [8, 7]);
+    arrow(c, [1560, 880], [1604, 880], E(t, 8.8, .2), C.g, 3);
+    tx(c, "none verified", 1430, 879, { z: 18, col: C.g, al: "center", a: O(t, 8.5) });
     const f2 = B(t, 8.6); box(c, 1604, 852, 186, 56, { f: f2, dash: [8, 8], fill: null, st: C.g }); tx(c, "No match", 1697, 881, { al: "center", z: 26, col: C.g, a: f2 });
-    ln(c, [[1740, 612], [1740, 742]], E(t, 8.9, .4), AMBR, 4, [9, 7]); arrow(c, [1740, 724], [1740, 748], E(t, 9.2, .2), AMBR, 4); tx(c, "z ≥ 6.1: coarse answer, sent early", 1725, 676, { z: 20, w: 700, col: AMBR, al: "right", a: O(t, 9) });
     flow(c, [[412, 445], [464, 445]], t, 9.5); flow(c, [[1240, 460], [1324, 460]], t, 9.8); flow(c, [[1570, 612], [1570, 650], [290, 650], [290, 692]], t, 10.1, C.k, 2.4);
   };
 
   // ----- 03 data: query generation (two rows)
   S.synth = (c, t) => {
-    mono(c, "QUERY GENERATION PROCESS", 110, 790, O(t, 2.4));
-    const rows = [["HyTES", 845, [["Quality gate", "drop bad strips"], ["Radiance", "to drone height"], ["Mosaic", "UTM grid"], ["Ray cast", "dev camera, terrain, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP (US) or Sentinel-2, same footprint"], ["NAIP render", 945, [["NAIP 2021", "image as source"], ["3DEP surface", "lidar heights"], ["Ray cast", "dev camera, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP 2017, four years apart"]];
+    tx(c, "Query generation process", 110, 790, { z: 20, col: C.k, a: O(t, 2.4) });
+    const rows = [["HyTES", 845, [["Quality gate", "drop bad strips"], ["Radiance", "to drone height"], ["Mosaic", "UTM grid"], ["Ray cast", "dev camera, terrain, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP (US) or Sentinel-2"], ["NAIP render", 945, [["NAIP 2021", "image as source"], ["3DEP surface", "lidar heights"], ["Ray cast", "dev camera, pose"], ["Sensor model", "fitted noise, shading"]], "map: NAIP 2017, four years apart"]];
     rows.forEach(([n, y, st, mp], r) => { const d = 2.6 + r * 1.2, f = O(t, d); tx(c, n, 110, y, { z: 26, w: 800, col: C.k, a: f }); const x0 = 300, x1 = 1450; ln(c, [[x0, y], [x1, y]], E(t, d + .2, 1.2), C.k, 3); const dx = (x1 - x0 - 120) / (st.length - 1);
       st.forEach(([a, b], i) => { const x = x0 + 60 + i * dx, g = B(t, d + .3 + i * .2, .4); dot(c, x, y, 10 * g, C.k); tx(c, a, x, y - 26, { z: 22, w: 750, al: "center", a: g }); tx(c, b, x, y + 26, { z: 18, col: C.g, al: "center", a: g }); });
-      arrow(c, [x1, y], [1490, y], E(t, d + 1.2, .3), C.k, 3); flow(c, [[x0, y], [1490, y]], t, d + 2, C.k, 2.4); tx(c, mp, 1450, y + 26 + 22, { z: 17, col: C.g, al: "right", a: O(t, d + 1) }); });
+      arrow(c, [x1, y], [1490, y], E(t, d + 1.2, .3), C.k, 3); flow(c, [[x0, y], [1490, y]], t, d + 2, C.k, 2.4); tx(c, mp, 1390, y + 26 + 22, { z: 17, col: C.g, al: "center", a: O(t, d + 1) }); });
     const pf = E(t, 4.4, .6); pic(c, im.hut, 1520, 790, 140, 140 * 320 / 560, pf, { st: C.k }); pic(c, im.hum, 1670, 790, 140, 140 * 320 / 560, pf, { st: C.k }); tx(c, "map–query pair", 1665, 892, { z: 20, w: 700, col: C.k, al: "center", a: pf }); tx(c, "query · map, urban 486 m", 1665, 918, { z: 17, col: C.g, al: "center", a: pf });
   };
 
-  // ----- 04 preprocessing extras (left of the 3D stack)
+  // ----- 04 preprocessing (left of the 3D stack)
   S.prep = (c, t) => {
-    mono(c, "MAP, BUILT ONCE", 110, 318, O(t, .4));
-    let x = 110; for (let i = 0; i < 18; i++) { const s = 5 + i * 1.4, f = B(t, .6 + i * .04, .35); c.globalAlpha = cl(f); c.strokeStyle = i === 17 || i === 0 ? C.k : "rgba(140,198,63,.55)"; c.lineWidth = 2; c.strokeRect(x, 400 - s, s, s); c.globalAlpha = 1; x += s + 4; }
-    tx(c, "18 zoom levels, 0.5 m × 1.25ᴸ", 110, 432, { z: 26, w: 750, a: O(t, 1.2) }); tx(c, "any height meets the map at its scale", 110, 464, { z: 20, col: C.g, a: O(t, 1.3) });
-    const g = O(t, 1.6); tx(c, "≈ 180 GB", 110, 528, { z: 44, w: 800, col: C.k, a: g }); tx(c, "100 × 100 km", 110, 564, { z: 20, col: C.g, a: g }); tx(c, "≈ 45 GB", 360, 528, { z: 44, w: 800, col: C.k, a: g }); tx(c, "50 × 50 km test map", 360, 564, { z: 20, col: C.g, a: g });
-    mono(c, "PHOTO, EVERY FRAME", 110, 626, O(t, 2));
-    const th = [["raw 16-bit", 0], ["undistorted", 1], ["nadir, north-up", 2]]; th.forEach(([n, m], i) => { const xx = 110 + i * 160, f = E(t, 2.2 + i * .35, .5); if (m === 0) cover(c, im.raw, xx, 655, 116, 93, f); else if (m === 1) warpMesh(c, im.str, xx + 58, 700, .44, 1, 0, 0, f); else thAt(c, xx + 58, 704, .36, f); tx(c, n, xx, 772, { z: 17, col: C.g, a: f }); if (i) arrow(c, [xx - 38, 700], [xx - 8, 700], E(t, 2.2 + i * .35, .3), C.k, 3); });
-    mono(c, "TERRAIN: COPERNICUS GLO-30 DEM", 110, 836, O(t, 3));
-    const gy = 960, f = E(t, 3.2, .6); al(c, f, () => { c.beginPath(); c.moveTo(110, gy); for (let i = 0; i <= 40; i++) { const xx = 110 + i * 6; c.lineTo(xx, gy - 46 * Math.exp(-Math.pow((i - 26) / 7, 2))); } c.lineTo(350, gy); c.closePath(); c.fillStyle = "#16201C"; c.fill(); ln(c, [[110, gy], [350, gy]], 1, C.l, 2, [6, 5]); dot(c, 120, gy, 6, C.t); drone(c, 266, 868, .32, 0, C.t, t); ln(c, [[266, 878], [266, gy]], 1, C.g, 2, [5, 5]); ln(c, [[256, 878], [256, gy - 46 * Math.exp(-Math.pow((24.3 - 26) / 7, 2))]], 1, C.k, 3); });
-    tx(c, "metadata height is above take-off;", 380, 884, { z: 20, a: O(t, 3.4) }); tx(c, "the DEM gives height above ground", 380, 910, { z: 20, a: O(t, 3.4) }); tx(c, "scale error 12.6 % → 4.0 % (median)", 380, 944, { z: 20, w: 700, col: C.k, a: O(t, 3.6) });
+    const x0 = 110;
+    tx(c, "Map preparation, once per region", x0, 302, { z: 28, w: 700, col: C.k, a: O(t, .4) });
+    let x = x0;
+    for (let i = 0; i < 18; i++) {
+      const size = 8 + i * 2.2, f = B(t, .6 + i * .04, .35);
+      al(c, f, () => {
+        c.strokeStyle = i === 0 || i === 17 ? C.k : rgba(C.k, .55);
+        c.lineWidth = 2;
+        c.strokeRect(x, 371 - size, size, size);
+      });
+      x += size + 6;
+    }
+    tx(c, "18 zoom levels from 0.5 to 22 m/px", x0, 402, { z: 32, w: 750, a: O(t, 1.2) });
+    tx(c, "UTM grid with 1.25× coarser pixels at each level", x0, 438, { z: 24, col: C.g, a: O(t, 1.3) });
+    const storage = O(t, 1.6);
+    [["≈ 180 GB", "100 × 100 km"], ["≈ 45 GB", "50 × 50 km test map"]].forEach(([size, area], i) => {
+      const xx = x0 + i * 320;
+      tx(c, size, xx, 496, { z: 56, w: 800, col: C.k, a: storage });
+      tx(c, area, xx, 536, { z: 23, col: C.g, a: storage });
+    });
+    tx(c, "Thermal preparation, every frame", x0, 597, { z: 28, w: 700, col: C.k, a: O(t, 2) });
+    const frames = [["Raw 16-bit", im.raw], ["Undistort + stretch", im.str], ["Nadir, north-up", im.warp]];
+    frames.forEach(([label, img], i) => {
+      const xx = x0 + i * 228, f = E(t, 2.2 + i * .35, .5);
+      pic(c, img, xx, 624, 168, 132, f);
+      tx(c, label, xx + 84, 779, { z: 22, a: f, al: "center" });
+      if (i) arrow(c, [xx - 49, 690], [xx - 11, 690], f, C.k, 3);
+    });
+    tx(c, "Per-frame stretch from the 1st to 99th percentile", x0, 812, { z: 23, col: C.g, a: O(t, 2.8) });
+    tx(c, "Height correction with Copernicus GLO-30", x0, 872, { z: 28, w: 700, col: C.k, a: O(t, 3) });
+    const gy = 1007, terrain = E(t, 3.2, .6);
+    al(c, terrain, () => {
+      const groundY = x => gy - 48 * Math.exp(-Math.pow((x - 278) / 43, 2));
+      c.beginPath();
+      c.moveTo(x0, gy);
+      for (let x = x0; x <= 365; x += 5) c.lineTo(x, groundY(x));
+      c.lineTo(365, gy);
+      c.closePath();
+      c.fillStyle = "#16201C";
+      c.fill();
+      ln(c, [[x0, gy], [365, gy]], 1, C.l, 2, [6, 5]);
+      dot(c, x0 + 12, gy, 6, C.t);
+      drone(c, 278, 917, .36, 0, C.t, t);
+      ln(c, [[278, 928], [278, gy]], 1, C.g, 2, [5, 5]);
+      ln(c, [[266, 928], [266, groundY(266)]], 1, C.k, 3);
+    });
+    tx(c, "The DEM gives height above local ground", 392, 935, { z: 24, a: O(t, 3.4) });
+    tx(c, "Median scale error: 12.6% to 4.0%", 392, 974, { z: 27, w: 700, col: C.k, a: O(t, 3.6) });
   };
 
   // ----- 05 coarse retrieval, three rankers side by side (no heading)
-  const twoBox = (c, x, y, w, h, did, goal, f) => { box(c, x, y, w, h, { f, fill: "rgba(140,198,63,.06)", st: "#3F5226" }); if (f <= .05) return; mono(c, "WHAT WE DID", x + 20, y + 30, f); let yy = y + 66; did.forEach(s => { yy += wrapTx(c, s, x + 20, yy, w - 40, { z: 22, a: f }) * 28 + 6; }); mono(c, "GOAL", x + 20, yy + 14, f); wrapTx(c, goal, x + 20, yy + 50, w - 40, { z: 22, col: C.k, w: 600, a: f }); };
+  const trainingCard = { top: 690, height: 284, inset: 20, heading: 30, body: 66 };
+  const twoBox = (c, x, width, did, goal, f) => {
+    const { top, height, inset, heading, body } = trainingCard;
+    box(c, x, top, width, height, { f, fill: "rgba(140,198,63,.06)", st: "#3F5226" });
+    if (f <= .05) return;
+    const textX = x + inset, textWidth = width - 2 * inset;
+    mono(c, "Fine Tuning", textX, top + heading, f);
+    let yy = top + body;
+    did.forEach(s => { yy += wrapTx(c, s, textX, yy, textWidth, { z: 22, a: f }) * 28 + 6; });
+    mono(c, "GOAL", textX, yy + 14, f);
+    wrapTx(c, goal, textX, yy + 50, textWidth, { z: 22, col: C.k, w: 600, a: f });
+  };
   S.rank3 = (c, t) => {
     const X = [110, 700, 1290], W = 520;
     colHead(c, "01", "Token search", "our own: dense patch search", X[0], 150, t, .1);
@@ -533,7 +595,7 @@
     if (t > 2.2) ring(c, best + 36, my + 46, 46 + (t < 40 ? pulse(t) * 10 : 0), rgba(C.k, t < 40 ? 1 - pulse(t) * .6 : 1), 3);
     mono(c, "STORED MAP TOKENS", X[0], my - 12, E(t, 1.4), C.g);
     up(c, "The photo’s token grid slides over the map’s;", X[0], 616, t, 1.8, { z: 22 }); up(c, "the best overlaps become candidates.", X[0], 642, t, 1.9, { z: 22 }); up(c, "18 versions: 3 headings × 3 scales × 2 polarities", X[0], 666, t, 2, { z: 18, col: C.g });
-    twoBox(c, X[0], 690, W, 258, ["LoRA (rank 4) on DINOv2 blocks 1–9, photo side only; folded into the weights at load.", "HyTES + Thermal-UAV, loss on the z-score."], "The true place stands out more: higher z there, look-alike peaks pushed down.", B(t, 2, .5));
+    twoBox(c, X[0], W, ["LoRA (rank 4) on DINOv2 blocks 1–9, photo side only; folded into the weights at load.", "HyTES + Thermal-UAV, loss on the z-score."], "The true place stands out more: higher z there, look-alike peaks pushed down.", B(t, 2, .5));
     colHead(c, "02", "BoQ + MegaLoc", "pretrained place recognition", X[1], 150, t, .45);
     const vp = [X[1], 330]; thAt(c, vp[0] + 55, vp[1] + 60, .34, E(t, .7));
     arrow(c, [vp[0] + 118, vp[1] + 55], [vp[0] + 150, vp[1] + 55], E(t, .9, .3), C.k, 3);
@@ -542,15 +604,30 @@
     for (let i = 0; i < 14; i++) { const b = .25 + .75 * Math.abs(Math.sin(i * 2.3 + 1 + (t < 40 ? t * .9 : 0))), f = cl((t - 1.5) * 3 - i * .1); c.fillStyle = C.k; c.fillRect(vp[0] + 420 + i * 7, vp[1] + 100 - 80 * b * f, 5, 80 * b * f); }
     for (let i = 0; i < 8; i++) { const x = X[1] + (i % 4) * 130, y = 460 + (i / 4 | 0) * 66, f = B(t, 1.7 + i * .05, .4), best = i === 5, lit = t > 2.6 && best; if (f <= 0) continue; c.globalAlpha = cl(f) * (t > 2.6 && !best ? .4 : 1); c.drawImage(im.near, 300 + i * 150, 300 + (i % 3) * 200, 300, 160, x, y, 112, 52); if (lit) { c.strokeStyle = C.k; c.lineWidth = 4; c.strokeRect(x - 2, y - 2, 116, 56); } c.globalAlpha = 1; }
     up(c, "The map windows that fit best rank first.", X[1], 600, t, 2.7, { z: 22, col: C.g });
-    twoBox(c, X[1], 690, W, 258, ["Photo-side LoRA (rank 8); the released map-side model is kept, so the map bank needs no rebuild.", "Contrastive (InfoNCE) on thermal–map pairs."], "A thermal photo’s vector lands next to its own map window.", B(t, 2.4, .5));
+    twoBox(c, X[1], W, ["Photo-side LoRA (rank 8); the released map-side model is kept, so the map bank needs no rebuild.", "Contrastive (InfoNCE) on thermal–map pairs."], "A thermal photo’s vector lands next to its own map window.", B(t, 2.4, .5));
     colHead(c, "03", "CFOG edges", "hand-built edge descriptor", X[2], 150, t, .8);
-    const ep = [X[2], 330]; pic(c, im.cfp, ep[0], ep[1], 110, 110, E(t, 1));
+    const ep = [X[2], 330]; thAt(c, ep[0] + 55, ep[1] + 60, .34, E(t, 1));
     c.save(); c.translate(ep[0] + 175, ep[1] + 55); for (let i = 0; i < 9; i++) { const a = -i * Math.PI / 9, on = i === ((t * 5) | 0) % 9; ln(c, [[-44 * Math.cos(a), -44 * Math.sin(a)], [44 * Math.cos(a), 44 * Math.sin(a)]], E(t, 1.1 + i * .03, .3), on ? C.k : "rgba(140,198,63,.4)", on ? 5 : 3); } c.restore();
     tx(c, "9 edge directions,", ep[0] + 250, ep[1] + 38, { z: 24, a: E(t, 1.3) }); tx(c, "dark↔bright treated alike", ep[0] + 250, ep[1] + 70, { z: 22, col: C.g, a: E(t, 1.3) });
-    [["CFOG fine", "closest to the photo’s own scale"], ["CFOG coarse", "twice as coarse"], ["Structural", "also weighs edge strength"]].forEach(([a, b], i) => { const y = 470 + i * 58, f = B(t, 1.5 + i * .2, .4); box(c, X[2], y, W, 50, { f, st: C.l }); al(c, f, () => { c.save(); c.translate(X[2] + 30, y + 25); [0, 1, 2].forEach(k => ln(c, [[-14 + k * 10, 12], [-4 + k * 10, -12]], 1, C.k, 3)); c.restore(); tx(c, a, X[2] + 70, y + 26, { z: 24, w: 700 }); tx(c, b, X[2] + 230, y + 26, { z: 20, col: C.g }); }); });
-    const nf = B(t, 2.8, .5); box(c, X[2], 676, W, 110, { f: nf, st: C.l }); al(c, nf, () => { mono(c, "NO TRAINING", X[2] + 20, 706, 1); tx(c, "Pure maths, scanned over the whole 5 km disc.", X[2] + 20, 750, { z: 22 }); });
-    const qf = E(t, 3.2, .6); al(c, qf, () => { c.fillStyle = "rgba(15,19,20,.9)"; c.fillRect(110, 960, 1700, 56); c.fillStyle = C.k; c.fillRect(110, 960, 5, 56); });
-    tx(c, "Before searching:", 135, 988, { z: 22, w: 750, col: C.k, a: qf }); tx(c, "the photo is warped to a straight-down, north-up view at map scale, from its metadata tilt and heading (+ magnetic declination).", 330, 988, { z: 21, a: qf });
+    const descriptionX = X[2] + 246;
+    [["CFOG fine", "closest to the photo’s scale"], ["CFOG coarse", "twice as coarse"], ["Structural", "also weighs edge strength"]].forEach(([title, description], i) => {
+      const y = 470 + i * 58, centerY = y + 25, f = B(t, 1.5 + i * .2, .4);
+      box(c, X[2], y, W, 50, { f, st: C.l });
+      al(c, f, () => {
+        c.save();
+        c.translate(X[2] + 30, centerY);
+        [0, 1, 2].forEach(k => ln(c, [[-14 + k * 10, 12], [-4 + k * 10, -12]], 1, C.k, 3));
+        c.restore();
+        tx(c, title, X[2] + 70, centerY, { z: 24, w: 700 });
+        tx(c, description, descriptionX, centerY, { z: 20, col: C.g });
+      });
+    });
+    const nf = B(t, 2.8, .5);
+    const { top, height, inset, heading, body } = trainingCard;
+    const textX = X[2] + inset;
+    box(c, X[2], top, W, height, { f: nf, st: C.l });
+    mono(c, "NO TRAINING", textX, top + heading, nf);
+    tx(c, "Pure maths, scanned over the whole 5 km disc.", textX, top + body, { z: 22, a: nf });
   };
 
   // ----- 06 candidate selection
@@ -579,12 +656,12 @@
     [["s: score of the best peak", C.t], ["μ, σ: mean and spread", C.t], ["of the 200 best peaks", C.t], ["z ≥ 6.1: trust #1, send", C.k], ["only #1 and its looks", C.k]].forEach(([s, col], i) => tx(c, s, 700, 834 + i * 28, { z: 19, col, w: col === C.k ? 700 : 400, a: O(t, 4.2 + i * .1) }));
     ln(c, [[1000, 300], [1000, 960]], E(t, .3, .8), C.l, 2);
     tx(c, "Diagonal looks", 1060, 316, { z: 36, w: 800, a: O(t, .8) });
-    tx(c, "#1 is often the right place, a little off-centre.", 1060, 356, { z: 21, a: O(t, 1) }); tx(c, "Four extra crops, 160 m along the diagonals, re-centre it.", 1060, 384, { z: 21, col: C.g, a: O(t, 1.1) });
+    tx(c, "#1 is often the right place, a little off-centre.", 1060, 356, { z: 21, a: O(t, 1) });
     const mx = 1060, my = 410, ms = 380; cover(c, im.near, mx, my, ms, ms, E(t, 1) * .55, 500, 500, 1048, 1048);
-    const cs = 210, dd = 40, cx0 = mx + ms / 2, cy0 = my + ms / 2, tr = [cx0 + 92, cy0 - 84];
+    const cs = 210, dd = 40, cx0 = mx + ms / 2, cy0 = my + ms / 2, tr = [cx0 + 44, cy0 - 36];
     const f1 = E(t, 1.3, .4); c.strokeStyle = C.t; c.lineWidth = 4; c.globalAlpha = f1; c.strokeRect(cx0 - cs / 2, cy0 - cs / 2, cs, cs); c.globalAlpha = 1; tx(c, "#1", cx0 - cs / 2 + 8, cy0 - cs / 2 + 18, { z: 20, w: 700, a: f1 });
-    const tf2 = B(t, 1.6); dot(c, ...tr, 9 * tf2, C.t); ring(c, ...tr, 9 * tf2, C.bg, 2); tx(c, "truth", tr[0] - 14, tr[1] - 18, { z: 20, w: 700, al: "right", a: tf2 });
     [[1, -1], [-1, -1], [1, 1], [-1, 1]].forEach(([sx2, sy2], i) => { const f = B(t, 2 + i * .15, .4), x = cx0 + sx2 * dd, y = cy0 + sy2 * dd, hit = i === 0; if (f <= 0) return; c.save(); c.globalAlpha = cl(f); c.strokeStyle = hit && t > 2.9 ? C.k : "rgba(140,198,63,.6)"; c.lineWidth = hit && t > 2.9 ? 5 : 2; c.setLineDash(hit && t > 2.9 ? [] : [10, 8]); c.strokeRect(x - cs / 2, y - cs / 2, cs, cs); c.restore(); arrow(c, [cx0, cy0], [cx0 + sx2 * (dd - 4), cy0 + sy2 * (dd - 4)], E(t, 1.9 + i * .15, .3), C.k, 2); });
+    const tf2 = B(t, 1.6); dot(c, ...tr, 9 * tf2, C.k); ring(c, ...tr, 9 * tf2, C.bg, 2); tx(c, "truth", tr[0] - 14, tr[1] - 18, { z: 20, w: 700, al: "right", a: tf2 });
     tx(c, "crop ≈ 600 m; shift 160 m (113 m per axis)", mx, my + ms + 28, { z: 18, col: C.g, a: E(t, 2.2) });
     const gx = 1500, g0 = 760, gH = 270, k = gH / 160; tx(c, "Points gained", gx, 432, { z: 24, w: 700, a: E(t, 3.1) }); tx(c, "over no looks, by shift", gx, 460, { z: 19, col: C.g, a: E(t, 3.1) });
     ln(c, [[gx, g0], [gx + 300, g0]], E(t, 3.2, .4), C.g, 2);
@@ -595,31 +672,51 @@
 
   // ----- 07 LoFTR: more accurate and faster; rectification, then matching
   S.fine1 = (c, t) => {
-    const X0 = 170, Y0 = 860, X1 = 960, lx = v => X0 + (Math.log(v) - Math.log(14)) / (Math.log(66) - Math.log(14)) * (X1 - X0), ly = v => Y0 - (v - 2) / 7.4 * 500;
+    // Keep the matcher story looping while the slide is on screen.
+    t %= 40;
+    const X0 = 130, Y0 = 860, X1 = 920, lx = v => X0 + (Math.log(v) - Math.log(14)) / (Math.log(66) - Math.log(14)) * (X1 - X0), ly = v => Y0 - (v - 2) / 7.4 * 500;
     ln(c, [[X0, 340], [X0, Y0], [X1, Y0]], E(t, .2, .6), C.g, 3); tx(c, "↑ points per image pair (out of 10)", X0 + 14, 336, { z: 22, col: C.g, a: E(t, .4) }); tx(c, "time per image pair (ms, log) →", X1, Y0 + 32, { z: 22, col: C.g, a: E(t, .4), al: "right" });
     [["XoFTR", 48, 2.67], ["EDM", 17, 3.15], ["ALIKED + LightGlue", 38, 3.45], ["ELoFTR", 58, 3.7]].forEach(([n, a, b], i) => { const f = B(t, .6 + i * .15); dot(c, lx(a), ly(b), 10 * f, "#5E6F66"); tx(c, n, lx(a) + (a > 50 ? -14 : 18), ly(b) + (a > 50 ? -26 : 0), { z: 22, col: C.g, a: f, al: a > 50 ? "right" : "left" }); });
     const P = [["Public MINIMA-LoFTR", 29, 4.64], ["Thermal-SAT base", 28, 6.87], ["Our two matchers", 20, 8.73]].map(([n, a, b]) => [n, lx(a), ly(b)]);
-    P.forEach(([n, x, y], i) => { const d = 1.4 + i * .9, f = B(t, d); if (i) { const p0 = [P[i - 1][1], P[i - 1][2]], q = [mix(p0[0], x, .86), mix(p0[1], y, .86)]; arrow(c, [p0[0], p0[1] - 20], q, E(t, d - .45, .45), C.k, 4); } dot(c, x, y, (i === 2 ? 18 : 13) * f, i === 2 ? C.k : C.t); tx(c, n, x + 30, y, { z: i === 2 ? 34 : 28, w: 750, a: f, col: i === 2 ? C.k : C.t }); });
+    P.forEach(([name, x, y], i) => {
+      const d = 1.4 + i * .9, f = B(t, d), ours = i === 2;
+      if (i) {
+        const [, previousX, previousY] = P[i - 1];
+        const end = [mix(previousX, x, .86), mix(previousY, y, .86)];
+        arrow(c, [previousX, previousY - 20], end, E(t, d - .45, .45), C.k, 4);
+      }
+      dot(c, x, y, (ours ? 18 : 13) * f, ours ? C.k : C.t);
+      const labelX = x + (ours ? 30 : 24), labelSize = ours ? 34 : 28;
+      tx(c, name, labelX, y, { z: labelSize, w: 750, a: f, col: ours ? C.k : C.t });
+      if (ours) {
+        c.save();
+        c.font = `750 ${labelSize}px Archivo`;
+        const labelWidth = c.measureText(name).width;
+        c.restore();
+        tx(c, "*", labelX + labelWidth + 4, y - 9, { z: 18, w: 750, a: f, col: C.k });
+      }
+    });
     const g = O(t, 3.4); [["4.6 → 8.7", "points per pair, public → ours"], ["29 → 20 ms", "per pair, public → ours"]].forEach(([a, b], i) => { tx(c, a, 760, 385 + i * 84, { z: 34, w: 800, col: C.k, a: g }); tx(c, b, 760, 419 + i * 84, { z: 20, col: C.g, a: g }); });
     up(c, "Held-out thermal–satellite pairs, each matcher tested on its own.", 110, 925, t, 3.6, { z: 20, col: C.g });
+    up(c, "* Low-altitude adapter below 1 km, fine-tuned backbone at 1 km and above.", 110, 957, t, 3.6, { z: 20, col: C.g });
     ln(c, [[1050, 310], [1050, 960]], E(t, .3, .8), C.l, 2);
-    tx(c, "What LoFTR sees", 1100, 320, { z: 36, w: 800, a: O(t, .6) });
+    tx(c, "How LoFTR matches", 1100, 320, { z: 36, w: 800, a: O(t, .6) });
     // one photo throughout: the rectification ends by fading into the rectified frame at the same place, and the matches are drawn on that frame
     const QC = [1225, 540], QS = .82, k1 = E(t, 1.4, 1.1), k2 = E(t, 3.2, 1.1), k3 = E(t, 5, 1.2), ef = E(t, 6.4, .8);
     warpMesh(c, im.str, ...QC, QS, k1, k2, k3, E(t, .8) * (1 - ef)); thAt(c, ...QC, QS, ef);
-    if (t < 6.4) { const st = t < 3 ? "undistort the lens" : t < 4.8 ? "remove the tilt (metadata)" : "turn north-up, at matching scale"; tx(c, "1 · Rectify: " + st, 1100, 720, { z: 22, w: 700, col: C.k, a: E(t, 1) }); }
+    if (t < 6.4) { const st = t < 3 ? "undistort the lens" : t < 4.8 ? "remove the tilt (metadata)" : "turn north-up, at matching scale"; tx(c, "Rectify: " + st, 1100, 720, { z: 22, w: 700, col: C.k, a: E(t, 1) }); }
     const Bf = E(t, 7.2, .8); if (Bf > .01) { const w = wins[2], x2 = 1400, y2 = 380, k2 = 410 / 640, b0 = w.x, b1 = w.y, rs = E(t, 10.6, 2.6);
       cover(c, im.crop, x2, y2, 410, 480 * k2, Bf * .7, b0, b1, 640, 480); c.strokeStyle = C.l; c.lineWidth = 2; c.globalAlpha = Bf; c.strokeRect(x2, y2, 410, 480 * k2); c.globalAlpha = 1;
       w.p.forEach((p, i) => { if (i % 3) return; const f = cl((t - 7.8 - (i % 90) / 90 * 1.8) * 2); if (f <= 0) return; const ok = p[4], a = ok ? 1 : 1 - rs; if (a < .01) return; const A2 = thPt(...QC, QS, p[0] + 4, p[1] + 4), B2 = [x2 + (p[2] - b0 + 4) * k2, y2 + (p[3] - b1 + 4) * k2], col = ok ? (rs > .2 ? C.k : C.t) : (rs > .05 ? "#E5534B" : C.t);
         al(c, a * Bf * .8, () => { ln(c, [A2, B2], f, col, 1.1); dot(c, ...A2, 2.4, col); if (f > .98) dot(c, ...B2, 2.4, col); }); });
-      tx(c, rs > .1 ? "2 · Match: inliers (lime) kept, outliers (red) dropped" : "2 · Match: every mutual best pair", 1100, 720, { z: 22, w: 700, col: C.k, a: Bf }); }
-    const st = [["1", "Cut both images into 8 × 8 pixel cells", "the backbone gives every cell a feature", 1.6], ["2", "Cells compare within and across images", "coarse transformer: self + cross attention", 2.3], ["3", "Keep every mutual best pair", "no confidence cut; LoFTR’s refinement step is not run", 3]];
-    st.forEach(([k, a, b, d], i) => { const yy = 780 + i * 66, f = O(t, d); tx(c, k, 1100, yy, { z: 34, w: 800, col: C.k, a: f }); tx(c, a, 1145, yy - 11, { z: 25, w: 750, a: f }); tx(c, b, 1145, yy + 18, { z: 19, col: C.g, a: f }); });
+      tx(c, rs > .1 ? "Match: inliers (lime) kept, outliers (red) dropped" : "Match: every mutual best pair", 1100, 720, { z: 22, w: 700, col: C.k, a: Bf }); }
+    const st = [["Cut both images into 8 × 8 pixel cells", "the backbone gives every cell a feature", 1.6], ["Cells compare within and across images", "coarse transformer: self + cross attention", 2.3], ["Keep every mutual best pair", "no confidence cut; LoFTR’s refinement step is not run", 3]];
+    st.forEach(([a, b, d], i) => { const yy = 780 + i * 66, f = O(t, d); tx(c, a, 1100, yy - 11, { z: 25, w: 750, a: f }); tx(c, b, 1100, yy + 18, { z: 19, col: C.g, a: f }); });
   };
 
   // ----- 08 one matcher per height band; window by window, then RANSAC
   S.fine2 = (c, t) => {
-    const rx = 150, ry0 = 905, rm = 625, ry1 = 345, ky = h => h < 1000 ? ry0 - h / 1000 * (ry0 - rm) : rm - (h - 1000) / 2000 * (rm - ry1);
+    const rx = 150, ry0 = 905, rm = 585, ry1 = 345, ky = h => h < 1000 ? ry0 - h / 1000 * (ry0 - rm) : rm - (h - 1000) / 2000 * (rm - ry1);
     ln(c, [[rx, ry0], [rx, ry1]], E(t, .2, .6), C.g, 3); [[0, "0"], [1000, "1 km"], [3000, "3 km"]].forEach(([h, n]) => tx(c, n, rx - 16, ky(h), { z: 20, m: 1, col: h === 1000 ? C.k : C.g, al: "right", a: E(t, .4) }));
     ln(c, [[rx, rm], [960, rm]], E(t, .6, .6), C.k, 2, [10, 9]);
     const alt = t < 40 ? (t > 3 ? 1450 + 1250 * Math.sin((t - 3) * .7 - Math.PI / 2) : 200) : 2400, hi = alt >= 1000; al(c, E(t, 1), () => drone(c, rx, ky(cl(alt, 120, 2900)), .45, 0, C.t, t));

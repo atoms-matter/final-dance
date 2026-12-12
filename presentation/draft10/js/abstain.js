@@ -83,8 +83,8 @@
   const zone = (id, x, y, w, ht, label, lx, anchor, extra = "") => h("g", { class: "nd big zone " + extra, "data-id": id }, h("rect", { x, y, width: w, height: ht, rx: 14 }) + h("text", { class: "cap", x: lx, y: y + 28, style: "text-anchor:" + anchor }, label));
   function chart() {
     let s = defs;
-    s += zone("fz", 0, 100, 1270, 370, "FINE STAGE · ABSTENTION LADDER", 1246, "end", "z1");
-    s += zone("sh", 10, 282, 1250, 172, "SHARED TEST · EVERY CANDIDATE CROP", 30, "start", "z2");
+    s += zone("fz", 0, 100, 1270, 370, "Fine stage · abstention ladder", 1246, "end", "z1");
+    s += zone("sh", 10, 282, 1250, 172, "Shared test · every candidate crop", 30, "start", "z2");
     // inner boxes live in their own group so they appear with the shared-test zone
     let inner = M.map(([t, u], i) => { const x = 20 + i * 254; return h("g", { class: "nd in", "data-id": "sh" }, h("rect", { x, y: 332, width: 214, height: 84, rx: 8 }) + h("text", { class: "nt", x: x + 107, y: 368, "font-size": 25 }, esc(t)) + h("text", { class: "ns", x: x + 107, y: 398, "font-size": 21 }, esc(u))); }).join("");
     inner += [0, 1, 2, 3].map(i => h("path", { class: "ed ia", "data-id": "sh", d: `M${20 + i * 254 + 214} 374 L${20 + (i + 1) * 254} 374` })).join("");
@@ -92,7 +92,7 @@
     s += inner;
     for (const [id, n] of Object.entries(N)) s += box(id, n);
     // legend: one colour per meaning
-    s += h("g", { class: "lg", "data-id": "lg" }, [["#8CC63F", "answer path", 0], ["#E3B341", "rescue", 0], ["#7C8A8C", "no match, fallback", 1]].map(([c, t, d], i) => h("path", { d: `M1330 ${160 + i * 40} H1380`, stroke: c, "stroke-width": 4, "stroke-dasharray": d ? "9 7" : "0", fill: "none" }) + h("text", { x: 1398, y: 168 + i * 40, "font-size": 22 }, t)).join("") + h("text", { x: 1330, y: 124, class: "cap", style: "text-anchor:start" }, "KEY"));
+    s += h("g", { class: "lg", "data-id": "lg" }, [["#8CC63F", "answer path", 0], ["#E3B341", "rescue", 0], ["#7C8A8C", "no match, fallback", 1]].map(([c, t, d], i) => h("path", { d: `M1330 ${160 + i * 40} H1380`, stroke: c, "stroke-width": 4, "stroke-dasharray": d ? "9 7" : "0", fill: "none" }) + h("text", { x: 1398, y: 168 + i * 40, "font-size": 22 }, t)).join("") + h("text", { x: 1330, y: 124, class: "cap", style: "text-anchor:start" }, "Key"));
     return s;
   }
   root.innerHTML = `<svg class="afc-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${chart()}</svg>`;

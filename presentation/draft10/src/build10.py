@@ -41,7 +41,7 @@ OUTS.append(renote(ttl,
 
 # ------------------------------------------------------------------ 2 Full pipeline (required: first slide after the title)
 OUTS.append(renote(retitle(old("Search wide, check closely, then locate"), "Architecture <em>overview</em>"),
-  "The whole system on one slide. Each photo is first rectified: lens undistorted, the tilt in its metadata removed and turned north-up, which is what the animation shows. Coarse retrieval searches the 5 km circle three ways, and rank fusion leaves 30 places in order. Fine matching checks those places with LoFTR, RANSAC consensus and plausibility checks. Only a verified match is corrected, from where the camera looked to the drone, with the metadata tilt and the PnP tilt, and becomes the latitude and longitude. If nothing is verified, the answer is no match: a wrong answer costs minus 20 and silence costs nothing. If coarse is already very sure, z of 6.1 or more, its place is sent early as a provisional answer. Everything is answered by 28.5 seconds on the Jetson."))
+  "The whole system on one slide. Each photo is first rectified: lens undistorted, the tilt in its metadata removed and turned north-up, which is what the animation shows. Coarse retrieval searches the 5 km circle three ways, and weighted reciprocal rank fusion (WRRF) leaves 30 places in order. LoFTR matches each candidate, then we fit the homography H and check its geometry. The abstention ladder uses rescue and veto to decide whether a match can be verified. If nothing is verified, we return no match. For a verified match, we use the metadata and PnP tilt to correct the camera's ground point to the drone's latitude and longitude. Everything is answered by 28.5 seconds on the Jetson."))
 
 # ------------------------------------------------------------------ 3 Data
 chips = [("Thermal query", "LWIR, 320 × 256, 16-bit"), ("Satellite map", "Cartosat-3 PAN, 0.28 m"), ("Flying height", "100 m – 3 km"), ("Organiser sets", "dev1 · dev2")]
@@ -49,34 +49,34 @@ tu = "".join(f'<div class="plate" data-r="pop" style="position:relative;width:11
 hyk = [("barren", "Barren, 1,317 m"), ("urban", "Urban, 486 m"), ("shrub", "Shrubland, 465 m"), ("hills", "Hills, 448 m")]
 hy = "".join(f'<div data-r="flip" style="position:relative;width:150px;--d:{1.4 + .1 * i:.2f}s"><div class="plate" style="position:relative;width:150px;height:86px"><img src="assets/hy_{k}_t.jpg" alt=""></div><div class="plate" style="position:relative;width:150px;height:86px;margin-top:4px"><img src="assets/hy_{k}_m.jpg" alt=""></div><p style="font-size:17px;color:#8C9A98;margin-top:6px">{n}</p></div>' for i, (k, n) in enumerate(hyk))
 split = [("Thermal-UAV", "real drone thermal, one city", "fine + coarse", "held-out split"), ("HyTES", "NASA airborne thermal, rendered as drone views", "fine + coarse", "held-out sites"), ("NAIP render", "NAIP imagery on 3DEP terrain, rendered", "—", "test only"), ("dev1 · dev2", "organiser flights and maps", "—", "test only, 500 each")]
-tbl = '<div data-r="fade" style="position:absolute;left:760px;top:566px;width:1050px;--d:2s;font-size:20px;line-height:1.25">' + '<div style="display:grid;grid-template-columns:190px 1fr 170px 200px;gap:6px 18px;font:400 17px var(--mono);color:#8C9A98;letter-spacing:.08em;border-bottom:1px solid #2B3537;padding-bottom:6px"><span>DATASET</span><span>WHAT IT IS</span><span>TRAIN</span><span>TEST</span></div>' + "".join(f'<div style="display:grid;grid-template-columns:190px 1fr 170px 200px;gap:6px 18px;padding:7px 0;border-bottom:1px solid #1B2426"><b>{a}</b><span style="color:#B9C4BF">{b}</span><span style="color:{"#8CC63F" if c != "—" else "#5E6F66"}">{c}</span><span>{d}</span></div>' for a, b, c, d in split) + '</div>'
+tbl = '<div data-r="fade" style="position:absolute;left:760px;top:566px;width:1050px;--d:2s;font-size:20px;line-height:1.25">' + '<div style="display:grid;grid-template-columns:190px 1fr 170px 200px;gap:6px 18px;font:400 17px var(--mono);color:#8C9A98;letter-spacing:.08em;border-bottom:1px solid #2B3537;padding-bottom:6px"><span>Dataset</span><span>What it is</span><span>Train</span><span>Test</span></div>' + "".join(f'<div style="display:grid;grid-template-columns:190px 1fr 170px 200px;gap:6px 18px;padding:7px 0;border-bottom:1px solid #1B2426"><b>{a}</b><span style="color:#B9C4BF">{b}</span><span style="color:{"#8CC63F" if c != "—" else "#5E6F66"}">{c}</span><span>{d}</span></div>' for a, b, c, d in split) + '</div>'
 OUTS.append(slide(
   '<h2>Datasets we used</h2>'
-  '<div class="plate d7-gap" data-r="swing" style="left:110px;top:300px;width:560px;height:240px;--d:.3s"><img src="assets/wipe_map.jpg" alt=""><img class="wipe-top" src="assets/wipe_thermal.jpg" alt="" style="position:absolute;inset:0"><div class="scan"></div><span class="tag" style="left:12px;top:12px">THERMAL</span><span class="tag" style="right:12px;top:12px">PAN MAP</span></div>'
+  '<div class="plate d7-gap" data-r="swing" style="left:110px;top:300px;width:560px;height:240px;--d:.3s"><img src="assets/wipe_map.jpg" alt="" style="object-fit:fill"><img class="wipe-top" src="assets/wipe_thermal.jpg" alt="" style="position:absolute;inset:0;object-fit:fill"><div class="scan"></div><span class="tag" style="left:12px;top:12px">Thermal</span><span class="tag" style="right:12px;top:12px">Pan map</span></div>'
   + '<div class="d7-chips" style="left:110px;top:556px;width:560px">' + "".join(f'<div data-r="flip" style="--d:{.6 + .1 * i:.1f}s"><b>{a}</b><span>{b}</span></div>' for i, (a, b) in enumerate(chips)) + '</div>'
-  + up("TRAIN AND TEST SPLIT", .9, "position:absolute;left:760px;top:290px", "p", "k")
+  + up("Train and test split", .9, "position:absolute;left:760px;top:290px", "p", "k sans-k")
   + f'<div style="position:absolute;left:760px;top:330px;display:grid;grid-template-columns:112px 112px;gap:8px">{tu}</div>'
   + up("<b>Thermal-UAV</b><br><span class='g' style='font-size:18px'>real drone, one city</span>", 1.3, "position:absolute;left:760px;top:528px;width:240px;font-size:20px;line-height:1.2;display:none")
   + f'<div style="position:absolute;left:1010px;top:330px;display:flex;gap:12px">{hy}</div>'
   + tbl,
-  "Each test case is one thermal photo, 320 by 256, flown from 100 metres to 3 kilometres, and the map is a grey Cartosat-3 photo; thermal sees heat and the map sees light, so the same road can be bright in one and dark in the other. Real thermal drone photos with maps are scarce: Thermal-UAV is real but covers one city. So most training pairs are generated. From a HyTES strip, NASA's airborne thermal imager, bad strips are dropped, the radiance is moved to drone height, strips are joined on a map grid, and frames are ray cast through the dev camera over real terrain at sampled poses, then a sensor model adds the camera's noise. The map half of the pair is NAIP in the US or Sentinel-2 elsewhere, cut at the same footprint, so the position is known exactly. The NAIP render set is made the same way from NAIP imagery on 3DEP terrain, with a map four years older. The split: Thermal-UAV and HyTES train both stages and keep held-out parts for testing; the NAIP render and the organisers' dev1 and dev2 are test only.",
+  "Each test case is one thermal photo, 320 by 256, flown from 100 metres to 3 kilometres, and the map is a grey Cartosat-3 photo; thermal sees heat and the map sees light, so the same road can be bright in one and dark in the other. Real thermal drone photos with maps are scarce: Thermal-UAV is real but covers one city. So most training pairs are generated. From a HyTES strip, NASA's airborne thermal imager, bad strips are dropped, the radiance is moved to drone height, strips are joined on a map grid, and frames are ray cast through the dev camera over real terrain at sampled poses, then a sensor model adds the camera's noise. The map half of the pair is NAIP in the US or Sentinel-2 elsewhere, cut around the known position, so the position is known exactly. The NAIP render set is made the same way from NAIP imagery on 3DEP terrain, with a map four years older. The split: Thermal-UAV and HyTES train both stages and keep held-out parts for testing; the NAIP render and the organisers' dev1 and dev2 are test only.",
   1, scene="synth"))
 
-# ------------------------------------------------------------------ 4 Preprocessing (3D stack, static camera, labels fixed, few words)
-pre = retitle(old("The map becomes five products, once"), "<em>Preprocessing</em>")
-pre = re.sub(r'<div class="side".*?</div>(?=<div class="lab)', '', pre, count=1, flags=re.S)
-for a, b in (("--d:2.6s", "--d:3.4s"), ("--d:3.0s", "--d:3.6s"), ("--d:3.4s\"><b style=\"font-size:40px\">Edges", "--d:3.8s\"><b style=\"font-size:40px\">Edges"), ("--d:3.8s\"><b style=\"font-size:40px\">Features", "--d:4.0s\"><b style=\"font-size:40px\">Features")):
-    pre = pre.replace(a, b, 1)
-pre = pre.replace('font-size:40px', 'font-size:34px').replace('font-size:30px', 'font-size:24px')
-pre = pre.replace('data-shot="stack"', 'data-shot="stack" data-scene="prep"', 1)
-for a, b in (("Sharp map</b><br><span class=\"g\" style=\"font-size:24px\">read by fine matching", "Sharp map</b><br><span class=\"g\" style=\"font-size:24px\">0.5 m, stretched 1st–99.5th %"),
-             ("Terrain</b><br><span class=\"g\" style=\"font-size:24px\">gives true height", "Terrain (DEM)</b><br><span class=\"g\" style=\"font-size:24px\">GLO-30, map + 20 km"),
-             ("Edges</b><br><span class=\"g\" style=\"font-size:24px\">read by edge search", "Edges</b><br><span class=\"g\" style=\"font-size:24px\">CFOG copies, 2–64 m per pixel"),
-             ("Features</b><br><span class=\"g\" style=\"font-size:24px\">read by token search", "Features + window vectors</b><br><span class=\"g\" style=\"font-size:24px\">DINOv2 tokens (int8) · BoQ / MegaLoc bank")):
-    assert a in pre, a; pre = pre.replace(a, b)
-pre = remod(pre, 2)
-OUTS.append(renote(pre,
-  "The map arrives before the test, so everything slow happens once, offline. These are the layers of the dev2 map: the sharp half-metre copy for fine matching, stretched between its 1st and 99.5th percentile; terrain from the Copernicus GLO-30 elevation model, cut to the map plus 20 kilometres; the CFOG edge copies; and the features: DINOv2 tokens compressed to 128 numbers in int8, plus one BoQ and MegaLoc vector per map window. The token store has 18 zoom levels, so a photo from any height meets the map at its own scale. About 180 gigabytes for 100 by 100 kilometres, about 45 for the 50 by 50 kilometre test map. Each photo is prepared once: lens undistorted with its five coefficients, stretched between its 1st and 99th percentile, and warped to a straight-down, north-up view from its metadata. The terrain matters: the metadata height is above take-off, not above the ground below; the DEM corrects it, which cuts the scale error of the map crop from 12.6 to 4 percent, and the same height is used again when we correct the answer."))
+# ------------------------------------------------------------------ 4 Preprocessing
+layers = [
+    (392, 4.0, "Features &amp; vectors", "DINOv2 tokens (int8)<br>BoQ / MegaLoc window bank"),
+    (543, 3.8, "Edges", "CFOG copies, 2–64 m/px"),
+    (690, 3.6, "Terrain (DEM)", "GLO-30, map + 20 km"),
+    (826, 3.4, "Sharp map", "0.5 m, 1st–99.5th percentile"),
+]
+layer_labels = "\n".join(
+    f'<div class="prep-layer-label" style="--layer-y:{y}px"><span data-r="fade" style="--d:{delay:.1f}s">'
+    f'<b>{title}</b><br><span class="g">{details}</span></span></div>'
+    for y, delay, title, details in layers
+)
+OUTS.append(slide('<h2><em>Preprocessing</em></h2>\n' + layer_labels,
+  "The map arrives before the test, so everything slow happens once, offline. These are the layers of the dev2 map: the sharp half-metre copy for fine matching, stretched between its 1st and 99.5th percentile; terrain from the Copernicus GLO-30 elevation model, cut to the map plus 20 kilometres; the CFOG edge copies; and the features: DINOv2 tokens compressed to 128 numbers in int8, plus one BoQ and MegaLoc vector per map window. The token store has 18 zoom levels, so a photo from any height meets the map at its own scale. About 180 gigabytes for 100 by 100 kilometres, about 45 for the 50 by 50 kilometre test map. Each photo is prepared once: lens undistorted with its five coefficients, stretched between its 1st and 99th percentile, and warped to a straight-down, north-up view from its metadata. The terrain matters: the metadata height is above take-off, not above the ground below; the DEM corrects it, which cuts the scale error of the map crop from 12.6 to 4 percent, and the same height is used again when we correct the answer.",
+  2, cls="w", shot="stack", scene="prep", t=8))
 
 # ------------------------------------------------------------------ 5 Coarse retrieval: the three rankers (no heading)
 OUTS.append(slide('',
@@ -89,8 +89,8 @@ OUTS.append(slide('<h2>Candidate selection: <em>fuse, then look around</em></h2>
   3, scene="cand"))
 
 # ------------------------------------------------------------------ 7 Fine matching: why LoFTR, and what we trained (one picture)
-OUTS.append(slide('<h2>Fine matching with <em>LoFTR</em></h2>',
-  "On held-out thermal-satellite pairs, testing the matcher on its own, MINIMA-LoFTR gave the best trade-off among public matchers. We trained it in steps: the Thermal-SAT base, then our two matchers. Points per pair went 4.6, 6.9, 8.7 out of 10, and the final pair is faster than the public model: 29 down to 20 milliseconds. One design choice: we stop after the coarse transformer. LoFTR's own refinement step, the fine transformer, is never run, and there is no confidence cut: every mutual pair goes to RANSAC. On thermal against a map, more than half of the correct matches have low confidence, so the usual cut throws them away; the backup shows this raised correct placements from 0.88 to 0.95 on our pair test. On the right, what LoFTR sees on our real photo. First the photo is rectified: lens undistorted, the metadata tilt removed, turned north-up at the matching scale. Then LoFTR cuts both images into 8 by 8 pixel cells and gives each a feature; the coarse transformer lets every cell compare with cells of its own image and of the map. A cell pairs with the map cell that also picks it back. Same colour means the same place; the white pairs that fade are the outliers RANSAC rejects.",
+OUTS.append(slide('<h2>Our tuned LoFTR: <em>more accurate and faster</em></h2>',
+  "On held-out thermal-satellite pairs, testing the matcher on its own, MINIMA-LoFTR gave the best trade-off among public matchers. We trained it in steps: the Thermal-SAT base, then our two matchers. Points per pair went 4.6, 6.9, 8.7 out of 10, and the final pair is faster than the public model: 29 down to 20 milliseconds. One design choice: we stop after the coarse transformer. LoFTR's own refinement step, the fine transformer, is never run, and there is no confidence cut: every mutual pair goes to RANSAC. On thermal against a map, more than half of the correct matches have low confidence, so the usual cut throws them away; the backup shows this raised correct placements from 0.88 to 0.95 on our pair test. On the right, how LoFTR matches on our real photo. First the photo is rectified: lens undistorted, the metadata tilt removed, turned north-up at the matching scale. Then LoFTR cuts both images into 8 by 8 pixel cells and gives each a feature; the coarse transformer lets every cell compare with cells of its own image and of the map. A cell pairs with the map cell that also picks it back. Same colour means the same place; the white pairs that fade are the outliers RANSAC rejects.",
   4, scene="fine1"))
 
 # ------------------------------------------------------------------ 8 Fine matching: altitude split + RANSAC
@@ -105,7 +105,7 @@ OUTS.append(slide('<h2>Abstention <em>&amp; Rescue</em></h2><div class="afc" dat
 
 # ------------------------------------------------------------------ 10 Answer correction
 OUTS.append(slide('<h2>Estimating the final <em>latitude and longitude</em></h2>',
-  "The match tells us where the camera was looking, point G. There is no gimbal, so when the drone leans the view slides sideways, and we have to step back to the point below the drone: height above ground times the tangent of the tilt. Height above the ground comes from the GLO-30 DEM. The tilt comes from two places. First, the metadata: the pitch and roll logged with every photo, off by about a degree. Second, the match itself: we place the matched points on 3D terrain and solve for the camera angle that best fits them, which is called PnP. That measures this photo's own tilt. We blend the two: the more precise the PnP tilt, the more weight it gets, and if it disagrees with the metadata tilt by more than three degrees we ignore it. The chart is dev2's score at each step, with the median error under each bar. In points: answering at the photo centre would score minus 2,520 on dev2; the step back with the metadata tilt makes it 4,046 and the blend 4,521.",
+  "The match tells us where the camera was looking, point G. There is no gimbal, so when the drone leans the view slides sideways, and we have to step back to the point below the drone: height above ground times the tangent of the tilt. Height above the ground comes from the GLO-30 DEM. The tilt comes from two places. First, the metadata: the pitch and roll logged with every photo, off by about a degree. Second, the match itself: we place the matched points on 3D terrain and solve for the camera angle that best fits them, which is called PnP. That measures this photo's own tilt. We blend the two: the more precise the PnP tilt, the more weight it gets, and if it disagrees with the metadata tilt by more than three degrees we ignore it. The chart is dev2's score after the step back and blend, with the median error under each bar. In points, the step back with the metadata tilt makes it 4,046 and the blend 4,521.",
   6, scene="corr"))
 
 # ------------------------------------------------------------------ 11 Edge: Jetson Orin NX
@@ -118,7 +118,7 @@ for i, (lab, v) in enumerate(bars):
     hgt, x = v * PX, 40 + i * 170
     chart += f'<div class="bar{" first" if i == 0 else ""}{" last" if i == 4 else ""}" data-r="growy" style="--d:{.8 + .45 * i:.2f}s;left:{x}px;top:{BASE - 300 - hgt:.0f}px;height:{hgt:.0f}px"><b>{v}</b></div><p class="bl" style="left:{x}px;top:{BASE - 300 + 14}px">{lab}</p>'
 chart += '<p class="cap" style="top:0">median per photo, same photos in every run</p></div>'
-meth = [("1", "Transform the map once", "C = F⁻¹( F(M) · F(q)* )", "11.0 → 4.1 s", "+2.6 GB"),
+meth = [("1", "Transform the map once", "C = F<sup>−1</sup>(F(M) · F(q)<sup>*</sup>)", "11.0 → 4.1 s", "+2.6 GB"),
         ("2", "RANSAC under the GPU", "T ≈ n · max(GPU, CPU)", "−1.2 s", "+0 GB"),
         ("3", "Start fine matching early", "on token search’s top place", "−0.4 s", "+0.1 GB"),
         ("4", "Fused GPU kernels", "one match window", "282 → 233 ms", "exact or near")]
@@ -189,7 +189,7 @@ EDGE_EXTRA.append(slide('<h2>Never rush: <em>out of time costs 0, not −20</em>
 
 
 NEW = backups.build(slide, BK)
-sl = ob("The right place makes the shortlist").replace("<h2>The right place makes the shortlist 98% of the time, or better</h2>", "<h2>The right place reaches fine matching on <em>98 % of photos or more</em></h2>")
+sl = re.sub(r"<h2>The right place makes the shortlist.*?</h2>", "<h2>The right place reaches fine matching on <em>98 % of photos or more</em></h2>", ob("The right place makes the shortlist"), count=1, flags=re.S)
 sl = "0.989<".join(sl.rsplit("0.986<", 1)).replace("Share of photos whose true place is among the 30.", "Share of photos whose true place is among the places handed to fine matching. Weakest sites: HyTES terrain sites 0.974, Suffolk 0.817.")
 sl = kicked(sl, "Coarse retrieval")
 div2 = backs[0].replace(">Backup<", ">How each part works<").replace("Details for questions", "The step-by-step walkthrough").replace('data-notes="Backup slides."', 'data-notes="Walkthrough slides: how each part works, on one photo."')
@@ -207,10 +207,12 @@ OUTS.extend(ORDER)
 
 page = head + "\n\n".join(OUTS) + tail
 page = page.replace("<title>Team 5709, UAV visual geo-localisation</title>", "<title>Team 5709 · end-term · draft 10</title>")
-page = page.replace('<link rel="stylesheet" href="deck.css">', '<link rel="stylesheet" href="deck.css">\n<link rel="stylesheet" href="draft7.css">\n<link rel="stylesheet" href="draft8.css">\n<link rel="stylesheet" href="bk.css">')
+page = page.replace('<link rel="stylesheet" href="deck.css">', '<link rel="stylesheet" href="deck.css?v=prep-layout">\n<link rel="stylesheet" href="draft7.css">\n<link rel="stylesheet" href="draft8.css">\n<link rel="stylesheet" href="bk.css">')
+page = page.replace('src="js/world.js"', 'src="js/world.js?v=prep-layout"')
+page = page.replace('src="js/deck.js"', 'src="js/deck.js?v=prep-layout"')
+page = page.replace('<script src="js/scenes.js"></script>', '<script src="js/edits.js"></script>\n<script src="js/edit-pre.js"></script>\n<script src="js/scenes.js?v=shared-ranker-query"></script>')
+page = page.replace('<script src="js/deck.js?v=prep-layout"></script>', '<script src="js/deck.js?v=prep-layout"></script>\n<script src="js/abstain.js"></script>\n<script src="js/edit.js"></script>\n<script src="js/pptx-probe.js"></script>')
 page = page.replace("over the IMU alone", "over the metadata tilt alone").replace("IMU tilt", "Metadata tilt").replace("the IMU", "the metadata").replace("IMU", "metadata")
-page = page.replace('<script src="js/scenes.js"></script>', '<script src="js/edits.js"></script>\n<script src="js/edit-pre.js"></script>\n<script src="js/scenes.js"></script>')
-page = page.replace('<script src="js/deck.js"></script>', '<script src="js/deck.js"></script>\n<script src="js/abstain.js"></script>\n<script src="js/edit.js"></script>\n<script src="js/pptx-probe.js"></script>')
 open(OUT, "w", encoding="utf-8").write(page)
 main = sum(1 for s in OUTS if f'data-mod="{BK}"' not in s)
 print(f"{len(OUTS)} slides: {main} main + {len(OUTS) - main} backup")
