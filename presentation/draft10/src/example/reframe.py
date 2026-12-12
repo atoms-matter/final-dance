@@ -38,21 +38,9 @@ def bk(key):
 
 
 # ---------------------------------------------------------------- 1 + 3: tracker line and notes, per main slide
-# step: -1 none lit, 0 Prepare, 1 Coarse, 2 Fine, 3 Checks, 4 Position, 5 all done
+# step: 0 Coarse, 1 Fine (the example is followed on the coarse and fine matching slides only)
 SLIDES = {
-    2: (-1, "we follow this photo through every step",
-        "OUR EXAMPLE (say first): From here on we follow one real photo, taken over Pokhran from 106.5 metres, through every "
-        "step: where it is searched for, how it is matched, why we trust the answer, and where the drone was.", []),
-    3: (-1, "our photo: one of dev2's test photos, over Pokhran",
-        "OUR EXAMPLE: our photo is one of the organisers' dev2 photos, over Pokhran; it is test data, never used for training.", []),
-    4: (0, "106.5 m up, leaning 5.2° → turned north-up, at the map's scale",
-        "OUR EXAMPLE: our photo arrives 106.5 metres above take-off, the camera leaning 5.2 degrees. We undistort it, remove the "
-        "lean and turn it north-up at the map's scale, which is the strip of four images.",
-        [("the logged height were off", "height above ground comes from the terrain map, and the match measures its own scale; "
-          "for our photo they agree within 3.5 percent", "What if the ground is hilly"),
-         ("the photo's pixel size sat between two map zoom levels", "it is matched at the nearer level, and an unanswered photo is "
-          "retried 1.5 times coarser", "A photo between two zoom levels")]),
-    5: (1, "right place #1 in all three searches",
+    5: (0, "right place #1 in all three searches",
         "OUR EXAMPLE: our photo could be anywhere in a 79 square kilometre circle. Token search put its right place first, z 11.2; "
         "BoQ and MegaLoc together put it first, though BoQ alone missed it and MegaLoc alone had it sixth; CFOG put it first and "
         "was the most sure, z 13.4.",
@@ -60,38 +48,26 @@ SLIDES = {
           "Heat looks different at night"),
          ("its logged heading were wrong", "token search tries 18 versions of the photo", "What do the 18 photo versions fix"),
          ("one model missed the place", "BoQ and MegaLoc search together, as for our photo", "Why use BoQ and MegaLoc together")]),
-    6: (1, "z 11.2 ≥ 6.1 → trust #1; #1 is 7 m from the true spot",
+
+    6: (0, "z 11.2 ≥ 6.1 → trust #1; #1 is 7 m from the true spot",
         "OUR EXAMPLE: the table now shows our photo's own right place: first in all five lists, so it scores 0.115 and wins. "
         "Its z is 11.2, above our bar of 6.1, so only number one and its four diagonal looks go to fine matching. Number one "
         "is 7 metres from the true spot.",
         [("its right place were not number one", "below z 6.1 fine matching gets up to 30 places",
           "Why hand fine matching up to 30 places"),
          ("number one were off-centre", "the four diagonal looks cover it", "What if the true spot falls at the edge")]),
-    7: (2, "417 matched pairs agree on one placement",
+
+    7: (1, "417 matched pairs agree on one placement",
         "OUR EXAMPLE: the match on the right is our photo against its map crop: 417 pairs agree on one placement.",
         [("the ground were featureless", "few pairs agree; a second look on a tighter crop may rescue it, otherwise we stay "
           "silent", "Answers rescued from below the bar")]),
-    8: (2, "106.5 m → low-altitude matcher; 417 ≥ 322, it stops early",
+
+    8: (1, "106.5 m → low-altitude matcher; 417 ≥ 322, it stops early",
         "OUR EXAMPLE: our photo is below 1 kilometre, so the low-altitude matcher runs. With more than 322 agreeing pairs it "
         "stops early.",
         [("it were taken 2 kilometres up", "the high-altitude matcher would take over", "Why switch matchers at 1 km"),
          ("the crop were much bigger than the photo", "it is matched window by window", "Why match window by window")]),
-    9: (3, "417 ≥ bar 218 · no far rival → we answer",
-        "OUR EXAMPLE: our photo passes on the first rung: 417 pairs against a bar of 218 below 1 kilometre, and all five crops "
-        "place it within a metre of each other, so there is nothing to veto.",
-        [("a look-alike place far away matched almost as well", "the veto refuses to answer",
-          "Why does the veto fire at half"),
-         ("its true place were missing from the map", "we stay silent instead of answering elsewhere", "True place removed")]),
-    10: (4, "trust in the match's tilt 67 % · step back 9.7 m",
-         "OUR EXAMPLE: for our photo the match's tilt differs from the IMU's by 2.4 degrees, under the 3 degree limit, and its "
-         "fit is tight, so it gets 67 percent of the trust. Stepping back 9.7 metres gives the drone, 6.2 metres from the truth: "
-         "full points.",
-         [("the ground were hilly", "the step back uses the terrain height at the matched spot", "What if the ground is hilly"),
-          ("the match's tilt were far off", "beyond 3 degrees it is ignored", "How far do you trust the match's tilt")]),
-    13: (5, "our photo: 6.2 m from the truth, +10 points",
-         "OUR EXAMPLE: our photo ended 6.2 metres from the true position, the full 10 points.", []),
-    14: (5, "our photo was an easy case; these are the hard ones",
-         "OUR EXAMPLE: our photo was an easy case: flat, low, clear edges. These are the photos where the same steps struggle.", []),
+
 }
 SRC = (" Our photo's numbers come from a logged run of the final settings in which every candidate place was matched.")
 
@@ -111,8 +87,7 @@ open(P("index.html"), "w", encoding="utf-8").write("".join(PIECES))
 dj = open(P("js/deck.js"), encoding="utf-8").read()
 old = '${s.dataset.hud ? `<span class="hud"><img src="assets/d2_raw.png" alt=""><b>${s.dataset.hud}</b></span>` : ""}'
 assert old in dj
-new = ('${s.dataset.hud ? `<span class="hud"><img src="assets/d2_warp.png" alt=""><span class="hs">${["Prepare", "Coarse", '
-       '"Fine", "Checks", "Position"].map((n, j) => `<i class="${j < (+s.dataset.step) ? "done" : j == s.dataset.step ? "on" : ""}">'
+new = ('${s.dataset.hud ? `<span class="hud"><img src="assets/d2_warp.png" alt=""><span class="hs">${["Coarse", "Fine"].map((n, j) => `<i class="${j < (+s.dataset.step) ? "done" : j == s.dataset.step ? "on" : ""}">'
        '${n}</i>`).join("")}</span><b>${s.dataset.hud}</b></span>` : ""}')
 open(P("js/deck.js"), "w", encoding="utf-8").write(dj.replace(old, new))
 css = open(P("deck.css"), encoding="utf-8").read()
@@ -130,7 +105,6 @@ ej = open(P("js/edits.js"), encoding="utf-8").read()
 m = re.search(r"window\.EDITS = (\{.*\});?\s*$", ej, re.S)
 E = json.loads(m.group(1))
 TXT = {
-    "3|Each photo, as it arrives": "Our photo, as it arrives",
     "4|query, rectified": "our photo, rectified",
     "4|The photo’s token grid slides over the map’s;": "Our photo’s token grid slides over the map’s;",
     "4|the best overlaps become candidates.": "its right place comes out #1, z 11.2.",

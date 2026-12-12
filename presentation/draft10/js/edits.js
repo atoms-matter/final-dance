@@ -30,9 +30,6 @@ window.EDITS = {
   "6|box@1580,345,226,150": {
    "k": 1
   },
-  "3|Each photo, as it arrives": {
-   "t": "Our photo, as it arrives"
-  },
   "4|query, rectified": {
    "t": "our photo, rectified"
   },
