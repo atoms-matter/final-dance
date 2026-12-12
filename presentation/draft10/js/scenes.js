@@ -373,9 +373,9 @@
   S.corr = (c, t) => {
     // geometry (left)
     const gy = 740, D = [300, 350], G = [600, gy], P = [300, gy]; ln(c, [[110, gy], [700, gy]], E(t, .2, .6), C.g, 3); drone(c, ...D, .9, -.2 * E(t, .4, .6), C.t, t);
-    ln(c, [[D[0] + 10, D[1] + 18], G], E(t, .7, .6), C.t, 3); const g = B(t, 1.1); dot(c, ...G, 11 * g, C.t); tx(c, "G", G[0], gy + 38, { z: 34, w: 800, a: g, al: "center" }); 
+    ln(c, [[D[0] + 10, D[1] + 18], G], E(t, .7, .6), C.t, 3); const g = B(t, 1.3); dot(c, ...G, 11 * g, C.t); tx(c, "G", G[0], gy + 38, { z: 34, w: 800, a: g, al: "center" }); 
     ln(c, [[D[0], D[1] + 24], P], E(t, 1.5, .6), C.g, 3, [10, 10]); tx(c, "h", D[0] - 30, 560, { z: 40, w: 700, a: E(t, 1.8) }); c.save(); c.strokeStyle = C.k; c.lineWidth = 4; c.beginPath(); c.arc(D[0], D[1] + 18, 110, Math.PI / 2, Math.PI / 2 - .79 * E(t, 2, .5), true); c.stroke(); c.restore(); tx(c, "θ", D[0] + 52, D[1] + 150, { z: 38, w: 700, col: C.k, a: E(t, 2.2) });
-    arrow(c, [G[0] - 16, gy], [P[0] + 16, gy], E(t, 2.6, .7), C.k, 7); const p = B(t, 3.1); dot(c, ...P, 14 * p, C.k); tx(c, "nadir", P[0], gy + 38, { z: 30, w: 800, col: C.k, a: p, al: "center" });
+    arrow(c, [G[0] - 16, gy], [P[0] + 16, gy], E(t, 2.6, .7), C.k, 7); const p = B(t, 3.35); dot(c, ...P, 14 * p, C.k); tx(c, "nadir", P[0], gy + 38, { z: 30, w: 800, col: C.k, a: p, al: "center" });
     const fb = B(t, 3.3); box(c, 110, 816, 600, 80, { f: fb, st: C.k, lw: 3 }); tx(c, "nadir = G − h · tan θ", 410, 857, { z: 38, w: 800, al: "center", a: fb });
     up(c, "nadir: the ground point straight below the drone", 110, 925, t, 3.5, { z: 21, col: C.g }); up(c, "G: where the camera looked · h: height above ground (GLO-30 DEM)", 110, 953, t, 3.6, { z: 21, col: C.g });
     // the two tilts and the blend (top right)
@@ -384,9 +384,9 @@
     cards.forEach(([k, a, b, d], i) => { const f = B(t, d, .5); box(c, cx[i], cy, cw, ch, { f, st: i === 2 ? C.k : C.l, lw: i === 2 ? 3 : 2 }); if (f < .05) return; al(c, f, () => { tx(c, k, cx[i] + 20, cy + 30, { z: 18, m: 1, col: C.k }); tx(c, a, cx[i] + 20, cy + 70, { z: 32, w: 800 }); wrapTx(c, b, cx[i] + 20, cy + 112, cw - 40, { z: 21, col: C.g }); }); });
     // card visuals
     const vy = cy + 250;
-    al(c, E(t, 3.7), () => { c.save(); c.translate(cx[0] + 165, vy); c.rotate(.14 * Math.sin(t * 1.4)); drone(c, 0, 0, .55, 0, C.t, t); c.restore(); ln(c, [[cx[0] + 165, vy + 14], [cx[0] + 165, vy + 60]], 1, C.g, 2, [5, 5]); });
-    al(c, E(t, 4.3), () => { const bx = cx[1] + 40, by = vy + 50; ln(c, Array.from({ length: 13 }, (_, i) => [bx + i * 21, by - 18 * Math.sin(i * .7) - 6]), 1, C.g, 2); const cam = [cx[1] + 165, vy - 46]; dot(c, ...cam, 9, C.t); for (let i = 0; i < 7; i++) { const q = [bx + 10 + i * 40, by - 18 * Math.sin((10 + i * 40) / 21 * .7) - 6], f = E(t, 4.5 + i * .1, .3); ln(c, [cam, q], f, rgba(C.k, .7), 1.5); dot(c, ...q, 4 * f, C.k); } });
-    al(c, E(t, 5.1), () => { const x0 = cx[2] + 18, x1 = cx[2] + cw - 18, yb = cy + ch - 18, wob = t > 5.4 && t < 40 ? Math.sin((t - 5.4) * 1.1) : 0, si = 26, sp = 30 + wob * 14, w = si * si / (si * si + sp * sp), mi = x0 + 62, mp = x1 - 58, mf = mix(mi, mp, w), sf = Math.sqrt(1 / (1 / si / si + 1 / sp / sp)), H = 1700;
+    al(c, E(t, 3.95), () => { c.save(); c.translate(cx[0] + 165, vy); c.rotate(.14 * Math.sin(t * 1.4)); drone(c, 0, 0, .55, 0, C.t, t); c.restore(); ln(c, [[cx[0] + 165, vy + 14], [cx[0] + 165, vy + 60]], 1, C.g, 2, [5, 5]); });
+    al(c, E(t, 4.55), () => { const bx = cx[1] + 40, by = vy + 50; ln(c, Array.from({ length: 13 }, (_, i) => [bx + i * 21, by - 18 * Math.sin(i * .7) - 6]), 1, C.g, 2); const cam = [cx[1] + 165, vy - 46]; dot(c, ...cam, 9, C.t); for (let i = 0; i < 7; i++) { const q = [bx + 10 + i * 40, by - 18 * Math.sin((10 + i * 40) / 21 * .7) - 6], f = E(t, 4.75 + i * .1, .3); ln(c, [cam, q], f, rgba(C.k, .7), 1.5); if (f > .98) dot(c, ...q, 4 * B(t, 5.05 + i * .1, .25), C.k); } });
+    al(c, E(t, 5.35), () => { const x0 = cx[2] + 18, x1 = cx[2] + cw - 18, yb = cy + ch - 18, wob = t > 5.4 && t < 40 ? Math.sin((t - 5.4) * 1.1) : 0, si = 26, sp = 30 + wob * 7, w = si * si / (si * si + sp * sp), mi = x0 + 62, mp = x1 - 58, mf = mix(mi, mp, w), sf = Math.sqrt(1 / (1 / si / si + 1 / sp / sp)), H = 1050;
       const gs = (m, sg, col, fill) => { c.save(); c.beginPath(); for (let x = x0; x <= x1; x += 3) { const v = yb - H / sg * Math.exp(-Math.pow((x - m) / sg, 2) / 2); x === x0 ? c.moveTo(x, v) : c.lineTo(x, v); } c.strokeStyle = col; c.lineWidth = 3; c.stroke(); if (fill) { c.lineTo(x1, yb); c.lineTo(x0, yb); c.fillStyle = fill; c.fill(); } c.restore(); };
       ln(c, [[x0, yb], [x1, yb]], 1, C.l, 2); gs(mi, si, C.g); gs(mp, sp, C.t); gs(mf, sf, C.k, "rgba(140,198,63,.2)"); ln(c, [[mf, yb], [mf, yb - H / sf]], 1, C.k, 2, [5, 5]);
       tx(c, "metadata", mi, yb - H / si - 14, { z: 16, col: C.g, al: "center" }); tx(c, "PnP", mp, yb - H / sp - 14, { z: 16, al: "center" }); tx(c, "blend", mf, yb - H / sf - 14, { z: 17, w: 750, col: C.k, al: "center" }); });
@@ -710,18 +710,18 @@
     });
     const g = O(t, 3.4); [["4.6 → 8.7", "points per pair, public → ours"], ["29 → 20 ms", "per pair, public → ours"]].forEach(([a, b], i) => { tx(c, a, 760, 385 + i * 84, { z: 34, w: 800, col: C.k, a: g }); tx(c, b, 760, 419 + i * 84, { z: 20, col: C.g, a: g }); });
     up(c, "Held-out thermal–satellite pairs, each matcher tested on its own.", 110, 927, t, 3.6, { z: 20, col: C.g });
-    up(c, "* Thermal-SAT base: MINIMA-LoFTR with its coarse transformer tuned on thermal–satellite pairs.", 110, 957, t, 3.6, { z: 20, col: C.g });
+    up(c, "* Thermal-SAT base: MINIMA-LoFTR, coarse transformer tuned on Thermal-UAV.", 110, 957, t, 3.6, { z: 20, col: C.g });
     up(c, "** Low-altitude adapter below 1 km, fine-tuned backbone at 1 km and above.", 110, 987, t, 3.6, { z: 20, col: C.g });
     ln(c, [[1050, 310], [1050, 960]], E(t, .3, .8), C.l, 2);
     // what fine matching receives: the candidate place from coarse, the map crop around it, and what goes into LoFTR
     tx(c, "What LoFTR gets", 1100, 320, { z: 30, w: 800, a: O(t, .4) });
-    const SB = [["From coarse", ["a candidate", "place + its", "rank"]], ["Map crop", ["600 m + the", "photo’s footprint,", "photo’s scale"]], ["Into LoFTR", ["rectified photo", "+ one 640 × 480", "map window"]]];
-    SB.forEach(([h, ls], i) => { const bx = 1100 + i * 240, by = 345, f = B(t, .6 + i * .35, .5); box(c, bx, by, 226, 172, { f, st: i === 2 ? C.k : C.l, lw: i === 2 ? 3 : 2 }); if (f < .05) return;
-      al(c, f, () => { tx(c, h, bx + 14, by + 26, { z: 21, w: 750, col: C.k }); ls.forEach((l, j) => tx(c, l, bx + 92, by + 66 + j * 26, { z: 18, col: C.t }));
+    const SB = [["From coarse", ["a candidate", "place + its", "rank"]], ["Map crop", ["600 m + the", "photo’s area,", "at its scale"]], ["Into LoFTR", ["the photo +", "one 640 × 480", "map window"]]];
+    SB.forEach(([h, ls], i) => { const bx = 1100 + i * 250, by = 345, f = B(t, .6 + i * .35, .5); box(c, bx, by, 208, 172, { f, st: i === 2 ? C.k : C.l, lw: i === 2 ? 3 : 2 }); if (f < .05) return;
+      al(c, f, () => { tx(c, h, bx + 14, by + 26, { z: 21, w: 750, col: C.k }); ls.forEach((l, j) => tx(c, l, bx + 94, by + 66 + j * 26, { z: 17, col: C.t }));
         if (i === 0) { cover(c, im.mid, bx + 14, by + 52, 72, 72, 1); dot(c, bx + 50, by + 88, 6, C.k); ring(c, bx + 50, by + 88, 13, C.k, 2); }
         if (i === 1) { cover(c, im.crop, bx + 14, by + 52, 72, 72, 1); c.strokeStyle = C.k; c.lineWidth = 2; c.strokeRect(bx + 14, by + 52, 72, 72); }
         if (i === 2) { thAt(c, bx + 34, by + 72, .1, 1); cover(c, im.crop, bx + 30, by + 104, 48, 36, 1, wins[2].x, wins[2].y, 640, 480); c.strokeStyle = C.k; c.lineWidth = 1.5; c.strokeRect(bx + 30, by + 104, 48, 36); } });
-      if (i) arrow(c, [bx - 12, by + 86], [bx - 2, by + 86], f, C.k, 3); });
+      if (i) arrow(c, [bx - 38, by + 86], [bx - 8, by + 86], f, C.k, 3); });
     tx(c, "How LoFTR matches", 1100, 552, { z: 30, w: 800, a: O(t, 1.4) });
     // one photo throughout: the rectification ends by fading into the rectified frame at the same place, and the matches are drawn on that frame
     const QC = [1205, 722], QS = .56, k1 = E(t, 1.4, 1.1), k2 = E(t, 3.2, 1.1), k3 = E(t, 5, 1.2), ef = E(t, 6.4, .8);
@@ -744,7 +744,8 @@
     const alt = t < 40 ? (t > 3 ? 1450 + 1250 * Math.sin((t - 3) * .7 - Math.PI / 2) : 200) : 2400, hi = alt >= 1000; al(c, E(t, 1), () => drone(c, rx, ky(cl(alt, 120, 2900)), .45, 0, C.t, t));
     const rows = [["High-altitude backbone-FT", "≥ 1 km", [["ResNet, early layers", "kept", 0], ["ResNet L2–L3", "trained", 1], ["Coarse transformer", "trained", 1]], "HyTES 1–3 km + Thermal-UAV (40 %)", 370, true], ["Low-altitude adapter", "< 1 km", [["ResNet", "frozen", 0], ["Residual adapter", "0.66 M, trained", 1], ["Coarse transformer", "frozen, from base", 0]], "HyTES below 1 km + Thermal-UAV (20 %)", 660, false]];
     rows.forEach(([a, b, bl, d, y, isHi], i) => { const f = O(t, .7 + i * .6), act = t > 3 && t < 40 && hi === isHi; tx(c, a, 220, y, { z: 30, w: 800, a: f, col: act || t >= 40 ? C.k : C.t }); tx(c, b, 950, y, { z: 22, w: 700, m: 1, col: C.k, a: f, al: "right" }); bl.forEach(([n, s, on], j) => blk(c, 220 + j * 248, y + 30, 232, 78, n, s, on, B(t, .9 + i * .6 + j * .1, .4))); tx(c, "trained on " + d, 220, y + 140, { z: 20, col: C.g, a: f }); if (act) { c.strokeStyle = rgba(C.k, .45); c.lineWidth = 2; c.strokeRect(206, y - 28, 760, 196); } });
-    up(c, "Both start from the Thermal-SAT base; the photo’s height picks one.", 220, 935, t, 2.2, { z: 20, col: C.g });
+    up(c, "Both start from the Thermal-SAT base; the photo’s height picks one.", 220, 912, t, 2.2, { z: 20, w: 700, col: C.k });
+    up(c, "Thermal-SAT base: public MINIMA-LoFTR, ResNet unchanged,", 220, 942, t, 2.4, { z: 18, col: C.g }); up(c, "coarse transformer fine-tuned on Thermal-UAV thermal–map pairs.", 220, 966, t, 2.5, { z: 18, col: C.g });
     ln(c, [[1010, 310], [1010, 960]], E(t, .3, .8), C.l, 2);
     tx(c, "Window by window", 1060, 320, { z: 32, w: 800, a: O(t, .8) });
     const x = 1060, y = 350, s = 300, k = s / 895; cover(c, im.crop, x, y, s, s, E(t, .9) * .8); c.strokeStyle = C.l; c.lineWidth = 2; c.strokeRect(x, y, s, s);
