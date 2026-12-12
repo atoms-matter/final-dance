@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """One deck, two themes: rewrite index.html so a button (top right, or the T key) switches dark <-> light.
 
-Run after build10.py. The first run saves the dark page build10.py wrote to src/index_dark.html;
-later runs read that copy, so this script can be run again safely. Steps:
+Run after build10.py, or after editing index.html by hand: the dark page is recovered from index.html itself
+(unthemed()), saved to src/index_dark.html, and the themed page rebuilt, so this can be run again safely. Steps:
   * make_light.py builds the light assets (L_*.css, js/L_*.js, the light logo);
   * a script in <head> picks the theme (?theme=light|dark in the URL, else the last choice kept in
     localStorage, else dark) and writes the matching stylesheets; light also loads light.css;
@@ -166,11 +166,28 @@ TAIL_JS = r"""<script>
 """
 
 
+def unthemed(html):
+    # the themed page back to the plain dark page build10.py writes (exact inverse of main), so edits made
+    # straight in the themed index.html are kept when this script runs again
+    if MARK not in html:
+        return html
+    html = html.replace('\n' + MARK, '', 1)
+    h0 = html.index('<script>\n(function(){\n  var q=')
+    h1 = html.index('</style>\n', h0) + len('</style>\n')
+    css = json.loads(re.search(r'var css=(\[.*?\]);', html[h0:h1]).group(1))
+    html = html[:h0] + ''.join(f'<link rel="stylesheet" href="{c}">\n' for c in css) + html[h1:]
+    t0 = html.index('<button id="theme-btn"')
+    t1 = html.index('</body>', t0)
+    js = json.loads(re.search(r'var js=(\[.*?\]);', html[t0:t1]).group(1))
+    html = html[:t0] + ''.join(f'<script src="js/{j[0]}"></script>\n' for j in js) + html[t1:]
+    return html.replace('<script type="text/deck-inline">', '<script>')
+
+
 def main():
-    cur = (D / 'index.html').read_text(encoding='utf-8')
-    if MARK not in cur:
-        DARK.write_text(cur, encoding='utf-8')     # fresh build10.py output: keep it as the dark source
-    html = DARK.read_text(encoding='utf-8')
+    # the dark source is always taken from index.html itself (a fresh build10.py page, or the themed page with any
+    # edits made in it); src/index_dark.html is a copy of it, kept for reference and for make_light.py
+    html = unthemed((D / 'index.html').read_text(encoding='utf-8'))
+    DARK.write_text(html, encoding='utf-8')
     ML.main(DARK, write_html=False)                # L_*.css, js/L_*.js, light logo
     bg_light()
 
