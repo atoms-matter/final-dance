@@ -83,7 +83,7 @@ def boq_slide(label):
     R = "".join(f'<div data-r="up" style="--d:{1.0 + i * .25:.2f}s;position:absolute;left:1236px;top:{372 + i * 138}px;width:560px;display:flex;gap:18px">'
                 f'<b style="color:var(--lime);font-size:40px;line-height:1;width:30px;flex:none">{i + 1}</b>'
                 f'<p style="margin:0;font-size:22px;line-height:1.3"><b>{h}</b><br><span class="g">{x}</span></p></div>' for i, (h, x) in enumerate(steps))
-    body = (f'<h2 style="font-size:52px;line-height:1.15;max-width:1700px">What is <em>BoQ</em>, and how do we use it?</h2>'
+    body = (f'<h2 style="font-size:52px;line-height:1.15;max-width:1700px">What is BoQ, and how do we use it?</h2>'
             + p("Bag of Queries: a place-recognition network. It turns a whole image into one fingerprint, so that two images of the same place "
                 "give nearly the same fingerprint, whatever the season or viewpoint.", 110, 208, 1700, 25, d=0.15)
             + card(110, 300, 1060, 620) + svg(140, 130, 1010, 780, L, 0.4)
@@ -147,7 +147,7 @@ def megaloc_slide(label):
     R = "".join(f'<div data-r="up" style="--d:{1.0 + i * .25:.2f}s;position:absolute;left:1236px;top:{372 + i * 150}px;width:560px;display:flex;gap:18px">'
                 f'<b style="color:var(--lime);font-size:40px;line-height:1;width:30px;flex:none">{i + 1}</b>'
                 f'<p style="margin:0;font-size:22px;line-height:1.3"><b>{h}</b><br><span class="g">{x}</span></p></div>' for i, (h, x) in enumerate(steps))
-    body = (f'<h2 style="font-size:52px;line-height:1.15;max-width:1700px">What is <em>MegaLoc</em>, and how is it different from BoQ?</h2>'
+    body = (f'<h2 style="font-size:52px;line-height:1.15;max-width:1700px">What is MegaLoc, and how is it different from BoQ?</h2>'
             + p("A second place-recognition network, trained on several place datasets at once. Like BoQ it turns a whole image into one fingerprint, "
                 "but it builds that fingerprint a different way.", 110, 208, 1700, 25, d=0.15)
             + card(110, 300, 1060, 620) + svg(140, 130, 1010, 780, L, 0.4)
