@@ -167,3 +167,83 @@ def megaloc_slide(label):
              "Why we keep both is slide 38. "
              "IF PUSHED (do not volunteer): like BoQ, MegaLoc was published for ground-level colour photos, so only its photo side has our adapter; the map side is the released model.")
     return slide(body, notes)
+
+
+def cfog_slide(label):
+    import math
+    W = "#EEF2EE"
+    L = ""
+    # 1. edges, not brightness: two opposite edges light the same direction
+    L += t(0, 196, "1  Edges, not brightness", 19, W, w=700)
+    L += f'<rect x="0" y="216" width="36" height="72" fill="#1c2421"/><rect x="36" y="216" width="36" height="72" fill="#C9D88A"/>'
+    L += f'<rect x="96" y="216" width="36" height="72" fill="#C9D88A"/><rect x="132" y="216" width="36" height="72" fill="#1c2421"/>'
+    L += t(0, 308, "dark → bright", 15) + t(96, 308, "bright → dark", 15)
+    L += arrow(178, 252, 214)
+    cx, cy = 262, 266
+    for c in range(9):
+        a = math.pi * c / 9
+        on = c == 0
+        x2, y2 = cx + 40 * math.cos(a), cy - 40 * math.sin(a)
+        L += f'<path d="M{cx},{cy} L{x2:.1f},{y2:.1f}" stroke="{LIME if on else OLD}" stroke-width="{5 if on else 2.5}"/>'
+    L += t(222, 308, "same direction lit", 15, LIME)
+    L += t(0, 336, "The sign is dropped, so a heat flip", 16) + t(0, 356, "changes nothing.", 16)
+    # 2. nine directions per pixel
+    x0 = 370
+    L += t(x0, 196, "2  9 directions at every pixel", 19, W, w=700)
+    cx, cy = x0 + 70, 282
+    strengths = [.9, .7, .35, .15, .1, .15, .3, .55, .8]
+    for c in range(9):
+        a = math.pi * c / 9
+        r = 14 + 52 * strengths[c]
+        L += f'<path d="M{cx},{cy} L{cx + r * math.cos(a):.1f},{cy - r * math.sin(a):.1f}" stroke="{LIME}" stroke-width="3" stroke-opacity="{.35 + .65 * strengths[c]:.2f}"/>'
+    L += t(x0, 336, "edge strength at 0°, 20° … 160°,", 16) + t(x0, 356, "scaled to length 1 at each pixel", 16)
+    # 3. slide over the map
+    x1 = 690
+    L += t(x1, 196, "3  Slide the photo over the map", 19, W, w=700)
+    L += "".join(f'<path d="M{x1 + i * 18},214 L{x1 + i * 18},304" stroke="#2B3537"/>' for i in range(9))
+    L += "".join(f'<path d="M{x1},{214 + i * 18} L{x1 + 144},{214 + i * 18}" stroke="#2B3537"/>' for i in range(6))
+    L += f'<rect x="{x1 + 40}" y="232" width="50" height="40" fill="none" stroke="{LIME}" stroke-width="3"/>'
+    L += arrow(x1 + 150, 258, x1 + 182)
+    pk = "".join(f'<rect x="{x1 + 188 + i * 9}" y="{300 - h}" width="7" height="{h}" fill="{LIME if h > 60 else OLD}"/>'
+                 for i, h in enumerate([8, 12, 10, 18, 14, 22, 30, 84, 26, 16, 12, 9]))
+    L += pk
+    L += t(x1, 336, "every placement in the 5 km circle,", 16) + t(x1, 356, "all at once (FFT); the peak wins", 16)
+    # three checks
+    L += '<path d="M0,410 L1000,410" stroke="#2B3537" stroke-width="2"/>'
+    L += t(0, 456, "Three checks from the same idea", 20, W, w=700)
+    rows = [("", "Scale", "Directions"),
+            ("CFOG fine", "the photo’s own (2 to 32 m per pixel)", "9 broad, length 1 per pixel"),
+            ("CFOG coarse", "twice as coarse", "9 broad, length 1 per pixel"),
+            ("Structural", "the photo’s own", "8 narrow; strong edges count more")]
+    for r, (a, b, c) in enumerate(rows):
+        y = 500 + r * 42
+        hd = r == 0
+        L += t(0, y, a, 19, W if not hd else GREY, w=650 if not hd else 400) + t(230, y, b, 19, LIME if hd else W, w=700 if hd else 400) + t(640, y, c, 19, LIME if hd else W, w=700 if hd else 400)
+    L = f'<g transform="translate(0,80) scale(1.0)">{L}</g>'
+    steps = [("Map, once", "plain copies of the map at 2 to 64 m per pixel; edges are computed on the fly, around the search centre"),
+             ("Photo, each frame", "made nadir and north-up at the check’s scale; no trained part anywhere, so nothing is fitted to our data"),
+             ("Search", "each check gives its top 20 places and a z; they are three of the five votes in WRRF, weight 1 each")]
+    R = "".join(f'<div data-r="up" style="--d:{1.0 + i * .25:.2f}s;position:absolute;left:1236px;top:{372 + i * 150}px;width:560px;display:flex;gap:18px">'
+                f'<b style="color:var(--lime);font-size:40px;line-height:1;width:30px;flex:none">{i + 1}</b>'
+                f'<p style="margin:0;font-size:22px;line-height:1.3"><b>{h}</b><br><span class="g">{x}</span></p></div>' for i, (h, x) in enumerate(steps))
+    body = ('<h2 style="font-size:52px;line-height:1.15;max-width:1700px">What is CFOG, and how do we use it?</h2>'
+            + p("CFOG: a hand-built edge descriptor, published for matching images from different sensors. It compares where edges are and which way "
+                "they run, never how bright things are.", 110, 208, 1700, 25, d=0.15)
+            + card(110, 300, 1060, 620) + svg(140, 130, 1010, 780, L, 0.4)
+            + p("What CFOG does", 140, 316, 900, 22, extra="font-weight:700;color:var(--lime)", d=0.3)
+            + card(1210, 300, 600, 620, 0.6)
+            + p("How the pipeline uses it", 1236, 316, 540, 22, extra="font-weight:700;color:var(--lime)", d=0.7)
+            + R
+            + p("Why CFOG, and what it adds: slide 37", 1236, 846, 540, 22, cls="g", d=1.8)
+            + '<p class="foot" data-r="up" style="--d:2s;top:960px;font-size:20px">Ye et al., “Fast and robust matching for multimodal remote sensing image registration”, '
+              'IEEE TGRS 2019. Structural: our variant of the same idea.</p>'
+            + label)
+    notes = ("CFOG, channel features of oriented gradients, is a published, hand-built descriptor for matching images from different sensors. "
+             "At every pixel it measures how strongly the brightness changes along nine directions, 0 to 160 degrees, and drops the sign, so an edge from dark to "
+             "bright and one from bright to dark look the same. That is why a heat flip, where a road is hot by day and cold by night, changes nothing. "
+             "The nine values are blurred a little and scaled to length one at each pixel. We do the same on the map around the search centre, then slide the photo "
+             "over it with an FFT, so every placement within 5 kilometres is scored at once; the peak is the best place. We run three checks from this idea: "
+             "CFOG at the photo's own scale, CFOG at twice that, and a structural variant with eight narrower directions that lets strong edges count more. "
+             "Each gives its top 20 places and a z, and each is one vote with weight 1. There is no trained part, so nothing in it can be fitted to our data. "
+             "Why we use it and what it adds is on slide 37.")
+    return slide(body, notes)
