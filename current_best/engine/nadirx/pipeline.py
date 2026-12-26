@@ -18,6 +18,13 @@ def decision(status, ll=None, conf=None, why=""):
     return dict(status=status, lat=None if ll is None else float(ll[0]), lon=None if ll is None else float(ll[1]), conf=conf, why=why)
 
 
+def veto_withdraws(cfg, z):
+    """Does a fine ambiguity veto withdraw the coarse answer? Always, unless veto_looks_not_rivals (audit 5 Dec) is on and z >= looks_top_z:
+    then q1 is rank 1 plus its 4 looks, every fine candidate sits around that one spot, and a 'far rival' is the matcher disagreeing with
+    itself there, not a second place (on d1 / dev2 such withdrawals hit only right coarse answers: 1 in A0, 2 in A1, 0 wrong)."""
+    return not (cfg.get("veto_looks_not_rivals") and z is not None and z >= float(cfg["looks_top_z"]))
+
+
 class Pipeline:
     def __init__(self, cfg, dev="cuda", log=print):
         for k_, v_ in cfg["env"].items():
@@ -119,7 +126,8 @@ class Pipeline:
         dbg = dict(coarse=dict(r1_ll=guess, z_sweep=z, z_reported=c.get("z_reported"), info_frac=c.get("info_frac"), level=c.get("level"),
                                rep_levels=c.get("rep_levels"), side=c.get("side"), t=c["t"], q1=c["q1"], hyp=c.get("hyp"),
                                sweep=xy(c.get("sweep")), reported=xy(c.get("reported")), lists={k: xy(v) for k, v in (c.get("lists") or {}).items()},
-                               z={k[2:]: float(v) for k, v in c.items() if k.startswith("z_") and v is not None}), t_coarse=time.time() - t0)
+                               z={k[2:]: float(v) for k, v in c.items() if k.startswith("z_") and v is not None},
+                               **{k: c[k] for k in ("desc_error", "cfog_error") if c.get(k)}), t_coarse=time.time() - t0)
         final = coarse_dec
         if q1_ll and remaining() > 0.5:
             rec = self.fine.prefetch_rec() if pf_on else None
@@ -139,12 +147,17 @@ class Pipeline:
             if out.get("status") == "matched":
                 final = decision("match", (out["latitude"], out["longitude"]), min(float(out.get("confidence") or 0) / 100.0, 1.0), "fine")
             elif fd.get("ambiguous_far") is not None and final["status"] == "match":
-                final = decision("no_match", guess, None, "veto_coarse")
+                if veto_withdraws(cfg, z):
+                    final = decision("no_match", guess, None, "veto_coarse")
+                else:
+                    dbg["veto_kept_coarse"] = fd.get("ambiguous_far")
             send(final)
         if pf_on:
             dbg["early_fine"] = self.fine.prefetch_end()
         if c.get("early_fine_err"):
             dbg["early_fine_err"] = c["early_fine_err"]
+        if getattr(self, "speed_v2_failed", None):
+            dbg["speed_v2_failed"] = self.speed_v2_failed
         dbg["t_total"] = time.time() - t0
         if self.dev == "cuda":
             dbg["gpu_peak_gb"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)

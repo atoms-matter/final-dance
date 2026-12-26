@@ -9,7 +9,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from coarse import fusion
+from coarse import common as CM, fusion, photo as PH
 from coarse.common import HIT_M, PRIOR_M, level_of, mpp_of
 from coarse.map_reader import Pan
 from coarse.photo import canvas_of, load_frame, reach
@@ -275,6 +275,8 @@ class Coarse:
     def __init__(self, cfg, dev="cuda", log=print):
         self.cfg, self.dev, self.log = cfg, dev, log
         torch.manual_seed(cfg.get("seed", 42))
+        PH.configure(cfg)                                   # audit 5 Dec flags canvas_exact / canvas_antialias / valid_from_mask
+        CM.NMS["mode"] = str(cfg.get("nms_round", "floor"))  # audit 5 Dec flag nms_round (tokens, CFOG, desc)
         pre = Path(cfg["preprocess"])
         self.store = pre / "tokens_stock"
         photo = photo_lora_path(cfg, log)
@@ -285,23 +287,64 @@ class Coarse:
         lohi = json.load(open(Path(cfg["preprocess"]) / "coarse_lohi.json"))
         self.scene = MapPan(cfg["map"], lohi["lo"], lohi["hi"])
         self.facet = PL.DEFAULTS["facet"]
-        pp = sorted(self.store.glob("L*/pca.pt"))
-        assert pp, f"no stock token store (pca.pt) under {self.store}"
-        pcas = {self.facet: PL.Store.load_pca(pp[0].parent, dev)}
+        pcas = {self.facet: self.store_pca(dev)}
         mu_, V_ = pcas[self.facet][0], pcas[self.facet][1]
         if V_ is not None and V_.shape[1] > PL.DEFAULTS["dims"]:
             pcas[self.facet] = (mu_, V_[:, :PL.DEFAULTS["dims"]].contiguous()) + tuple(pcas[self.facet][2:])
         self._built = token_levels(self.store, pcas[self.facet])
-        speed = dict(corr_batch=int(cfg["corr_batch"]), drop_blank=cfg["drop_blank"])
+        speed = dict(corr_batch=int(cfg["corr_batch"]), drop_blank=cfg["drop_blank"], invert_photo_only=bool(cfg.get("invert_photo_only", False)))
         self.loc_sweep = PL.Locator(self.ext, pcas, self.facet, dev, {**SWEEP, **speed})
         self.loc_rep = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="off", **speed))
         self.bank = pre / "bank"
         self.cfog_dir = pre / "cfog"
+        self.bank_missing = self.check_bank(pre)
 
-    def _crop(self, f, level, px, py):
-        top = max(PL.DEFAULTS["hyp_scale"]) * max(PL.DEFAULTS["ref_scale"])
+    def store_pca(self, dev):
+        """audit 5 Dec: the stock PCA, checked. A map-wide store keeps it at tokens_stock/pca.pt; otherwise the lowest level's (by number, not
+        by name: sorted() put L10 before L2). Every level's pca.pt must hold the same tensors, else the store mixes PCA spaces: stop loudly."""
+        lv = sorted((p for p in self.store.glob("L*/pca.pt") if p.parent.name[1:].isdigit()), key=lambda p: int(p.parent.name[1:]))
+        root = self.store / "pca.pt"
+        assert lv or root.exists(), f"no stock token store (pca.pt) under {self.store}"
+        ref_p = root if root.exists() else lv[0]
+        ref = torch.load(ref_p, map_location="cpu")
+        bad = [p.parent.name for p in lv if not PL.same_pca(ref, torch.load(p, map_location="cpu"))]
+        assert not bad, f"{self.store}: levels {bad} hold a different PCA from {ref_p} (mixed PCA spaces): rebuild the token store"
+        self.log(f"stock PCA {ref_p} (checked equal on {len(lv)} level(s))")
+        return PL.Store.load_pca(ref_p.parent, dev)
+
+    def check_bank(self, pre):
+        """audit 5 Dec: say at start-up if a bank side the preprocessing meant to build has no meta.json, and what dtype each side is stored in
+        (the board was described as 5.6 GB where the int8 bank is 3.1 GB). A frame needing a missing side runs without BoQ / MegaLoc."""
+        man = json.load(open(pre / "manifest.json")) if (pre / "manifest.json").exists() else {}
+        want = man.get("sides") or sorted(int(p.name) for p in self.bank.glob("*") if p.name.isdigit())
+        bad = [s for s in want if not (self.bank / str(s) / "meta.json").exists()]
+        for s in want:
+            q = self.bank / str(s) / "boq_0_0.npy"
+            if q.exists():
+                dt = np.load(q, mmap_mode="r").dtype
+                gb = sum(p.stat().st_size for p in (self.bank / str(s)).glob("*.npy")) / 1e9
+                self.log(f"bank {s} m: {dt}, {gb:.2f} GB" + ("" if dt == np.int8 else " (WARNING: not int8, not the tested bank)"))
+        if bad:
+            self.log(f"BANK MISSING: sides {bad} m have no meta.json under {self.bank}; frames that need them run without BoQ / MegaLoc")
+        return bad
+
+    def _crop(self, f, level, px, py, loc=None):
+        if self.cfg.get("crop_scale", "defaults") == "locator" and loc is not None:
+            # audit 5 Dec: sized for this locator's own largest photo scale (1.07 for the sweep, 1.0 for reported only), not the 86-version 1.2075
+            c = loc.cfg
+            top = 1.0 if c.get("search") == "off" else max(c["hyp_scale"]) * max(c["ref_scale"])
+        else:
+            top = max(PL.DEFAULTS["hyp_scale"]) * max(PL.DEFAULTS["ref_scale"])
         far = reach(f, mpp_of(level), self.ext.cell, top)
         return load_crop(self.store / f"L{level}", px, py, PRIOR_M + min(2000.0, far), self.dev)
+
+    def _ranker_failed(self, out, answers, name, keys, exc):
+        for k in keys:
+            answers[k], out[f"z_{k}"] = [], None
+        out[f"{name}_error"] = f"{type(exc).__name__}: {exc}"[:200]
+        self.log(f"{name} ranker failed, the frame goes on without it: {out[f'{name}_error']}")
+        if self.dev == "cuda":
+            torch.cuda.empty_cache()
 
     def levels(self, f):
         L = level_of(f["gsd"])
@@ -321,7 +364,7 @@ class Coarse:
         reported_lists = []
         sweep, z_sweep, z_rep = [], -1e9, -1e9
         for lev in rep_levels:
-            st = self._crop(f, lev, px, py)
+            st = self._crop(f, lev, px, py, self.loc_sweep if lev == L else self.loc_rep)
             if st is None:
                 continue
             if lev == L:
@@ -345,12 +388,20 @@ class Coarse:
             out["early_fine_err"] = f"{type(exc).__name__}: {exc}"[:200]
         t1 = time.time()
         answers = {}
-        for name, (spots, z) in self.desc.locate(f, self.scene, self.bank, px, py).items():
-            answers[name], out[f"z_{name}"] = spots, z
+        # audit 5 Dec: a missing / damaged bank or CFOG file, or an error inside the ranker, costs that ranker for this frame, not the frame
+        # (it used to raise out of locate: the worker reported an engine error and the frame scored no_match)
+        try:
+            for name, (spots, z) in self.desc.locate(f, self.scene, self.bank, px, py).items():
+                answers[name], out[f"z_{name}"] = spots, z
+        except Exception as exc:
+            self._ranker_failed(out, answers, "desc", ("boq", "megaloc", "desc"), exc)
         out["t"]["desc"] = time.time() - t1
         t2 = time.time()
-        for name, (spots, z) in self.cf.locate(f, self.scene, self.cfog_dir, px, py).items():
-            answers[name], out[f"z_{name}"] = spots, z
+        try:
+            for name, (spots, z) in self.cf.locate(f, self.scene, self.cfog_dir, px, py).items():
+                answers[name], out[f"z_{name}"] = spots, z
+        except Exception as exc:
+            self._ranker_failed(out, answers, "cfog", EDGE, exc)
         out["t"]["cfog"] = time.time() - t2
         side = DS.Descriptors.side_of(f)
         cfg = self.cfg
@@ -393,11 +444,5 @@ class Coarse:
 
 
 def _at_level(loc, f, scene, st, px, py, level):
-    if level == level_of(f["gsd"]):
-        return loc.locate(f, scene, st, px, py)
-    real = PL.level_of
-    PL.level_of = lambda g: level
-    try:
-        return loc.locate(f, scene, st, px, py)
-    finally:
-        PL.level_of = real
+    # audit 5 Dec: the level is passed to the locator (this used to swap PL.level_of for the whole process while the early-fine thread runs)
+    return loc.locate(f, scene, st, px, py, level=level)

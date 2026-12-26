@@ -137,12 +137,19 @@ def single_source(files, out, log=print):
         i = info[-1]
         log(f"map file {f}: EPSG:{i['epsg']}, {i['kind'][0]} band(s) {i['kind'][1]}, {i['res']:g} m, nodata {i['nodata']}, overviews {i['ovr']}")
     utm = lambda e: e and (32601 <= e <= 32660 or 32701 <= e <= 32760)
-    assert all(utm(i["epsg"]) for i in info), f"a map file is not in a UTM zone: {[(i['f'], i['epsg']) for i in info if not utm(i['epsg'])]}"
     kinds = Counter(i["kind"] for i in info)
     assert len(kinds) == 1, f"map files differ in band count / data type: {dict(kinds)}"
-    zones = Counter(i["epsg"] for i in info)
-    main = min(zones, key=lambda e: (-zones[e], e))
-    if len(files) == 1 and not info[0]["ovr"]:
+    zones = Counter(i["epsg"] for i in info if utm(i["epsg"]))
+    if zones:
+        main = min(zones, key=lambda e: (-zones[e], e))
+    else:
+        # audit 5 Dec: no file is in a UTM zone (this used to stop the run): warp everything to the UTM zone of the map's centre
+        assert all(i["epsg"] for i in info), f"a map file has no CRS: {[i['f'] for i in info if not i['epsg']]}"
+        main = utm_of(files)
+    bad = [i for i in info if not utm(i["epsg"])]
+    if bad:
+        log(f"map files not in a UTM zone {[(i['f'], i['epsg']) for i in bad]}: warped to EPSG:{main}")
+    if len(files) == 1 and not info[0]["ovr"] and not bad:
         return files[0]
     if len(zones) > 1:
         log(f"map files in {len(zones)} UTM zones {dict(zones)}: the others are warped to EPSG:{main}")
@@ -151,6 +158,19 @@ def single_source(files, out, log=print):
     mosaic_vrt(srcs, vrt)
     log(f"map.vrt over {len(srcs)} file(s)")
     return str(vrt)
+
+
+def utm_of(files):
+    """EPSG code of the UTM zone holding the centre of the files' combined bounds (WGS84 zones 326xx north, 327xx south)."""
+    import rasterio
+    from rasterio.warp import transform_bounds
+    bs = []
+    for f in files:
+        with rasterio.open(f) as s:
+            bs.append(transform_bounds(s.crs, "EPSG:4326", *s.bounds))
+    lon = (min(b[0] for b in bs) + max(b[2] for b in bs)) / 2
+    lat = (min(b[1] for b in bs) + max(b[3] for b in bs)) / 2
+    return (32600 if lat >= 0 else 32700) + int((lon + 180) // 6) % 60 + 1
 
 
 def fine_copy(src, dst, gsd=0.5, block_rows=512, limits=None):
@@ -203,14 +223,18 @@ def dem_stage(src, out, cfg, log):
     t = time.time()
     done = _done(dst / DM.OUT_NAME)
     try:
-        if not dsrc or not Path(dsrc).is_dir() or not any(Path(dsrc).glob("*.tif")):
+        if not done and (not dsrc or not Path(dsrc).is_dir() or not any(Path(dsrc).glob("*.tif"))):
             raise FileNotFoundError(f"DEM source tiles missing at {dsrc!r}")
         rep = (json.loads((dst / "dem.json").read_text()) if done else
                DM.build(dsrc, DM.map_bounds_ll(src, 0.0), dst, float(cfg.get("dem_margin_m", DM.MARGIN_M)), log))
         if not rep["coverage_map"]:
             raise DM.DemCoverageError(f"DEM has no usable coverage over the map: {dst}")
     except (FileNotFoundError, DM.DemCoverageError) as exc:
-        log(f"ERROR {exc}: DEM OFF, continuing preprocessing")
+        if cfg.get("require_dem", True):
+            # audit 5 Dec: stop here, minutes into prep, so a missing contest-region DEM is caught at freeze time (it used to turn the DEM off silently)
+            raise RuntimeError(f"{exc}. The DEM is required (config require_dem): put the region's DEM tiles under models/dem, "
+                               f"or set require_dem false to build without it") from exc
+        log(f"ERROR {exc}: DEM OFF, continuing preprocessing (require_dem false)")
         return None
     if done:
         return rep
@@ -244,7 +268,65 @@ def prep(map_dir, out, cfg, log):
         log(f"coarse stretch lo {float(p.lo)!r} hi {float(p.hi)!r} ({time.time() - t:.0f} s)")
     source = dict(src=src, src_rel=os.path.relpath(Path(src).resolve(), out.resolve()), epsg=epsg)
     _write_text_atomic(out / "source.json", json.dumps(source))
+    check_pca_mode(out, cfg)
+    fit_stock_pca(out, src, cfg, log)
     return src, epsg
+
+
+def pca_mode(cfg):
+    m = cfg.get("pca_fit", "first_batch")
+    assert m in ("first_batch", "map_wide"), f"pca_fit {m!r}: first_batch | map_wide"
+    return m
+
+
+def check_pca_mode(out, cfg):
+    """audit 5 Dec: a stock store keeps the PCA mode it was started with; mixing modes in one store would mix two PCA spaces."""
+    root = Path(out) / "tokens_stock"
+    if not root.exists():
+        return
+    built = json.load(open(root / "pca_fit.json"))["mode"] if (root / "pca_fit.json").exists() else (
+        "first_batch" if any(root.glob("L*/band_*.done")) or any(root.glob("L*/pca.pt")) else None)
+    assert built in (None, pca_mode(cfg)), f"{root} was built with pca_fit {built}; this run asks for {pca_mode(cfg)}: use a new output folder"
+
+
+def fit_stock_pca(out, src, cfg, log, dev="cuda"):
+    """audit 5 Dec, pca_fit map_wide: fit the stock PCA once, on real ground across the whole map at the lowest level the build needs, and save
+    it with its record before any band is built. Shards and finish load it from there (so the stock store can also be split over GPUs)."""
+    if pca_mode(cfg) != "map_wide":
+        return
+    root = Path(out) / "tokens_stock"
+    if (root / "pca.pt").exists():
+        return
+    import torch
+    from coarse.rankers import dino_tokens as PL
+    from nadirx.coarse import MapPan
+    deterministic()
+    root.mkdir(parents=True, exist_ok=True)
+    lh = json.load(open(Path(out) / "coarse_lohi.json"))
+    sc = MapPan(src, lh["lo"], lh["hi"])
+    lev = min(needed(cfg)[0])
+    dev = dev if torch.cuda.is_available() else "cpu"
+    ext = PL.Dino(PL.DEFAULTS["hub"], [PL.DEFAULTS["facet"]], dev)
+    t = time.time()
+    mpp = PL.mpp_of(lev)
+    pca, info = PL.fit_map_pca(sc, ext, mpp, PL.DEFAULTS["dims"], PL.DEFAULTS["facet"], int(cfg.get("workers", 4)), log=log)
+    info.update(level=lev, first_batch_real_share=PL.first_batch_share(sc, ext, mpp), seconds=round(time.time() - t, 1))
+    PL.save_pca(root / "pca.pt.tmp", pca)
+    os.replace(root / "pca.pt.tmp", root / "pca.pt")
+    _write_text_atomic(root / "pca_fit.json", json.dumps(info, indent=1))
+    log(f"stock PCA (map_wide) saved: {info}")
+    del ext
+    if dev == "cuda":
+        torch.cuda.empty_cache()
+
+
+def deterministic():
+    """audit 5 Dec: the organisers may rerun preprocessing to check it gives the same result: fixed seeds and deterministic GPU kernels."""
+    import torch
+    torch.manual_seed(42)
+    np.random.seed(42)
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
 
 
 def units(out, src, cfg):
@@ -264,8 +346,7 @@ def units(out, src, cfg):
 def build(out, src, models, cfg, log, shard=(0, 1), dev="cuda"):
     import torch
     i, n = shard
-    torch.manual_seed(42)
-    np.random.seed(42)
+    deterministic()
     allu, sc = units(out, src, cfg)
     mine = allu[i::n]
     log(f"shard {i}/{n}: {len(mine)} of {len(allu)} units")
@@ -323,7 +404,12 @@ def build(out, src, models, cfg, log, shard=(0, 1), dev="cuda"):
 
 def stock_pcas(out, dev):
     from coarse.rankers import dino_tokens as PL
-    made = sorted((out / "tokens_stock").glob("L*/pca.pt"))
+    root = out / "tokens_stock"
+    if (root / "pca.pt").exists():      # pca_fit map_wide: fitted on the whole map in prep, before any band
+        return {PL.DEFAULTS["facet"]: PL.Store.load_pca(root, dev)}
+    # first_batch: one PCA for every level, fitted on the first batch of the first level built and saved with its first band (so a resume
+    # reloads it). Lowest level by number (audit 5 Dec: sorted() on names put L10 before L2)
+    made = sorted((p for p in root.glob("L*/pca.pt") if p.parent.name[1:].isdigit()), key=lambda p: int(p.parent.name[1:]))
     return {PL.DEFAULTS["facet"]: PL.Store.load_pca(made[0].parent, dev)} if made else {}
 
 
@@ -345,7 +431,8 @@ def finish(out, src, epsg, models, cfg, log, t_all, dev="cuda"):
             _mark(d)
     dj = out / "dem" / "dem.json"
     man = dict(built=time.strftime("%Y-%m-%d %H:%M:%S %z"), source=src, source_rel=os.path.relpath(Path(src).resolve(), out.resolve()), epsg=epsg, levels=levels, sides=sides,
-               cfog_scales=scales, cfg=cfg, dem=json.load(open(dj)) if dj.exists() else None,
+               cfog_scales=scales, cfg=cfg, dem=json.load(open(dj)) if dj.exists() else None, dem_on=dj.exists(),
+               pca_fit=json.load(open(out / "tokens_stock" / "pca_fit.json")) if (out / "tokens_stock" / "pca_fit.json").exists() else None,
                models={k: _sha(v) for k, v in models.items() if os.path.isfile(v)}, seconds=time.time() - t_all,
                code={f: _sha(ROOT / f) for f in CODE_FILES},
                bytes=sum(p.stat().st_size for p in out.rglob("*") if p.is_file()))
@@ -401,9 +488,10 @@ if __name__ == "__main__":
     ap.add_argument("--stage", default="all", choices=("all", "prep", "build", "finish"),
                     help="all, or a split build: prep (map, offline DEM, stretch), then build x n at once, then finish")
     ap.add_argument("--shard", default="0/1", help="i/n with --stage build: this process builds units i, i + n, i + 2n, ...")
+    ap.add_argument("--pca-fit", choices=("first_batch", "map_wide"), default=None, help="stock-token PCA (default: the config's pca_fit)")
     a = ap.parse_args()
     c = C.load(a.config)
-    pc = dict(dem_src=str(Path(c["models"]) / "dem"))
+    pc = dict(dem_src=str(Path(c["models"]) / "dem"), require_dem=bool(c["require_dem"]), pca_fit=a.pca_fit or c["pca_fit"])
     i, n = map(int, a.shard.split("/"))
     assert 0 <= i < n
     if a.dem_only:

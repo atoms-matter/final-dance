@@ -101,7 +101,7 @@ class CfogLean:
         ncc = self._ncc(fm, sq, qz, mask, qsum, nf, n, s)
         del fm, sq
         allow, xs, ys = self._allow(c, gsd, px, py)
-        return self._post(ncc, allow, xs, ys, max(1, int(CF.HIT_M / gsd)))
+        return self._post(ncc, allow, xs, ys, CF.nms_cells(gsd))     # audit 5 Dec: cfg nms_round (was the floor of 128 m / gsd)
 
     def _struct_map_rank(self, crop):
         dev = crop.device

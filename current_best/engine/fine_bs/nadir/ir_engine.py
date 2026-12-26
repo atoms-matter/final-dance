@@ -299,7 +299,9 @@ class Engine:
         qshape = q05.shape
         t_match = t_crop = 0.0
 
-        def ambiguous(b, rivals_ok=False):
+        def ambiguous(b, rivals_ok=None):
+            if rivals_ok is None:     # audit 5 Dec fine_over ambiguity_rivals_ok (default off = old): only gate-passing rivals count, on every veto
+                rivals_ok = bool(self.cfg.get("ambiguity_rivals_ok"))
             if b["inl"] < 0:
                 return False
             cam = rec["camera"]; sg = float(np.hypot(8.0, 3.0 * max(float(rec["height_agl_m"]), 100.0) / float(cam["f_px"])))

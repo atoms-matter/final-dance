@@ -8,7 +8,7 @@ import torch
 import torch.nn.functional as F
 
 import cuda_ops
-from coarse.common import HIT_M, PRIOR_M
+from coarse.common import PRIOR_M, nms_cells
 from coarse.photo import canvas_of, load_frame
 from coarse.rankers.dino_tokens import peak_coordinates, peaks
 
@@ -236,7 +236,7 @@ class Cfog:
         allow = torch.hypot(xx - px, yy - py) <= PRIOR_M
         if int(allow.sum()) < 2:
             return [], -1e9
-        ix, iy, v = peaks(ncc, allow, max(1, int(HIT_M / gsd)), N_OUT)
+        ix, iy, v = peaks(ncc, allow, nms_cells(gsd), N_OUT)
         z = float((v[0] - ncc[allow].mean()) / ncc[allow].std().clamp(min=1e-9))
         return peak_coordinates(xx, yy, ix, iy), z
 

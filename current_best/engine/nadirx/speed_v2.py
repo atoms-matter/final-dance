@@ -101,17 +101,21 @@ def kernel_status(dev, modules=KERNEL_MODULES):
 
 
 def install(pipe, log=print):
-    done = []
+    done, failed = [], []     # audit 5 Dec: what did not switch on is kept (pipe.speed_v2_failed, one log line, every frame's debug)
     for name, fn in (("corr", lambda: _corr(log)), ("search", lambda: _search(log)), ("rerank", lambda: _rerank(pipe, log)),
                      ("cfog", lambda: _cfog(pipe, log)), ("loftr", lambda: _loftr(pipe, log)), ("verify", lambda: _verify(pipe, log))):
         try:
             done.append(fn())
         except Exception as e:
             log(f"speed_v2 {name}: not switched on ({type(e).__name__}: {e}); keeping the current code")
+            failed.append(f"{name}: {type(e).__name__}: {e}"[:200])
     if done:
         log("speed_v2: " + ", ".join(done))
     st = kernel_status(getattr(pipe, "dev", "cuda"))
     pipe.speed_v2_kernels = st
     for m, s in st.items():
         log(f"speed_v2 kernels {m}: {s}" + ("" if s == "ok" else " -> that stage runs its torch fallback"))
+    pipe.speed_v2_failed = failed + [f"kernel {m}: {s}"[:200] for m, s in st.items() if s not in ("ok", "no cuda")]
+    if pipe.speed_v2_failed:
+        log("SPEED_V2 FAILED (results may differ from the measured setup): " + " | ".join(pipe.speed_v2_failed))
     return done

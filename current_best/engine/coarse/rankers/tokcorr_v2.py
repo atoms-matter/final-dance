@@ -15,6 +15,16 @@ def geometry(H, W, kernel_pad, tile=None):
     return dict(pad=pad, T=T, B=B, ny=ny, nx=nx, pad_h=(ny - 1) * B + T - pad - H, pad_w=(nx - 1) * B + T - pad - W)
 
 
+FALLBACK_LOG = []      # audit 5 Dec: what fell back to lower precision in this process, once each
+
+
+def _say_fallback(msg):
+    if msg not in FALLBACK_LOG:
+        FALLBACK_LOG.append(msg)
+        import sys
+        print(f"PRECISION FALLBACK: {msg}", file=sys.stderr, flush=True)
+
+
 class MapFFTv2(MapFFT):
 
     def __init__(self, M, group=8):
@@ -54,8 +64,12 @@ class MapFFTv2(MapFFT):
             if self.out32_ok:
                 try:
                     return torch.bmm(a, b, out_dtype=torch.float32)
-                except (RuntimeError, TypeError):
+                except torch.OutOfMemoryError:
+                    raise     # audit 5 Dec: out of memory is not a missing op (it used to drop this map to the low-precision path for good)
+                except (RuntimeError, TypeError) as e:
                     self.out32_ok = False
+                    _say_fallback(f"tokcorr_v2: bmm(out_dtype=float32) unavailable ({type(e).__name__}: {str(e)[:120]}); "
+                                  f"sums rounded to {a.dtype} before float32")
             return torch.bmm(a, b).float()
         return torch.bmm(a.float(), b.float())
 

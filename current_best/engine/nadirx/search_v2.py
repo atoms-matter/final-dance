@@ -2,7 +2,7 @@ import time
 
 import torch
 
-from coarse.common import HIT_M, mpp_of
+from coarse.common import mpp_of, nms_cells
 from coarse.photo import canvas_of, load_frame
 from coarse.rankers import dino_tokens as PL
 from coarse.rankers.tokcorr_v2 import MapFFTv2
@@ -29,7 +29,7 @@ class _Ctx:
         self.group = _pass_size(n_hint, loc.cfg["corr_batch"])
         self.fft = MapFFTv2(Mc, self.group)
         self.fft_valid = MapFFTv2(self.V, self.group)
-        self.nms = max(1, int(HIT_M / st.s))
+        self.nms = nms_cells(st.s)
         self.img = load_frame(f["path"], f["cam"])
         self.north = scene.north_az(float(f["lat"]), float(f["lon"]))
         self.geo, self.den, self.thr = {}, {}, {}

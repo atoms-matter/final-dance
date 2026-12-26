@@ -144,6 +144,7 @@ class Supervisor:
                     latest = m["value"]
                 elif m["kind"] == "done":
                     latest, reason = m["value"], "completed" if time.monotonic() <= deadline else "completed_in_grace"
+                    self.last_debug = m.get("debug")
                     log(f"{row.get('filename')}: {json.dumps(m.get('debug'), default=str)[:2000]}")
                     break
                 elif m["kind"] == "error":
@@ -177,6 +178,7 @@ class Supervisor:
 
 def serve(cfg, stdin=sys.stdin, stdout=sys.stdout):
     sup = Supervisor(cfg)
+    dj = open(cfg["debug_jsonl"], "a") if cfg.get("debug_jsonl") else None     # audit 5 Dec: full per-frame debug for evaluation
     t = time.time()
     sup.start()
     log(f"start-up {time.time() - t:.1f} s")
@@ -191,6 +193,7 @@ def serve(cfg, stdin=sys.stdin, stdout=sys.stdout):
             continue
         row = dict(zip(header, vals))
         name = row.get("filename", vals[0])
+        sup.last_debug = None
         try:
             d, reason, s = sup.infer(row)
         except Exception:
@@ -198,6 +201,9 @@ def serve(cfg, stdin=sys.stdin, stdout=sys.stdout):
             d, reason, s = None, "supervisor_error", 0.0
         print(fmt(name, d), file=stdout, flush=True)
         log(f"{name}: {reason} in {s:.2f} s -> {d}")
+        if dj is not None:
+            dj.write(json.dumps(dict(filename=name, result=fmt(name, d), decision=d, reason=reason, seconds=s, debug=sup.last_debug), default=str) + "\n")
+            dj.flush()
     sup.stop()
 
 

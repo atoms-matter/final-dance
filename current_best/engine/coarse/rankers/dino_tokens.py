@@ -8,7 +8,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from coarse.common import HIT_M, PRIOR_M, level_of, mpp_of
+from coarse.common import PRIOR_M, level_of, mpp_of, nms_cells
 from coarse.photo import canvas_of, load_frame
 
 SHARED_BLOCKS = 7
@@ -206,6 +206,84 @@ def project(t, pca):
     return F.normalize(x, dim=-1).permute(0, 3, 1, 2)
 
 
+PCA_FIT_READS = 512     # map reads, spread evenly over the whole level, that the map-wide PCA is fitted on (pca_fit map_wide)
+PCA_MIN_TOKENS = 2000   # fewer real-ground tokens than this in those reads: fit on all their tokens instead (and say so)
+PCA_SEED = 0
+
+
+def pca_reads(scene, ext, mpp, n_reads=PCA_FIT_READS):
+    """Top-left corners of n_reads reads spread evenly (row-major stride) over the level's whole read grid, the grid read_rows walks."""
+    b, s, n, keep = scene.b, ext.cell * mpp, ext.n, ext.keep
+    start = (n - keep) // 2
+    H, W = grid_size(scene, ext, mpp)
+    rows, cols = int(math.ceil(H / keep)) + 1, int(math.ceil(W / keep)) + 1
+    idx = sorted(set(np.linspace(0, rows * cols - 1, min(n_reads, rows * cols)).round().astype(int).tolist()))
+    return [(b.left + ((k % cols) * keep - start) * s, b.top - ((k // cols) * keep - start) * s) for k in idx]
+
+
+def fit_map_pca(scene, ext, mpp, dims, facet, workers=0, n_reads=PCA_FIT_READS, seed=PCA_SEED, log=print):
+    """audit 5 Dec (P4.5): the stock PCA fitted on tokens of real ground from the whole map, not on the first batch of reads (the map's
+    top-left edge, all blank fill on d1 and dev2). Reads spread evenly over the level; only the kept centre tokens of each read whose cell is
+    at least CELL_VALID real pixels; at most STAT_SAMPLE of them (even stride); a fixed seed for pca_lowrank. -> (pca, info dict)."""
+    n, keep = ext.n, ext.keep
+    start = (n - keep) // 2
+    xy = pca_reads(scene, ext, mpp, n_reads)
+    dl = torch.utils.data.DataLoader(Reads(scene, xy, ext.win, mpp), batch_size=32, num_workers=workers, prefetch_factor=4 if workers else None)
+    toks, alls, nval, ntot = [], [], 0, 0
+    with torch.no_grad():
+        for a, v in dl:
+            t = torch.cat([ext(a[i:i + BUILD_BATCH].to(ext.dev))[facet] for i in range(0, len(a), BUILD_BATCH)])[:, :, start:start + keep, start:start + keep]
+            val = F.avg_pool2d(v, ext.cell)[:, :, start:start + keep, start:start + keep].to(t.device)
+            t = t.permute(0, 2, 3, 1).flatten(0, 2).float().cpu()
+            ok = (val.permute(0, 2, 3, 1).flatten() >= CELL_VALID).cpu()
+            toks.append(t[ok])
+            alls.append(t[:: 9])
+            nval, ntot = nval + int(ok.sum()), ntot + len(ok)
+    sample = torch.cat(toks)
+    fallback = len(sample) < PCA_MIN_TOKENS
+    if fallback:
+        log(f"map-wide PCA: only {len(sample)} real-ground tokens in {len(xy)} reads; fitting on all their tokens")
+        sample = torch.cat(alls)
+    sample = sample[:: max(1, len(sample) // STAT_SAMPLE)]
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(seed)
+        pca = canonical_signs(fit_pca(sample, dims))
+    info = dict(mode="map_wide", mpp=mpp, reads=len(xy), tokens_fit=len(sample), real_ground_share=nval / max(1, ntot),
+                fallback_all_tokens=fallback, seed=seed)
+    log(f"map-wide PCA at {mpp:.3f} m/px: {len(xy)} reads, {nval}/{ntot} tokens on real ground, fitted on {len(sample)}")
+    return pca, info
+
+
+def canonical_signs(pca):
+    """audit 5 Dec (#26): a PCA component's sign is arbitrary, and pca_lowrank picked different signs for 7 of 128 components on two PARAM nodes
+    from the same tokens (so every token file differed). Flip each component so its largest-magnitude entry is positive: the same tokens then give
+    the same store on any machine. Answers do not change either way (photo and map share the PCA; cosine scores ignore a common sign)."""
+    mu, V, rest = pca
+    if V is None:
+        return pca
+    s = torch.sign(V.gather(0, V.abs().argmax(0, keepdim=True)))
+    s[s == 0] = 1
+    return mu, V * s, rest
+
+
+def first_batch_share(scene, ext, mpp):
+    """Share of real map in the reads the first_batch PCA is fitted on (the first 32 reads of the level), for the record."""
+    b, s, n, keep = scene.b, ext.cell * mpp, ext.n, ext.keep
+    start = (n - keep) // 2
+    cols = int(math.ceil(grid_size(scene, ext, mpp)[1] / keep)) + 1
+    xy = [(b.left + (j * keep - start) * s, b.top - (0 - start) * s) for j in range(min(32, cols))]
+    return float(np.mean([scene.window(x, y, ext.win, mpp)[1].mean() for x, y in xy]))
+
+
+def save_pca(path, pca):
+    torch.save(tuple(None if p is None else p.cpu() for p in pca), path)
+
+
+def same_pca(a, b):
+    """Two pca.pt tuples hold the same tensors (torch.save writes the file name into the archive, so files cannot be compared by bytes)."""
+    return len(a) == len(b) and all((x is None and y is None) or (x is not None and y is not None and torch.equal(x.cpu(), y.cpu())) for x, y in zip(a, b))
+
+
 def grid_size(scene, ext, mpp):
     b, s = scene.b, ext.cell * mpp
     return int(math.ceil((b.top - b.bottom) / s)), int(math.ceil((b.right - b.left) / s))
@@ -266,7 +344,8 @@ class Store:
         d.mkdir(parents=True, exist_ok=True)
         H, W = grid_size(scene, ext, mpp)
         if bands is not None:
-            assert facet in pcas, "a split build needs a fixed PCA (a PCA fitted on the first batch would differ between shards)"
+            assert facet in pcas, ("a split build needs a fixed PCA (a PCA fitted on the first batch would differ between shards): build the stock "
+                                   "store with pca_fit map_wide, whose prep stage fits and saves it first")
         todo = [b for b in (range(cls.n_bands(scene, ext, level)) if bands is None else bands) if not (d / f"band_{b}.done").exists()]
         per = k // ext.keep
         only = [i for b in todo for i in range(b * per, min((b + 1) * per, math.ceil(H / ext.keep)))]
@@ -282,6 +361,8 @@ class Store:
                 for c in range(0, W, k):
                     np.save(d / f"m_{top // k}_{c // k}.npy", (band[:, :n, c:c + k].float() * INT8_SCALE).round().to(torch.int8).numpy())
                     np.save(d / f"v_{top // k}_{c // k}.npy", vb[:n, c:c + k])
+                if not (d / "pca.pt").exists():     # audit 5 Dec: saved with the first band, so a resumed level reloads it (was: only at finish,
+                    save_pca(d / "pca.pt", pcas[facet])     # so a resume refitted the PCA on the remaining rows and mixed two PCA spaces)
                 (d / f"band_{top // k}.done").write_text("")
         del band
         log(f"grid {mpp:.3f} m/px: {len(todo)} band(s) of {cls.n_bands(scene, ext, level)} built, {time.time() - t0:.0f} s")
@@ -301,7 +382,8 @@ class Store:
                 V[b * k:b * k + v.shape[0], c:c + v.shape[1]] = v
         C = np.load(d / "m_0_0.npy", mmap_mode="r").shape[0]
         mean, std = cls._stats(d, V, C)
-        torch.save(tuple(None if p is None else p.cpu() for p in pcas[facet]), d / "pca.pt")
+        assert facet in pcas, f"{d}: no PCA to finish this level with (no saved pca.pt anywhere in the store)"
+        save_pca(d / "pca.pt", pcas[facet])
         s = ext.cell * mpp
         json.dump(dict(C=C, H=H, W=W, chunk=k, x0=scene.b.left, y0=scene.b.top, s=s, mean=mean.tolist(), std=std.tolist()), open(d / "meta.json", "w"))
         log(f"grid {mpp:.3f} m/px: {H} x {W} cells finished")
@@ -453,8 +535,11 @@ class Locator:
                 part = idx[k:k + self.cfg["batch"]]
                 x = torch.from_numpy(np.stack([jobs[i][0] for i in part]))[:, None].to(self.dev)
                 inv = torch.tensor([jobs[i][2] for i in part], device=self.dev)
-                x[inv] = 255 - x[inv]
                 m = torch.from_numpy(np.stack([jobs[i][1] for i in part]).astype(np.float32))[:, None].to(self.dev)
+                if self.cfg.get("invert_photo_only"):     # audit 5 Dec: only the photo's pixels flip; the blank border stays 0, as adapter W saw it
+                    x = torch.where(inv[:, None, None, None] & (m > 0), 255 - x, x)
+                else:                                     # old: the whole canvas flips, so the blank border becomes 255
+                    x[inv] = 255 - x[inv]
                 feats = self.ext(x, valid=m, ring=int(self.cfg["drop_blank"]))
                 P = project(feats[self.facet], self.pcas[self.facet])
                 mk = (F.avg_pool2d(m, self.ext.cell) >= CELL_VALID).float()
@@ -478,16 +563,16 @@ class Locator:
         z = float((rs[order[0]] - rs.mean()) / rs.std().clamp(min=1e-9)) if len(rs) > 1 else 0.0
         return ix[order], iy[order], z
 
-    def locate(self, f, scene, st, px, py):
+    def locate(self, f, scene, st, px, py, level=None):
         t0 = time.time()
-        mpp = mpp_of(level_of(f["gsd"]))
+        mpp = mpp_of(level_of(f["gsd"]) if level is None else level)     # audit 5 Dec: level passed in (was: PL.level_of swapped process-wide)
         dev = self.dev
         V, mu = st.V.to(dev), st.mean.to(dev)
         Mc = st.dense(dev)
         Mc -= mu[:, None, None]
         Mc /= Mc.norm(dim=0, keepdim=True).clamp(min=1e-12)
         fft, fft_valid = (MapFFT(a, self.cfg["corr_batch"]) for a in (Mc, V))
-        nms = max(1, int(HIT_M / st.s))
+        nms = nms_cells(st.s)
         out = dict(t_load=0.0)
         img = load_frame(f["path"], f["cam"])
         north = scene.north_az(float(f["lat"]), float(f["lon"]))

@@ -13,6 +13,18 @@ DEFAULTS = dict(
     answer_s=28.5, kill_after_s=10.0, startup_s=600.0,
     answer_grace_s=1.5,
     fine_verify_threads=3,
+    # audit 5 Dec, answer-changing fixes: each default is the code's behaviour before the fix (for the A/B)
+    invert_photo_only=False,      # True: an inverted sweep version flips only the photo's pixels (the blank border stays 0, as adapter W saw it)
+    nms_round="floor",            # "round": peak spacing = the nearest whole number of cells to 128 m (tokens, CFOG, desc), not int(128 / s)
+    crop_scale="defaults",        # "locator": token crop sized for the locator's own largest scale (1.07 sweep, 1.0 reported), not 1.2075
+    canvas_exact=False,           # True: photo canvas sized from the projected photo corners (no tilted photo is cut), not diagonal x 1.1
+    canvas_antialias=False,       # True: shrink the photo with an area filter before the warp (warpPerspective ignores INTER_AREA)
+    valid_from_mask=False,        # True: valid photo pixels = undistort of a ones image, so true zero counts stay photo, not blank
+    veto_looks_not_rivals=False,  # True: at z >= looks_top_z (fine sees only rank 1 and its 4 looks) a fine veto does not withdraw the coarse answer
+    # audit 5 Dec, robustness (no answer change on a healthy run)
+    require_dem=True,             # preprocessing stops with a clear error when the DEM tiles are missing (was: DEM silently off)
+    pca_fit="first_batch",        # "map_wide": stock PCA fitted on real ground across the whole map before any band (preprocessing only)
+    debug_jsonl=None,             # path: serve writes every frame's full debug record here (evaluation only; answers unchanged)
 )
 
 MODEL_FILES = dict(
@@ -33,7 +45,8 @@ FINE = dict(
 FINE_OVER = {"loftr_thr", "accept_thr", "fallback_accept_thr", "early_exit", "topk", "fallback_ranks", "rot_turn_min_deg", "rot_roll_slope",
              "rot_guard_max_roll", "image_tilt_weight", "image_tilt_weight_frame", "image_tilt_quality_pct", "image_tilt_max_deg",
              "scale_consistency_max", "takeoff_elev_check_m", "dem_gate_m", "ambiguity_rho", "ambiguity_min_sigma", "z_rescue_pool",
-             "z_rescue_accept", "z_rescue_mid_min_s", "z_rescue_late"} | set(FINE)
+             "z_rescue_accept", "z_rescue_mid_min_s", "z_rescue_late",
+             "ambiguity_rivals_ok"} | set(FINE)     # audit 5 Dec: only gate-passing rivals count in every veto (default off = old)
 
 KEYS = set(DEFAULTS) | set(MODEL_FILES) | {"env", "fine_over", "coarse_photo_lora", "early_fine", "early_fine_stream", "last_answer_z",
                                           "rank1_fusion_below_z", "looks_top_z", "looks_dirs", "ready_wait_s"}

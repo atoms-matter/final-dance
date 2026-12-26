@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from coarse.common import HIT_M, PRIOR_M
+from coarse.common import PRIOR_M, nms_cells
 from coarse.photo import canvas_of, load_frame
 from coarse.rankers.dino_tokens import BUILD_BATCH, SHARED_BLOCKS, Reads, peaks
 
@@ -221,7 +221,7 @@ class Descriptors:
         Sb, Sm, xx, yy, near = r
         zs = lambda s: (s - s[near].mean()) / (s[near].std() + 1e-9)
         Sb, Sm = zs(Sb), zs(Sm)
-        nms = max(1, int(HIT_M / (side * STEP)))
+        nms = nms_cells(side * STEP)
         out = {}
         for name, S in (("boq", Sb), ("megaloc", Sm), ("desc", Sb + Sm)):
             ix, iy, v = peaks(S, near, nms, N_OUT)
