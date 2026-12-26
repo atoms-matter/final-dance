@@ -83,7 +83,12 @@ def main():
             sd["points"] = points(sd["err_m"], sa, m["cam_fx"]) if sd["status"] == "match" else 0
         out.write(json.dumps(dict(filename=k, alt=m["alt"], alt_true=sa, status=d["status"], why=d["why"], conf=d["conf"], err_m=e, points=p, seconds=dt, over=dt > 30,
                                   meta_err=err, debug=dbg), default=float) + "\n"); out.flush()
+        cd_ = dbg.get("coarse") or {}
+        tz = cd_.get("tok_z") or {}     # log_tok_z runs: Q1 rank 1's token z (point / window), spots scored, seconds
+        tzs = (f" | tok_z q1#1 {((tz.get('q1_pt') or [None])[0] or [None])[0]}/{((tz.get('q1_tile') or [None])[0] or [None])[0]} "
+               f"scored {sum(v is not None for L in tz.values() for v in L)}/{sum(len(L) for L in tz.values())} {(cd_.get('t') or {}).get('tok_z', 0):.2f}s") if tz else ""
         print(f"{i + 1}/{len(rows)} {k[:12]} alt {m['alt']:.0f} {d['status']} {d['why']} err {e if e is None else round(e, 1)} pts {p} {dt:.1f}s | "
+              f"coarse r1 err {dbg['coarse_r1_err_m'] if dbg['coarse_r1_err_m'] is None else round(dbg['coarse_r1_err_m'], 1)} z_sweep {cd_.get('z_sweep')}{tzs} | "
               f"acc {tot / 10 / (i + 1):.4f} answered {n_ans} wrong {n_wrong}"
               + (f" | mem gpu_reserved {torch.cuda.memory_reserved() / 1e9:.2f} GB rss {int(open('/proc/self/statm').read().split()[1]) * os.sysconf('SC_PAGE_SIZE') / 1e9:.2f} GB" if torch.cuda.is_available() else ""), flush=True)   # audit 19 Nov: memory growth per frame
     print(json.dumps(dict(frames=len(rows), accuracy=tot / 10 / max(1, len(rows)), answered=n_ans, wrong=n_wrong)))

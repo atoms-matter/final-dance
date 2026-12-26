@@ -686,6 +686,8 @@ class Locator:
         reported = score(P, mk)
         out["reported"], out["z_reported"] = answer(*reported)
         out["t_tokens"], out["t_reported"] = t1 - t0, time.time() - t1
+        if self.cfg.get("keep_map"):     # logging only (coarse.token_z): the score map the answer came from, with its cell -> map geometry
+            out["_tokmap"] = (reported[2], *geometry(reported[0].shape[-1]), st.s)
         if self.cfg["search"] == "off":
             out["n_versions"] = nv[0]
             return out
@@ -751,6 +753,8 @@ class Locator:
             (z_, dy, ds, inv), winner = best
             out["searched"], out["z_searched"] = answer(*winner)
             out["hyp"] = dict(dyaw=dy, dscale=ds, inverted=inv, z_map=z_)
+            if self.cfg.get("keep_map"):
+                out["_tokmap"] = (winner[2], *geometry(winner[0].shape[-1]), st.s)
         out["t_search"] = time.time() - t2
         out["n_hyp"], out["n_versions"] = len(pool), nv[0]
         return out

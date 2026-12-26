@@ -296,7 +296,8 @@ class Pipeline:
                                rep_levels=c.get("rep_levels"), side=c.get("side"), t=c["t"], q1=c["q1"], hyp=c.get("hyp"), tok_shape=c.get("tok_shape"),
                                # C3: every ranker's own list and z (map x, y), for per-ranker recall
                                sweep=xy(c.get("sweep")), reported=xy(c.get("reported")), lists={k: xy(v) for k, v in (c.get("lists") or {}).items()},
-                               z={k[2:]: float(v) for k, v in c.items() if k.startswith("z_") and v is not None}), t_coarse=time.time() - t0)
+                               z={k[2:]: float(v) for k, v in c.items() if k.startswith("z_") and v is not None},
+                               tok_z=c.get("tok_z"), tok_z_meta=c.get("tok_z_meta")), t_coarse=time.time() - t0)
         final = coarse_dec
         out, arec, t_fine_end = None, None, None
         if q1_ll and remaining() > 0.5 and not self.cfg.get("coarse_only"):     # coarse_only: diagnostic arm (C3), no fine matching

@@ -359,7 +359,8 @@ class Coarse:
             pcas[self.facet] = PL.Store.load_pca(pp[0].parent, dev)
         speed = dict(corr_batch=int(cfg.get("corr_batch", PL.DEFAULTS["corr_batch"])), drop_blank=cfg.get("drop_blank"),
                      fft_cache=bool(cfg.get("fft_cache", PL.DEFAULTS["fft_cache"])))     # audit 19 Nov (as FoggyMIND fb1b50a): memory only (8 GB laptop GPU); default unchanged
-        self.loc_sweep = PL.Locator(self.ext, pcas, self.facet, dev, {**SWEEP, **speed, "polarity_from": cfg.get("sweep_polarity", "all")})
+        self.loc_sweep = PL.Locator(self.ext, pcas, self.facet, dev, {**SWEEP, **speed, "polarity_from": cfg.get("sweep_polarity", "all"),
+                                                                       "keep_map": bool(cfg.get("log_tok_z"))})     # logging only, no decision reads it
         self.loc_rep = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="off", **speed))
         self.loc86 = PL.Locator(self.ext, pcas, self.facet, dev, dict(search="always", **speed))
         pre = Path(cfg["preprocess"])
@@ -400,7 +401,7 @@ class Coarse:
         out = dict(t={})
         L, rep_levels = self.levels(f)
         reported_lists = []
-        sweep, z_sweep, z_rep = [], -1e9, -1e9
+        sweep, z_sweep, z_rep, tokmap = [], -1e9, -1e9, None
         for lev in rep_levels:
             st = self._crop(f, lev, px, py, err_cfg)
             if st is None:
@@ -411,6 +412,7 @@ class Coarse:
                 z_sweep = r.get("z_searched") if r.get("searched") else r.get("z_reported", -1e9)
                 z_rep = r.get("z_reported", -1e9)
                 out["hyp"] = r.get("hyp")
+                tokmap = r.pop("_tokmap", None)
             else:
                 r = _at_level(self.loc_rep, f, self.scene, st, px, py, err_cfg, lev)
             reported_lists.append(r.get("reported") or [])
@@ -446,6 +448,14 @@ class Coarse:
         out.update(q1=add_looks(q1(sweep, reported, answers, f["gsd"], side, z_sweep, self.cfg.get("rank1_fusion_below_z")), self.cfg.get("looks"),
                                 float(self.cfg.get("looks_m", 160.0)), self.cfg.get("looks_dirs")), sweep=sweep, reported=reported, z_sweep=z_sweep, z_reported=z_rep,
                    lists=answers, side=side, level=L, rep_levels=rep_levels)
+        if tokmap is not None:
+            t3 = time.time()
+            groups = {k: (v, side / 2 if k in TOKZ_DESC else tokmap[4]) for k, v in answers.items()}
+            groups.update(sweep=(sweep, tokmap[4]), reported=(reported, tokmap[4]), q1_pt=(out["q1"], tokmap[4]), q1_tile=(out["q1"], side / 2))
+            out["tok_z"], bg = token_z(tokmap, groups)
+            out["tok_z_meta"] = dict(bg=bg, cell_m=round(float(tokmap[4]), 3), side=side, level=L, shape=list(tokmap[0].shape))
+            out["t"]["tok_z"] = time.time() - t3
+            del tokmap
         tau = self.cfg.get("flat_tau")
         if tau is not None:
             img = load_frame(f["path"], f["cam"])
@@ -502,6 +512,41 @@ class Coarse:
         r = _search_stoppable(self.loc86, f, self.scene, st, px, py, err_cfg, L, remaining)
         r["seconds"] = time.time() - t0
         return r
+
+
+TOKZ_DESC = ("boq", "megaloc", "desc")     # whole-window spots: scored over their window (side x side); every other spot over 3 x 3 token cells
+
+
+def token_z(tm, groups):
+    """Token-search confidence at any spot (logging only, cfg log_tok_z). tm = (S, xx, yy, allow, cell m): the sweep winner's centred score map
+    over the 5 km circle and each cell's photo-centre map coordinates. groups = {name: (spots, half-width m)}. A spot's value is the best S
+    within +-half of it (a max-pool of that size); z standardises it against the same max-pool over every cell of the circle, so big areas
+    are compared only with areas of their own size. -> ({name: [[z, best x, best y] or None per spot]}, {half m: [mean, std, half cells]})."""
+    S, xx, yy, allow, s = tm
+    Sm = S.float().nan_to_num(nan=float("-inf")).where(allow, torch.tensor(float("-inf"), device=S.device))
+    X0, Y0, H, W = float(xx[0, 0]), float(yy[0, 0]), *Sm.shape
+    pooled, bg, out = {}, {}, {}
+    for name, (spots, half) in groups.items():
+        h = max(1, int(round(half / s)))
+        if h not in pooled:
+            P = F.max_pool2d(Sm[None, None], (2 * h + 1, 1), 1, (h, 0))
+            P = F.max_pool2d(P, (1, 2 * h + 1), 1, (0, h))[0, 0]       # separable: exact max over the (2h + 1)^2 square
+            v = P[allow & torch.isfinite(P)]
+            pooled[h] = (P, float(v.mean()) if len(v) > 1 else float("nan"), float(v.std()) if len(v) > 1 else float("nan"))
+            bg[round(half, 1)] = [round(pooled[h][1], 6), round(pooled[h][2], 6), h]
+        P, mu, sd = pooled[h]
+        row = []
+        for x, y in spots or []:
+            i, j = int(round((Y0 - float(y)) / s)), int(round((float(x) - X0) / s))
+            if not (0 <= i < H and 0 <= j < W) or not math.isfinite(float(P[i, j])) or not sd > 0:
+                row.append(None)     # outside the circle or the crop
+                continue
+            win = Sm[max(0, i - h):i + h + 1, max(0, j - h):j + h + 1]
+            a = int(win.argmax())
+            bi, bj = max(0, i - h) + a // win.shape[1], max(0, j - h) + a % win.shape[1]
+            row.append([round((float(P[i, j]) - mu) / sd, 3), round(float(xx[bi, bj]), 1), round(float(yy[bi, bj]), 1)])
+        out[name] = row
+    return out, bg
 
 
 def _at_level(loc, f, scene, st, px, py, err_cfg, level):
